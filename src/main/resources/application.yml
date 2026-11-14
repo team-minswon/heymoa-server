@@ -131,12 +131,12 @@ auth:
     allowed-headers: "*"
     allow-credentials: true
 
-# 모든 메일(초대·회의 결과)의 발송 설정입니다. 환경변수 이름은 초대 메일 하나뿐이던 때의 것을 그대로 잇습니다
-feedback:
-  admin:
-    # 문의 답변을 등록할 수 있는 운영자 이메일(APP-1398). 쉼표로 여럿. 아니면 답변 등록 API 는 404 다
-    emails: ${FEEDBACK_ADMIN_EMAILS:team.minswon@gmail.com}
+# 서비스 운영자 계정(APP-1615). 로그인 사용자의 users.email 이 이 목록에 있으면 운영자다(대소문자·공백 무시, 쉼표로 여럿).
+# 비면 아무도 운영자가 아니다. 운영자 전용 경로(/v1/admin/**·/v1/billing/operator/**)는 운영자가 아니면 없는 경로와 같은 404 다
+operator:
+  emails: ${OPERATOR_EMAILS:team.minswon@gmail.com}
 
+# 모든 메일(초대·회의 결과)의 발송 설정입니다. 환경변수 이름은 초대 메일 하나뿐이던 때의 것을 그대로 잇습니다
 email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}
   from: no-reply@heymoa.app
@@ -271,8 +271,6 @@ billing:
   # = 그 공간만 / `*` 하나 = 모든 공간(id 와 섞으면 기동 실패). 켜는 순서: 배포 직후 빈 값 → 시험 공간 id → 판매 개시 때 `*`.
   # 결제 행이 생긴 뒤에는 빈 값으로 되돌리지 않는다(이미 보낸 승인의 복구·보상 환불·빌링키 삭제도 멈춘다)
   enforced-workspace-ids: ${BILLING_ENFORCED_WORKSPACE_IDS:}
-  # 문의로 받은 환불을 실행할 수 있는 운영자 사용자 id(쉼표로 여럿). 기본은 빈 값이라 아무도 못 부른다
-  operator-user-ids: ${BILLING_OPERATOR_USER_IDS:}
   default-provider: ${BILLING_DEFAULT_PROVIDER:FAKE}
   fake:
     enabled: ${BILLING_FAKE_ENABLED:false}

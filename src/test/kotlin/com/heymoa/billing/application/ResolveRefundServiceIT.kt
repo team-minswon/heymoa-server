@@ -12,7 +12,7 @@ import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
@@ -38,7 +38,7 @@ class ResolveRefundServiceIT(
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
-    private val operators: BillingOperators,
+    private val operators: Operators,
 ) : AbstractIntegrationTest() {
     private lateinit var operatorId: String
 

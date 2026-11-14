@@ -6,6 +6,7 @@ import com.heymoa.feedback.domain.Feedback
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.notification.application.NotificationSettingsRepository
 import com.heymoa.support.AbstractApiTest
+import com.heymoa.support.Operators
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.outbox.OutboxDrain
@@ -26,6 +27,7 @@ class AdminFeedbackControllerApiTest(
     private val recordingSender: RecordingInvitationEmailSender,
     private val drain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
+    private val operators: Operators,
 ) : AbstractApiTest() {
     private lateinit var admin: User
     private lateinit var asker: User
@@ -33,7 +35,8 @@ class AdminFeedbackControllerApiTest(
 
     @BeforeEach
     fun setUp() {
-        admin = fixtures.user(email = "Team.MinsWon@gmail.com")
+        admin = fixtures.user(email = "operator@example.com")
+        operators.allow(requireNotNull(admin.id))
         asker = fixtures.user(email = "asker@example.com")
         feedbackId = requireNotNull(
             feedbacks.save(Feedback.receive(requireNotNull(asker.id), FeedbackKind.QUESTION, "녹음은 어떻게 하나요?")).id,
@@ -62,7 +65,7 @@ class AdminFeedbackControllerApiTest(
 
     @Test
     fun `운영자 목록에 없는 사용자는 문의가 있어도 404 이고 답이 남지 않는다`() {
-        register(asker, """{"answer":"답"}""").statusCode(404).body("error.code", equalTo("FEEDBACK_NOT_FOUND"))
+        register(asker, """{"answer":"답"}""").statusCode(404).body("error.code", equalTo("NOT_FOUND"))
 
         assertThat(feedbacks.findById(feedbackId)?.answer).isNull()
         assertThat(notifications()).isZero()

@@ -1,16 +1,16 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.AcknowledgeBillingReviewCommand
-import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedTransactionSource
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.user.application.exception.NotOperatorException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -38,7 +38,7 @@ class AcknowledgeBillingReviewServiceIT(
     private val source: ScriptedTransactionSource,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
-    private val operators: BillingOperators,
+    private val operators: Operators,
 ) : AbstractIntegrationTest() {
     private lateinit var operatorId: String
 
@@ -139,9 +139,9 @@ class AcknowledgeBillingReviewServiceIT(
                 ),
             )
         }
-            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+            .isInstanceOf(NotOperatorException::class.java)
         assertThatThrownBy { getBillingReviewsService(requireNotNull(fixtures.user().id)) }
-            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+            .isInstanceOf(NotOperatorException::class.java)
         assertThat(
             jdbcTemplate.queryForObject("SELECT count(*) FROM billing_operator_actions", Int::class.java),
         ).isEqualTo(1)

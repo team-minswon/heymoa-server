@@ -14,8 +14,8 @@ import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.outbox.domain.OutboxEventStatus
 import com.heymoa.shared.domain.MailKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.Operators
 import com.heymoa.support.RecordingInvitationEmailSender
-import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
@@ -56,7 +56,7 @@ class SendBillingPaymentMailServiceIT(
     private val attempts: PaymentAttemptRepository,
     private val grants: EntitlementGrantRepository,
     private val users: UserRepository,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val source: ScriptedTransactionSource,

@@ -57,6 +57,7 @@ import org.springframework.test.context.TestConstructor
     RecordingBrokerChannelConfig::class,
     DirectMessageProducerConfig::class,
     BillingTestConfig::class,
+    OperatorTestConfig::class,
     BillingCollectionTestConfig::class,
 )
 abstract class AbstractIntegrationTest

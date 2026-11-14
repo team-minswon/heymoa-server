@@ -7,8 +7,8 @@ import com.heymoa.billing.presentation.scheduler.BillingCollectionScheduler
 import com.heymoa.billing.presentation.scheduler.BillingTickScheduler
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.Operators
 import com.heymoa.support.RepoLayout
-import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.RecordedProductEvents
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -38,7 +38,7 @@ class BillingMetricsIT(
     private val watchBillingHandler: WatchBillingHandler,
     private val tickScheduler: BillingTickScheduler,
     private val collectionScheduler: BillingCollectionScheduler,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val attempts: PaymentAttemptRepository,
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
