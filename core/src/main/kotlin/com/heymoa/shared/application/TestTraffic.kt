@@ -13,7 +13,7 @@ enum class Traffic {
 }
 
 @Component
-class TestTraffic(@Value("\${app.metrics.test-workspace-ids:}") private val workspaceIds: Set<String>) {
+class TestTraffic(@Value("\${app.metrics.test-workspace-ids:}") val workspaceIds: Set<String>) {
     /** 목록이 비어 있으면 [workspaceId] 를 부르지 않는다 — 워크스페이스를 찾는 조회를 건너뛴다. */
     fun of(workspaceId: () -> String?): Traffic =
         if (workspaceIds.isNotEmpty() && workspaceId() in workspaceIds) Traffic.TEST else Traffic.USER

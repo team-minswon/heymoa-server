@@ -106,6 +106,7 @@ import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.feedback.application.CreateFeedbackService
+import com.heymoa.feedback.application.ListAdminFeedbacksService
 import com.heymoa.feedback.application.ListMyFeedbacksService
 import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.feedback.application.RegisterFeedbackAnswerService
@@ -186,6 +187,7 @@ import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.ChangeUserLanguageService
 import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.user.application.ListAdminUsersService
 import com.heymoa.user.application.OperatorAccessHandler
 import com.heymoa.user.application.RecordConsentService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
@@ -356,6 +358,8 @@ import tools.jackson.databind.ObjectMapper
         GetNoteTranscriptService::class,
         GetNotesService::class,
         CreateFeedbackService::class,
+        ListAdminFeedbacksService::class,
+        ListAdminUsersService::class,
         ListMyFeedbacksService::class,
         MarkFeedbackAnswersSeenService::class,
         RegisterFeedbackAnswerService::class,
