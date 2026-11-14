@@ -121,7 +121,11 @@ class SendBillingPaymentMailService(
                 productName = attempt.orderName,
                 amountKrw = attempt.amountKrw,
                 testPayment = cycle.planSnapshot.testPaymentNotice != null,
-                billingUrl = billingUrl(MailKind.PAYMENT_NOT_APPROVED),
+                // 다시 결제하러 가는 메일이라 내 결제 내역이 아니라 그 공간의 요금제 탭으로 보낸다
+                billingUrl = WebLinks.fromMail(
+                    WebLinks.workspacePlans(web.baseUrl, root.workspaceId),
+                    MailKind.PAYMENT_NOT_APPROVED,
+                ),
                 language = language,
             ) to root.workspaceId
         }

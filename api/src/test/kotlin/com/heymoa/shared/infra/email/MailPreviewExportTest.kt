@@ -146,7 +146,7 @@ class MailPreviewExportTest {
                     "HeyMoa 월 구독",
                     24_900,
                     true,
-                    billingUrl(MailKind.PAYMENT_NOT_APPROVED),
+                    WebLinks.fromMail(WebLinks.workspacePlans(web, "0HZXEC1MK6P2A"), MailKind.PAYMENT_NOT_APPROVED),
                 ),
             ),
             export(

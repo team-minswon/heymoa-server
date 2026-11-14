@@ -16,6 +16,9 @@ object WebLinks {
      */
     fun myPayments(baseUrl: String): String = "$baseUrl/settings/payments"
 
+    /** 그 워크스페이스의 설정 > 요금제 탭. 결제 미승인 메일이 다시 결제하러 가는 곳이다(APP-1600) — 요금제 탭은 멤버도 연다. */
+    fun workspacePlans(baseUrl: String, workspaceId: String): String = "$baseUrl/w/$workspaceId?settings=billing"
+
     /** 「내 문의」의 그 항목을 여는 web 리다이렉트 라우트(APP-1399). 로그인 뒤 마지막으로 연 워크스페이스에서 연다. */
     fun inquiry(baseUrl: String, feedbackId: String): String = "$baseUrl/inquiries/$feedbackId"
 

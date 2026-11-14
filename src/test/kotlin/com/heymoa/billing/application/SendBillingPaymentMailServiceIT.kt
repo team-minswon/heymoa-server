@@ -335,7 +335,9 @@ class SendBillingPaymentMailServiceIT(
         assertThat(mail.productName).isEqualTo(failed.orderName)
         assertThat(mail.amountKrw).isEqualTo(failed.amountKrw)
         assertThat(mail.testPayment).isTrue()
-        assertThat(mail.billingUrl).contains("/settings/payments?").contains("utm_campaign=payment-not-approved")
+        assertThat(mail.billingUrl)
+            .contains("/w/${team.workspaceId}?settings=billing&")
+            .contains("utm_campaign=payment-not-approved")
         val rendered = notApprovedContent.render(mail).let { it.html + it.text }
         assertNoSecrets(mail.toString() + rendered, failed)
         assertThat(rendered).doesNotContain("REJECT_CARD_PAYMENT")
