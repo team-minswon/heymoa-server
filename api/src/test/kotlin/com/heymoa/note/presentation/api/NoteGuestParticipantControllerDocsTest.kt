@@ -15,6 +15,7 @@ import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.NoteDocumentation
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
 import com.heymoa.support.docs.tsidField
@@ -316,54 +317,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         ),
     )
 
-    /**
-     * 계정 참여자와 임시 참여자가 한 배열에 섞이므로 `userId`·`guestId`·`email`·`image`가 원소마다
-     * 있고 없고 합니다. REST Docs는 **배열 원소 일부가 null이면 그 경로를 「없다」로 판정**하지만
-     * 실제 응답은 키를 빼지 않고 `null`을 내보내므로 계약에서는 required입니다.
-     */
-    private fun participantFields(): List<FieldDescriptor> = listOf(
-        fieldWithPath("data.participants")
-            .description("그 회의의 참여자 전원. 계정 참여자와 임시 참여자가 섞여 이름 오름차순이다")
-            .docsField(JsonFieldType.ARRAY),
-        tsidField(
-            "data.participants[].participantId",
-            "참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다",
-            DocsFixtures.PARTICIPANT_ID,
-        ),
-        tsidField(
-            "data.participants[].userId",
-            "계정 참여자의 13자리 TSID (임시 참여자면 null)",
-            DocsFixtures.MEMBER_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        tsidField(
-            "data.participants[].guestId",
-            "임시 참여자의 13자리 TSID (계정 참여자면 null)",
-            DocsFixtures.GUEST_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        fieldWithPath("data.participants[].name")
-            .description("참여자 이름. 계정 이름이거나 임시 참여자 이름이며 항상 있다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("data.participants[].email").optional()
-            .description("참여자 이메일 (임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = DocsFixtures.MEMBER_EMAIL,
-            ),
-        fieldWithPath("data.participants[].image").optional()
-            .description("참여자 프로필 이미지 URL (없거나 임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = PARTICIPANT_IMAGE,
-            ),
-    )
+    private fun participantFields(): List<FieldDescriptor> = NoteDocumentation.participantFields("data").also {
+        it.first().description("그 회의의 참여자 전원. 계정 참여자와 임시 참여자가 섞여 이름 오름차순이다")
+    }
 }

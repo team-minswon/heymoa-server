@@ -157,13 +157,13 @@ jobs:
 
       # `aws ecs wait services-stable`을 안 씁니다. 그건 실패해도 10분을 채우고 나서야
       # 알려주는데, 서킷 브레이커가 켜져 있어 ECS는 훨씬 일찍 `FAILED`를 압니다.
-      # 전환 창에서 10분을 모르고 서 있는 것이 이 열 줄보다 비쌉니다.
+      # 이번에 등록한 리비전만 봅니다. 롤백된 이전 COMPLETED를 성공으로 보지 않습니다.
       - name: Wait for the rollout
         run: |
           for _ in $(seq 1 60); do
             read -r state reason <<< "$(aws ecs describe-services \
               --cluster "${CLUSTER}" --services "${SERVICE}" \
-              --query 'services[0].deployments[0].[rolloutState,rolloutStateReason]' \
+              --query "services[0].deployments[?ends_with(taskDefinition, '/${TASK_FAMILY}:${{ steps.register.outputs.revision }}')].[rolloutState,rolloutStateReason] | [0]" \
               --output text)"
             echo "$(date -u +%H:%M:%S) ${state} — ${reason}"
             case "${state}" in

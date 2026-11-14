@@ -76,6 +76,8 @@ gorae 에는 `heymoa-runner-prune.timer` 가 매일 18:30 UTC 에 72시간 넘�
 | `PYANNOTE_API_KEY` `PYANNOTE_WEBHOOK_SECRET` | 화자 분리(APP-419). 비우면 화자 분리가 안 돈다. secret 은 webhook 본문 서명 검증에만 쓴다 |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` `INTEGRATION_TOKEN_ENCRYPTION_SALT` `INTEGRATION_OAUTH_STATE_KEY` `INTERNAL_API_TOKEN` `OAUTH2_LINEAR_CLIENT_ID` `OAUTH2_LINEAR_CLIENT_SECRET` `OAUTH2_GITHUB_CLIENT_ID` `OAUTH2_GITHUB_CLIENT_SECRET` | 도구 연동(APP-68). **8개 전부 필수** — 없으면 컨테이너가 기동에 실패한다 |
 | `ANALYSIS_AI_BASE_URL` `ANALYSIS_AI_CALLBACK_BASE_URL` | heymoa-ai 별도 EC2(APP-190). **둘 다 필수** |
+| `ANALYSIS_FINAL_SUMMARY_INPUTS` | 회의 뒤 분석 입력 전환 플래그. 값과 전환 조건은 `application.yml`의 `analysis.final-summary-inputs`를 따릅니다. ECS 태스크 정의가 이 키를 참조합니다 |
+| `MAIL_UNSUBSCRIBE_SIGNING_KEY` | 메일 수신 거부 링크 서명 키. ECS 태스크 정의가 이 키를 참조합니다 |
 | `OTEL_EXPORTER_OTLP_HEADERS` | 관측(APP-254). **필수.** 값은 `Authorization=Basic base64("인스턴스ID:glc_토큰")` **전체**다 — `glc_` 토큰 자체가 아니고, `Authorization=Basic ` 접두도 값에 들어 있다. 2026-09-02에 `GRAFANA_CLOUD_OTLP_TOKEN`을 대체했다 |
 | `AWS_SQS_LISTENER_ENABLED` | 큐 소비자. **평소엔 넣지 않는다**(기본 `true`). 리스너가 기동에서 `GetQueueUrl` 을 기다려 SQS 가 안 닿으면 컨테이너가 통째로 안 뜨는데, `false` 를 넣으면 소비자만 떼고 뜬다 — 사고 때의 탈출구다. **빈 값으로 두지 않는다**, 빈 문자열은 꺼진 것으로 읽힌다 |
 | `INVITATION_EMAIL_ENABLED` | 초대 이메일 SES 발송(APP-148). `true`가 아니면 초대는 만들어지지만 메일이 안 간다(no-op 발송자). **AWS 액세스 키를 함께 넣지 않는다** — 자격증명은 태스크 역할 `heymoa-ecs-task-role` 에서 온다. SES가 샌드박스인 동안은 인증된 수신자에게만 도착한다 |

@@ -13,6 +13,8 @@ class FeedbackRepositoryImpl(private val feedbackJpaRepository: FeedbackJpaRepos
 
     override fun findById(id: String): Feedback? = feedbackJpaRepository.findByIdOrNull(id)?.toDomain()
 
+    override fun findByIdForUpdate(id: String): Feedback? = feedbackJpaRepository.findByIdForUpdate(id)?.toDomain()
+
     override fun registerAnswer(id: String, answer: String): Feedback? {
         if (feedbackJpaRepository.registerAnswer(id, answer) == 0) return null
         return findById(id)

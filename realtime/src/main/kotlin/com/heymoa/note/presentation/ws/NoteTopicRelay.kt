@@ -4,6 +4,7 @@ import com.heymoa.note.presentation.ws.dto.NoteTopicMessage
 import com.heymoa.shared.domain.UserAccessRevocation
 import com.heymoa.transcription.presentation.ws.UserRevocationSocketCloser
 import org.slf4j.LoggerFactory
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.task.SimpleAsyncTaskExecutor
@@ -18,6 +19,7 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.messaging.simp.SimpMessagingTemplate
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
@@ -86,6 +88,9 @@ class NoteTopicSubscriber(
 
 @Configuration
 class NoteTopicRelayConfig {
+    @Bean(destroyMethod = "shutdown")
+    fun noteTopicRelayExecutor(): ExecutorService = Executors.newSingleThreadExecutor { Thread(it, "note-topic-relay") }
+
     /**
      * 배달을 단일 스레드로 묶는다. 풀을 물리면 같은 노트의 partial 둘이 뒤바뀌어 배달되고
      * 화면에서 글자가 뒤로 간다. 오류는 안 난다.
@@ -102,13 +107,14 @@ class NoteTopicRelayConfig {
         subscriber: NoteTopicSubscriber,
         metrics: NoteTopicMetrics,
         revocations: UserRevocationSocketCloser,
+        @Qualifier("noteTopicRelayExecutor") executor: ExecutorService,
     ): RedisMessageListenerContainer = RedisMessageListenerContainer().apply {
         // Lettuce 가 구독 연결을 스스로 다시 붙이고 구독을 복구하므로 컨테이너에서는 단절이 안 보인다.
         // 시험 컨텍스트처럼 Lettuce 가 아니면 달 곳이 없다.
         (connectionFactory as? LettuceConnectionFactory)?.requiredNativeClient
             ?.addListener(metrics.subscriptionListener())
         setConnectionFactory(connectionFactory)
-        setTaskExecutor(Executors.newSingleThreadExecutor { Thread(it, "note-topic-relay") })
+        setTaskExecutor(executor)
         setSubscriptionExecutor(SimpleAsyncTaskExecutor("note-topic-subscribe-"))
         addMessageListener(subscriber, PatternTopic(NoteTopicRelay.CHANNEL_PATTERN))
         // 탈퇴 알림도 이 컨테이너가 받는다 — 같은 구독 연결 하나로 충분하다(PRO-69, APP-1378)

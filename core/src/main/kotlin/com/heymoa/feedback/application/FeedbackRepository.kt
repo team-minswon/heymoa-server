@@ -8,6 +8,8 @@ interface FeedbackRepository {
 
     fun findById(id: String): Feedback?
 
+    fun findByIdForUpdate(id: String): Feedback?
+
     /**
      * 답변을 넣거나 고치고 `answered_at` 을 **DB 의 지금 시각**으로 적는다. 고친 행을 돌려주고, 행이 없으면 null 이다.
      * 고치면 `answered_at` 이 늦어져 사용자에게 다시 「새 답변」이 된다(읽음 판정 `answer_seen_at >= answered_at`).

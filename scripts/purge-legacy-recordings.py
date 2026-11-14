@@ -104,6 +104,9 @@ def plan(out: Path) -> None:
 
 
 def apply(out: Path) -> None:
+    planned = json.loads((out / "plan.json").read_text())
+    if planned["bucket"] != BUCKET:
+        sys.exit("계획한 버킷과 현재 BUCKET이 다릅니다. 멈춥니다.")
     targets = [k for k in (out / "targets.txt").read_text().splitlines() if k]
     if any(not RECORDING.match(k) for k in targets):
         sys.exit("녹음 접두어 밖의 키가 대상에 있습니다. 멈춥니다.")
@@ -130,6 +133,8 @@ def apply(out: Path) -> None:
 def verify(out: Path) -> None:
     targets = set(k for k in (out / "targets.txt").read_text().splitlines() if k)
     planned = json.loads((out / "plan.json").read_text())
+    if planned["bucket"] != BUCKET:
+        sys.exit("계획한 버킷과 현재 BUCKET이 다릅니다. 멈춥니다.")
     remaining = [o["Key"] for o in list_objects("notes/") if o["Key"] in targets]
     result = {
         "targetsRemaining": len(remaining),

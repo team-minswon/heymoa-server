@@ -1,10 +1,9 @@
 package com.heymoa.analysis.infra
 
+import com.heymoa.common.infra.scheduling.MdcTaskDecorator
 import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
-import org.slf4j.MDC
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.core.task.TaskDecorator
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 
 /**
@@ -33,24 +32,7 @@ class AnalysisDispatchExecutorConfig {
         //
         // 같은 이유로 종료 시 큐를 기다리지 않는다(setWaitForTasksToCompleteOnShutdown 기본값
         // false). 재배포로 버려지는 것은 아직 보관 전인 요청뿐이라 다음 계기나 재요청으로 푼다. 보관한 요청은 아웃박스 행이라 버려지지 않는다.
-        setTaskDecorator(mdcPropagating())
+        setTaskDecorator(MdcTaskDecorator())
         initialize()
-    }
-
-    /**
-     * 제출 시점의 MDC를 작업 스레드에 복사하고 끝나면 되돌린다. 안 하면 전송 실패 로그에
-     * requestId가 안 붙어, 계기를 만든 요청과 그 뒤의 실패를 이을 수 없다.
-     */
-    private fun mdcPropagating(): TaskDecorator = TaskDecorator { task ->
-        val submitted = MDC.getCopyOfContextMap()
-        Runnable {
-            val previous = MDC.getCopyOfContextMap()
-            if (submitted != null) MDC.setContextMap(submitted) else MDC.clear()
-            try {
-                task.run()
-            } finally {
-                if (previous != null) MDC.setContextMap(previous) else MDC.clear()
-            }
-        }
     }
 }

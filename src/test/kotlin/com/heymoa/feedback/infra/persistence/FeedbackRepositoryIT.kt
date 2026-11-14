@@ -5,13 +5,18 @@ import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.feedback.domain.Feedback
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Timestamp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** 읽음 처리는 일괄 갱신 쿼리라 JPA 매핑만으로는 안 보인다. 실제 DB 에서 범위·멱등·답 고침을 본다. */
 class FeedbackRepositoryIT(
@@ -19,6 +24,7 @@ class FeedbackRepositoryIT(
     private val markAnswersSeen: MarkFeedbackAnswersSeenService,
     private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
     private val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
 
@@ -86,6 +92,49 @@ class FeedbackRepositoryIT(
 
         // 운영자가 시각을 바로잡으면, 그 전에 연 것은 이미 본 것으로 친다.
         answer(id, now.minusSeconds(60))
+        assertThat(seen(me)[id]).isTrue()
+    }
+
+    @Test
+    fun `먼저 시작한 트랜잭션에서 답을 고쳐도 그사이 읽은 답보다 새 답이다`() {
+        val me = requireNotNull(fixtures.user().id)
+        val id = feedback(me)
+        val transaction = TransactionTemplate(transactionManager)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            transaction.executeWithoutResult {
+                jdbcTemplate.execute("SELECT now()")
+                pool.submit {
+                    transaction.executeWithoutResult {
+                        feedbacks.registerAnswer(id, "앞 답변")
+                        feedbacks.markAnswersSeen(me)
+                    }
+                }.get(10, TimeUnit.SECONDS)
+
+                feedbacks.registerAnswer(id, "고친 답변")
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        assertThat(seen(me)[id]).isFalse()
+    }
+
+    @Test
+    fun `읽음 처리가 답변 갱신 잠금 뒤에 기다리면 갱신된 답을 읽음으로 남긴다`() {
+        val me = requireNotNull(fixtures.user().id)
+        val id = feedback(me)
+        answer(id, now.minusSeconds(60))
+
+        commitBehind(
+            transactionManager,
+            held = {
+                jdbcTemplate.queryForObject("SELECT id FROM feedbacks WHERE id = ? FOR UPDATE", String::class.java, id)
+            },
+            blocked = { mark(me) },
+            beforeCommit = { feedbacks.registerAnswer(id, "고친 답변") },
+        )
+
         assertThat(seen(me)[id]).isTrue()
     }
 }

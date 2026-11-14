@@ -5,6 +5,7 @@ import com.heymoa.shared.domain.UserEventHint
 import io.lettuce.core.RedisChannelHandler
 import io.lettuce.core.RedisConnectionStateListener
 import io.lettuce.core.pubsub.StatefulRedisPubSubConnection
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -17,6 +18,7 @@ import org.springframework.data.redis.listener.ChannelTopic
 import org.springframework.data.redis.listener.PatternTopic
 import org.springframework.data.redis.listener.RedisMessageListenerContainer
 import org.springframework.stereotype.Component
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /** 인스턴스당 하나. 받은 힌트를 레지스트리에 넘겨 로컬 연결로 나눠 준다 (APP-1331). */
@@ -44,15 +46,20 @@ class EventStreamHintSubscriber(private val registry: EventStreamRegistry) : Mes
 @Configuration
 @ConditionalOnProperty("user-event-stream.enabled", havingValue = "true")
 class EventStreamHintSubscriberConfig {
+    @Bean(destroyMethod = "shutdown")
+    fun eventStreamRelayExecutor(): ExecutorService =
+        Executors.newSingleThreadExecutor { Thread(it, "event-stream-relay") }
+
     @Bean
     fun eventStreamHintListenerContainer(
         connectionFactory: RedisConnectionFactory,
         subscriber: EventStreamHintSubscriber,
+        @Qualifier("eventStreamRelayExecutor") executor: ExecutorService,
     ): RedisMessageListenerContainer = RedisMessageListenerContainer().apply {
         (connectionFactory as? LettuceConnectionFactory)?.requiredNativeClient
             ?.addListener(subscriber.subscriptionListener())
         setConnectionFactory(connectionFactory)
-        setTaskExecutor(Executors.newSingleThreadExecutor { Thread(it, "event-stream-relay") })
+        setTaskExecutor(executor)
         setSubscriptionExecutor(SimpleAsyncTaskExecutor("event-stream-subscribe-"))
         addMessageListener(subscriber, PatternTopic("${UserEventHint.CHANNEL_PREFIX}*"))
         addMessageListener(subscriber, ChannelTopic(UserAccessRevocation.CHANNEL))
