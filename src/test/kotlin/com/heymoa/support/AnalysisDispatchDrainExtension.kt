@@ -3,8 +3,7 @@ package com.heymoa.support
 import com.heymoa.shared.infra.ANALYSIS_DISPATCH_EXECUTOR
 import org.junit.jupiter.api.extension.BeforeEachCallback
 import org.junit.jupiter.api.extension.ExtensionContext
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
+import org.springframework.context.ApplicationContext
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.test.context.junit.jupiter.SpringExtension
 import java.time.Duration
@@ -18,21 +17,22 @@ import java.time.Duration
  */
 class AnalysisDispatchDrainExtension : BeforeEachCallback {
     override fun beforeEach(context: ExtensionContext) {
-        val executor = SpringExtension.getApplicationContext(context)
+        drain(SpringExtension.getApplicationContext(context), context.displayName)
+    }
+
+    internal fun drain(applicationContext: ApplicationContext, testName: String, timeout: Duration = DRAIN_TIMEOUT) {
+        val executor = applicationContext
             .getBean(ANALYSIS_DISPATCH_EXECUTOR, ThreadPoolTaskExecutor::class.java)
-        val deadline = System.nanoTime() + DRAIN_TIMEOUT.toNanos()
+        val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {
             val pool = executor.threadPoolExecutor
             if (pool.activeCount == 0 && pool.queue.isEmpty()) return
             Thread.sleep(POLL_MILLIS)
         }
-        // 시한을 다 쓰고도 안 비었다. 이 검사가 막으려던 deadlock 이 그대로 날 수 있으니 단서를 남긴다
-        log.warn("분석 전송 배수 시한 초과: test={}", context.displayName)
+        throw AssertionError("분석 전송 배수 시한 초과: test=$testName")
     }
 
     private companion object {
-        val log: Logger = LoggerFactory.getLogger(AnalysisDispatchDrainExtension::class.java)
-
         val DRAIN_TIMEOUT: Duration = Duration.ofSeconds(10)
         const val POLL_MILLIS = 20L
     }

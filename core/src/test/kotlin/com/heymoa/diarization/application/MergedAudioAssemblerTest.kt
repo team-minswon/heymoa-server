@@ -5,13 +5,17 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.longs.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.system.measureTimeMillis
 
 private const val PREFETCH = 3
@@ -24,6 +28,7 @@ private class SlowSource(
     private val objects: Map<String, ByteArray>,
     private val delayMs: (String) -> Long,
     private val failOn: String? = null,
+    private val entered: CountDownLatch? = null,
 ) : MergedAudioSource {
     val inFlight = AtomicInteger()
     val maxInFlight = AtomicInteger()
@@ -34,6 +39,7 @@ private class SlowSource(
         opened += key
         maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), ::maxOf)
         try {
+            entered?.countDown()
             Thread.sleep(delayMs(key))
             if (key == failOn) throw IOException("S3 가 끊겼습니다: $key")
         } catch (e: Exception) {
@@ -166,21 +172,35 @@ class MergedAudioAssemblerTest :
 
             it("기다리던 스레드가 인터럽트되면 기다리던 조각까지 끊는다") {
                 // 배포 종료가 스케줄러 스레드를 인터럽트하는 경우다
-                val source = SlowSource(objects, delayMs = { 5_000L })
+                val entered = CountDownLatch(PREFETCH)
+                val source = SlowSource(objects, delayMs = { 5_000L }, entered = entered)
+                val result = AtomicReference<Result<Long>>()
                 val worker =
                     Thread {
-                        runCatching { MergedAudioAssembler(source, PREFETCH).assemble(plan, ByteArrayOutputStream()) }
+                        result.set(
+                            runCatching {
+                                MergedAudioAssembler(source, PREFETCH).assemble(plan, ByteArrayOutputStream())
+                            },
+                        )
                     }
 
-                val elapsed = measureTimeMillis {
-                    worker.start()
-                    Thread.sleep(100)
+                worker.start()
+                try {
+                    entered.await(5, TimeUnit.SECONDS) shouldBe true
+                    val elapsed = measureTimeMillis {
+                        worker.interrupt()
+                        worker.join(10_000)
+                    }
+
+                    worker.isAlive shouldBe false
+                    requireNotNull(result.get()).exceptionOrNull().shouldBeInstanceOf<InterruptedException>()
+                    elapsed shouldBeLessThan 2_000L
+                    source.inFlight.get() shouldBe 0
+                    source.closed shouldBe source.opened
+                } finally {
                     worker.interrupt()
                     worker.join(10_000)
                 }
-
-                elapsed shouldBeLessThan 2_000L
-                source.inFlight.get() shouldBe 0
             }
 
             it("하나가 실패하면 그 예외가 올라오고 받던 것은 끊고 뒤는 안 연다") {

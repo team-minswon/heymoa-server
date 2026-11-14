@@ -23,13 +23,10 @@ dependencies {
     implementation("org.springframework:spring-web")
     // 옮겨 온 유스케이스가 쓴다(APP-958). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
     implementation("tools.jackson.module:jackson-module-kotlin") // AppendRelationEventsService(readValue)
-    // AssemblyFailure·RecoverStaleDiarizationJobsService(CallNotPermittedException)
-    implementation(libs.resilience4j.spring.boot4)
+    // 예외 분류만 씁니다. Boot 자동 구성·애스펙트는 api 모듈이 선언합니다.
+    implementation(libs.resilience4j.circuitbreaker)
     // 옮겨 온 아웃바운드 HTTP 로깅 구성이 쓴다(APP-990). RestClientCustomizer 가 이 모듈(Boot 4 분할)에 있다
     implementation("org.springframework.boot:spring-boot-restclient")
-
-    // 지원 코드(MeterCapture)가 쓴다(APP-960). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
-    testFixturesImplementation("io.micrometer:micrometer-core")
 }
 
 // 순수 단위 테스트(Spring 컨텍스트 없음, APP-960). 조립 모듈이 이미 같은 버전으로 선언하던 것이라 새 의존성이 아니다
