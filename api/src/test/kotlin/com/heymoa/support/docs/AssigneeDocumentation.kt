@@ -4,6 +4,7 @@ import com.heymoa.analysis.domain.AssigneeType
 import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
+import org.springframework.restdocs.snippet.Attributes
 
 /** 담당 사진 예시. 문서와 문서를 찍는 테스트가 같은 값을 쓰게 한 자리에 둔다. */
 const val ASSIGNEE_IMAGE = "https://cdn.example.com/avatars/hong.png"
@@ -22,7 +23,15 @@ fun assigneeFields(
     keys: List<String> = ASSIGNEE_KEYS,
 ): Array<FieldDescriptor> = arrayOf(
     fieldWithPath(path).description(description)
-        .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = !request),
+        .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = !request)
+        // 응답의 담당은 어디서나 같은 모양이라 공유 스키마 하나로 낸다. 요청은 받는 키가 자리마다 달라 그대로 둔다.
+        .apply {
+            if (!request &&
+                keys == ASSIGNEE_KEYS
+            ) {
+                attributes(Attributes.key(DocsAttribute.SCHEMA_REF).value("Assignee"))
+            }
+        },
     fieldWithPath("$path.type").description("담당 종류")
         .docsField(
             JsonFieldType.STRING,

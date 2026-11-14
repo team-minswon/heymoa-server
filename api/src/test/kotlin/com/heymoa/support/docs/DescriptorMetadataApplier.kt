@@ -177,6 +177,7 @@ internal object DescriptorMetadataApplier {
         copyAttribute(attributes, DocsAttribute.MINIMUM, schema, "minimum")
         copyAttribute(attributes, DocsAttribute.MAXIMUM, schema, "maximum")
         copyAttribute(attributes, DocsAttribute.MAX_ITEMS, schema, "maxItems")
+        copyAttribute(attributes, DocsAttribute.SCHEMA_REF, schema, SharedSchemaHoister.MARKER)
         applyItemSchema(schema, attributes)
         if (schema.path("format").asString() in setOf("int32", "int64")) schema.put("type", "integer")
     }

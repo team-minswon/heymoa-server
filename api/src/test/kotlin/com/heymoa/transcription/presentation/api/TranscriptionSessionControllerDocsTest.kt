@@ -74,7 +74,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                         "전사 세션 시작",
                         START_DESCRIPTION,
                         requestSchema = "StartTranscriptionSessionRequest",
-                        responseSchema = "StartTranscriptionSessionResponse",
+                        responseSchema = "TranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
@@ -110,7 +110,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                         "전사 세션 시작",
                         START_DESCRIPTION,
                         requestSchema = "StartTranscriptionSessionRequest",
-                        responseSchema = "StartTranscriptionSessionResponse",
+                        responseSchema = "TranscriptionSessionResponse",
                     ),
                     snippets = arrayOf(
                         pathParameters(noteIdParameter()),
