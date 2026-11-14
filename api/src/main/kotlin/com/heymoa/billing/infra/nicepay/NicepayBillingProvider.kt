@@ -171,7 +171,12 @@ class NicepayBillingProvider(
             when {
                 it.success && bid != null && it.orderIdIs(request.orderId) -> BillingKeyIssueResult.Issued(
                     SecretText(bid),
-                    MaskedCard(it.json.field("cardName"), "****" + request.card.last4, null),
+                    // 발급 응답만 카드사 이름을 `[KB국민]` 처럼 대괄호로 감싸 준다. 승인 응답과 관리자 화면은 대괄호 없이 준다
+                    MaskedCard(
+                        it.json.field("cardName")?.removeSurrounding("[", "]"),
+                        "****" + request.card.last4,
+                        null,
+                    ),
                 )
 
                 it.status == OK && it.resultCode in ISSUE_DECLINES -> BillingKeyIssueResult.Rejected(it.resultCode!!)

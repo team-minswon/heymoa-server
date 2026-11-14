@@ -88,7 +88,7 @@ class NicepayBillingProviderIT {
 
         assertThat(
             result,
-        ).isEqualTo(BillingKeyIssueResult.Issued(SecretText(BID), MaskedCard("[신한]", "****1111", null)))
+        ).isEqualTo(BillingKeyIssueResult.Issued(SecretText(BID), MaskedCard("신한", "****1111", null)))
         val request = server.takeRequest()
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/v1/subscribe/regist")
