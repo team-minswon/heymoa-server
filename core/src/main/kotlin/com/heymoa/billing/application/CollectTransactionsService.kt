@@ -36,7 +36,7 @@ class CollectTransactionsService(
 
     operator fun invoke(clock: Clock = this.clock): Int {
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "거래 수집은 트랜잭션 밖에서 불러야 합니다" }
-        // 목록도 결제 행도 없으면(운영 기본값) 존재 확인 한 번으로 끝낸다
+        // 목록도 결제 행도 없으면 존재 확인 한 번으로 끝낸다
         if (!gate.isOpen()) return 0
         val days = TransactionDays.closed(clock.instant(), properties.days)
         expire(days.last())

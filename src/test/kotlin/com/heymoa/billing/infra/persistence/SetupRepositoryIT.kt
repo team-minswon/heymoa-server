@@ -2,8 +2,6 @@ package com.heymoa.billing.infra.persistence
 
 import com.heymoa.billing.application.SetupRepository
 import com.heymoa.billing.domain.SetupStatus
-import com.heymoa.shared.application.DbConstraint
-import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.BillingFixtures
 import org.assertj.core.api.Assertions.assertThat
@@ -20,9 +18,8 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
         val first = billing.setup(root)
 
         assertThatThrownBy { billing.setup(root) }
-            .isInstanceOfSatisfying(DataIntegrityViolationException::class.java) {
-                assertThat(it.violates(DbConstraint.BILLING_SETUP_IN_PROGRESS)).isTrue()
-            }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+            .rootCause().hasMessageContaining("uq_billing_setups_in_progress")
 
         setups.save(first.apply { cancel("USER_CANCELED") })
         val second = billing.setup(root)

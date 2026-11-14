@@ -114,7 +114,7 @@ class ClassifyRemoteTransactionsHandler(
 
     /**
      * 연결한 시도와 「결제 키가 다른 시도를 가리킨다(또는 시도의 결제 키가 다르다)」 여부. 잇는 열쇠는 **주문번호**다(APP-1585 — 조회·취소와
-     * 같은 열쇠, 페이플 목록 행에 결제 키가 없을 수 있다). 주문번호가 없거나 모르는 주문이면 null(미매칭).
+     * 같은 열쇠, 목록 행의 결제 키는 어댑터가 정한 원격 키라 우리 결제 키와 다를 수 있다). 주문번호가 없거나 모르는 주문이면 null(미매칭).
      */
     private fun findAttempt(staged: StagedTransaction): Pair<PaymentAttempt, Boolean>? {
         val tx = staged.transaction

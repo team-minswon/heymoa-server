@@ -11,7 +11,7 @@ import java.time.LocalDate
  *
  * **닫힌 날짜 하나 → 그날 거래 전부**다(APP-1585, D04 7번). 날짜는 한국 날짜다([com.heymoa.billing.domain.TransactionDays]). 페이지를 넘기고
  * 원결제 묶음을 펼치는 것은 어댑터의 일이고, 부르는 쪽은 그날 전부([TransactionDayResult.Complete])를 받거나 덜 읽었다는 사실
- * ([TransactionDayResult.Incomplete])을 받는다. 순서는 약속하지 않는다(페이플은 최신순).
+ * ([TransactionDayResult.Incomplete])을 받는다. 순서는 약속하지 않는다.
  *
  * **어떤 TX·행 잠금 안에서도 부르지 않는다.** 타임아웃·연결 끊김·5xx·해석할 수 없는 응답·확정 거절은 [TransactionDayResult.Incomplete] 로
  * 돌려주고 던지지 않는다. 외부 호출 경계 로그는 구현이 남긴다.

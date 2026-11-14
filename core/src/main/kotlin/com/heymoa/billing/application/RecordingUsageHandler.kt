@@ -84,7 +84,7 @@ class RecordingUsageHandler(
 
     @Transactional(propagation = Propagation.MANDATORY)
     override fun settle(sessionId: String, audioSamples: Long) {
-        // 집행 목록이 비면(운영 기본) 사용량 표에 닿지 않는다. 비어 있지 않으면 기록 행이 있는 세션만 센다(집행 전·목록 밖에서 시작한 녹음은 행이 없다)
+        // 집행 목록이 비면 사용량 표에 닿지 않는다. 비어 있지 않으면 기록 행이 있는 세션만 센다(집행 전·목록 밖에서 시작한 녹음은 행이 없다)
         if (properties.enforcedWorkspaceIds.isEmpty()) return
         val periodId = usage.findUsagePeriodIdOfSession(sessionId) ?: return
         // 기간 → 기록 순으로 잠근다. 같은 기간의 다른 세션 정산과 used 를 덮어쓰지 않게

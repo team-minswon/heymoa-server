@@ -5,8 +5,6 @@ import com.heymoa.billing.application.RefundRepository
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.RefundStatus
-import com.heymoa.shared.application.DbConstraint
-import com.heymoa.shared.application.DbConstraint.Companion.violates
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.fixture.BillingFixtures
 import com.heymoa.support.fixture.BillingFixtures.Companion.id13
@@ -30,9 +28,8 @@ class RefundRepositoryIT(
         refunds.save(compensation(approved))
 
         assertThatThrownBy { refunds.save(compensation(approved)) }
-            .isInstanceOfSatisfying(DataIntegrityViolationException::class.java) {
-                assertThat(it.violates(DbConstraint.BILLING_REFUND_EFFECT_SLOT)).isTrue()
-            }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+            .rootCause().hasMessageContaining("uq_billing_refunds_effect_slot")
     }
 
     @Test
@@ -43,7 +40,7 @@ class RefundRepositoryIT(
         // JDBC 경로라 Hibernate 의 제약 이름 접근자가 없다 — 드라이버 메시지의 제약 이름으로 본다
         assertThatThrownBy { insertUserRefund(approved) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
-            .hasMessageContaining(DbConstraint.BILLING_REFUND_EFFECT_SLOT.constraintName)
+            .hasMessageContaining("uq_billing_refunds_effect_slot")
     }
 
     @Test

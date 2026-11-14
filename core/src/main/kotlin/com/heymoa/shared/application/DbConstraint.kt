@@ -13,14 +13,6 @@ enum class DbConstraint(val constraintName: String) {
     AGENT_CHAT_TURN_LIVE("uq_agent_chat_turns_live"),
     WORKSPACE_INVITATION_PENDING("uk_workspace_invitations_pending"),
     TOOL_CONNECTION_WORKSPACE_PROVIDER("uq_tool_connections_workspace_provider"),
-
-    // 결제(PRO-75). 경쟁하는 두 명령 중 진 쪽이 이 이름으로 「이미 있다」를 알아본다
-    BILLING_SUBSCRIPTION_WORKSPACE("uq_billing_subscriptions_workspace"),
-    BILLING_CYCLE_OPEN("uq_billing_cycles_open"),
-    BILLING_ATTEMPT_EFFECT_SLOT("uq_billing_payment_attempts_effect_slot"),
-    BILLING_SETUP_IN_PROGRESS("uq_billing_setups_in_progress"),
-    BILLING_COMMAND_REQUEST("uq_billing_commands_request"),
-    BILLING_REFUND_EFFECT_SLOT("uq_billing_refunds_effect_slot"),
     ;
 
     companion object {

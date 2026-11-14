@@ -26,7 +26,7 @@ import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * 독립 fake PG 의 `GET /v1/transactions?date=YYYYMMDD[&lastKey=]`(페이플 거래내역 조회 자리 — 날짜 단위·최신순, `hasMore`·`lastKey` 로
+ * 독립 fake PG 의 `GET /v1/transactions?date=YYYYMMDD[&lastKey=]`(PG 거래 목록 자리 — 날짜 단위·최신순, `hasMore`·`lastKey` 로
  * 다음 페이지)에 붙는 거래 목록 어댑터(APP-1561, 날짜 단위는 APP-1585). 결제 어댑터 [FakePgBillingProvider] 와 같은 접속 설정·상점을 쓴다.
  *
  * 한 날을 `hasMore=false` 가 올 때까지 넘겨 읽고 그날 전부를 돌려준다. 도중에 못 읽으면(5xx·타임아웃·해석 불가·거절·다음 키 없음·페이지 상한)

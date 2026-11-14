@@ -512,7 +512,7 @@ class SteppedClock(@Volatile var now: Instant) : Clock() {
     override fun withZone(zone: ZoneId): Clock = this
 }
 
-/** 시험이 집행 대상 공간을 더한다. 운영 기본값처럼 비어 시작한다. */
+/** 시험이 집행 대상 공간을 더한다. 설정 기본값처럼 비어 시작한다. */
 class EnforcedBillingWorkspaces {
     val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -530,7 +530,7 @@ class EnforcedBillingWorkspaces {
     }
 }
 
-/** 시험이 운영자(`billing.operator-user-ids`)를 더한다. 운영 기본값처럼 비어 시작한다. */
+/** 시험이 운영자(`billing.operator-user-ids`)를 더한다. 설정 기본값처럼 비어 시작한다. */
 class BillingOperators {
     val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
