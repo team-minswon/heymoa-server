@@ -530,15 +530,6 @@ class EnforcedBillingWorkspaces {
     }
 }
 
-/** 시험이 운영자(`billing.operator-user-ids`)를 더한다. 설정 기본값처럼 비어 시작한다. */
-class BillingOperators {
-    val ids: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
-    fun allow(userId: String) {
-        ids += userId
-    }
-}
-
 @TestConfiguration
 class BillingTestConfig {
     @Bean
@@ -546,9 +537,6 @@ class BillingTestConfig {
 
     @Bean
     fun enforcedBillingWorkspaces(): EnforcedBillingWorkspaces = EnforcedBillingWorkspaces()
-
-    @Bean
-    fun billingOperators(): BillingOperators = BillingOperators()
 
     /** 결제 사건을 시험이 읽게 PostHog 어댑터 대신 받는다(컨텍스트 하나에 빈 하나라 컨텍스트가 갈리지 않는다). */
     @Bean
@@ -561,11 +549,11 @@ class BillingTestConfig {
     fun recordedBillingWakes(): RecordedBillingWakes = RecordedBillingWakes()
 
     /**
-     * 집행 목록·운영자 목록만 시험이 바꿀 수 있는 집합으로 갈아 끼운다. `@DynamicPropertySource` 없이 공간 id(TSID)를 넣으려는 것이고 나머지는
+     * 집행 목록만 시험이 바꿀 수 있는 집합으로 갈아 끼운다. `@DynamicPropertySource` 없이 공간 id(TSID)를 넣으려는 것이고 나머지는
      * 설정 기본값이다(시험 yml 의 `billing.*` 는 fake 어댑터 스위치뿐이라 잃는 값이 없다).
      */
     @Bean
     @Primary
-    fun testBillingProperties(enforced: EnforcedBillingWorkspaces, operators: BillingOperators) =
-        com.heymoa.shared.infra.BillingProperties(enforcedWorkspaceIds = enforced.ids, operatorUserIds = operators.ids)
+    fun testBillingProperties(enforced: EnforcedBillingWorkspaces) =
+        com.heymoa.shared.infra.BillingProperties(enforcedWorkspaceIds = enforced.ids)
 }

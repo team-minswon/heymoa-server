@@ -7,7 +7,7 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.domain.BillingProvider
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
@@ -31,7 +31,7 @@ class WatchBillingIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,

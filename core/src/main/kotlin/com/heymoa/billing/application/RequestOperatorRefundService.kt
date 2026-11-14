@@ -12,7 +12,7 @@ import com.heymoa.billing.domain.BillingOperatorActionKind
 import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.SubscriptionStatus
-import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.user.application.OperatorAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -23,7 +23,7 @@ import java.time.Clock
  * **PG 를 부르지 않는다** — 취소 의도(USER 환불 PENDING, 실행한 운영자·사유)를 먼저 기록하고 같은 TX 에서 다음 갱신을 멈춘다. 취소는 기존 환불
  * worker([CancelRefundHandler] → [ApplyRefundResultHandler])가 한다.
  *
- * `billing.operator-user-ids` 밖이면 결제가 없을 때와 같은 404 다(입구를 드러내지 않는다). 승인되지 않은(결과 불명 포함) 결제는 409
+ * 운영자([OperatorAccessHandler])가 아니면 없는 경로와 같은 404 다(입구를 드러내지 않는다, APP-1615). 승인되지 않은(결과 불명 포함) 결제는 409
  * `BILLING_STATE_CHANGED`, 같은 구독에 미정산 거래가 있으면 409 `BILLING_IN_PROGRESS`. 이미 진행 중이거나 끝난 환불(효과 슬롯)이 있으면 새로
  * 만들지 않고 그 환불을 돌려준다. 같은 requestKey 재전송은 같은 환불, 같은 키·다른 본문은 409 `REQUEST_KEY_CONFLICT` 다.
  */
@@ -34,14 +34,14 @@ class RequestOperatorRefundService(
     private val attempts: PaymentAttemptRepository,
     private val refunds: RefundRepository,
     private val operatorActions: BillingOperatorActionHandler,
-    private val properties: BillingProperties,
+    private val operators: OperatorAccessHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(command: RequestOperatorRefundCommand): BillingRefundRequested {
-        if (!properties.isOperator(command.operatorUserId)) throw BillingPaymentNotFoundException()
+        operators.require(command.operatorUserId)
         val subscriptionId = attempts.findById(command.paymentAttemptId)?.subscriptionId
             ?: throw BillingPaymentNotFoundException()
         // 결제 결과 TX·환불 결과 TX 와 같은 줄에 선다(root 가 먼저)

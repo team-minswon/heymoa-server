@@ -1,12 +1,11 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.AcknowledgeBillingReviewCommand
-import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.BillingOperatorAction
 import com.heymoa.billing.domain.BillingOperatorActionKind
 import com.heymoa.billing.domain.BillingReviewKind
-import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.user.application.OperatorAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -19,13 +18,13 @@ import org.springframework.transaction.annotation.Transactional
 class AcknowledgeBillingReviewService(
     private val operatorActions: BillingOperatorActionHandler,
     private val reviews: BillingWatchRepository,
-    private val properties: BillingProperties,
+    private val operators: OperatorAccessHandler,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(command: AcknowledgeBillingReviewCommand): BillingOperatorAction {
-        if (!properties.isOperator(command.operatorUserId)) throw BillingPaymentNotFoundException()
+        operators.require(command.operatorUserId)
         if (command.kind == BillingReviewKind.ATTEMPT || command.kind == BillingReviewKind.REFUND) {
             throw BillingStateChangedException()
         }

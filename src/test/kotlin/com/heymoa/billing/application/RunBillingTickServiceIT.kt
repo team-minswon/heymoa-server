@@ -11,7 +11,7 @@ import com.heymoa.billing.domain.MethodStatus
 import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
@@ -45,7 +45,7 @@ class RunBillingTickServiceIT(
     private val enforced: EnforcedBillingWorkspaces,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val requestOperatorRefund: RequestOperatorRefundService,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
 ) : AbstractIntegrationTest() {

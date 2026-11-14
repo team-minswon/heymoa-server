@@ -69,11 +69,6 @@ data class BillingProperties(
      */
     val renewalOverdueAfter: Duration = Duration.ofHours(24),
     val watch: Watch = Watch(),
-    /**
-     * 문의를 받아 환불을 실행할 수 있는 운영자(사용자 id). 기본은 빈 목록이라 아무도 못 부른다. 공간 멤버일 필요는 없다(운영자는 고객 공간의
-     * 멤버가 아니다).
-     */
-    val operatorUserIds: Set<String> = emptySet(),
     val cardAttempt: CardAttempt = CardAttempt(),
 ) {
     init {
@@ -104,8 +99,6 @@ data class BillingProperties(
 
     fun enforces(workspaceId: String): Boolean =
         ALL_WORKSPACES in enforcedWorkspaceIds || workspaceId in enforcedWorkspaceIds
-
-    fun isOperator(userId: String): Boolean = userId in operatorUserIds
 
     /**
      * [claimGeneration] 번째로 집은 뒤 결과를 모를 때 다음 조회까지. 열 배에서 멈춘다.

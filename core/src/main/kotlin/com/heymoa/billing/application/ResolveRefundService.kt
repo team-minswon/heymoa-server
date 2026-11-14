@@ -8,7 +8,7 @@ import com.heymoa.billing.domain.BillingOperatorAction
 import com.heymoa.billing.domain.BillingOperatorActionKind
 import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.billing.domain.RefundStatus
-import com.heymoa.shared.infra.BillingProperties
+import com.heymoa.user.application.OperatorAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -27,14 +27,14 @@ class ResolveRefundService(
     private val subscriptions: SubscriptionRepository,
     private val refunds: RefundRepository,
     private val refundResults: ApplyRefundResultHandler,
-    private val properties: BillingProperties,
+    private val operators: OperatorAccessHandler,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(command: ResolveRefundCommand): BillingOperatorAction {
-        if (!properties.isOperator(command.operatorUserId)) throw BillingPaymentNotFoundException()
+        operators.require(command.operatorUserId)
         val completed = command.outcome == RefundResolution.COMPLETED
         require(!completed || command.pgTransactionKey != null) { "취소 확정에는 PG 거래 키가 필요합니다" }
         val subscriptionId = refunds.findRefById(command.refundId)?.subscriptionId

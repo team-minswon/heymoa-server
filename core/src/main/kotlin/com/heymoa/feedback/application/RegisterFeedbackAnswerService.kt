@@ -8,8 +8,7 @@ import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.event.NotificationRequested
-import com.heymoa.shared.infra.FeedbackAdminProperties
-import com.heymoa.user.application.UserRepository
+import com.heymoa.user.application.OperatorAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Service
@@ -22,13 +21,12 @@ import java.time.Clock
  * 알림은 두 갈래이고 각자 사용자 설정(「문의 답변」·인앱/메일 모두 끄기)을 따른다 — 인앱은 알림 디스패처가 같은 트랜잭션에서, 메일은
  * 아웃박스를 거쳐 큐 소비자([SendInquiryAnsweredMailService])가 보내기 직전에 판정한다. 둘 다 꺼져 있으면 「내 문의」에서만 보인다.
  *
- * 운영자가 아니면 문의가 없을 때와 같은 404 다. 로그에 답변 본문을 싣지 않는다.
+ * 운영자([OperatorAccessHandler])가 아니면 없는 경로와 같은 404 다(APP-1615). 로그에 답변 본문을 싣지 않는다.
  */
 @Service
 class RegisterFeedbackAnswerService(
     private val feedbackRepository: FeedbackRepository,
-    private val userRepository: UserRepository,
-    private val admins: FeedbackAdminProperties,
+    private val operators: OperatorAccessHandler,
     private val outbox: OutboxEventRepository,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -37,8 +35,7 @@ class RegisterFeedbackAnswerService(
 
     @Transactional
     operator fun invoke(operatorUserId: String, feedbackId: String, answer: String, renotify: Boolean): Result {
-        val operator = userRepository.findById(operatorUserId)
-        if (operator == null || !admins.allows(operator.email)) throw FeedbackNotFoundException()
+        operators.require(operatorUserId)
         val before = feedbackRepository.findById(feedbackId) ?: throw FeedbackNotFoundException()
         val saved = feedbackRepository.registerAnswer(feedbackId, answer.trim()) ?: throw FeedbackNotFoundException()
         val edited = before.answer != null

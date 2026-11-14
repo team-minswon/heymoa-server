@@ -4,7 +4,7 @@ import com.heymoa.billing.application.PaymentAttemptRepository
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.SubscriptionRepository
 import com.heymoa.support.AbstractApiTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.fixture.Fixtures
@@ -23,7 +23,7 @@ class BillingOperatorControllerApiTest(
     private val attempts: PaymentAttemptRepository,
     private val users: UserRepository,
     private val fixtures: Fixtures,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val pg: ScriptedBillingProvider,
 ) : AbstractApiTest() {
     @BeforeEach
@@ -37,7 +37,7 @@ class BillingOperatorControllerApiTest(
         val body = mapOf("reason" to "문의로 환불", "requestKey" to "refund-1")
 
         authed(team.adminId).body(body).post(refund(paymentId)).then().statusCode(404)
-            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
         authed(operatorId).body(body).post(refund(paymentId)).then().statusCode(404)
 
         operators.allow(operatorId)
@@ -57,16 +57,16 @@ class BillingOperatorControllerApiTest(
         val invalid = mapOf("reason" to " ", "requestKey" to "")
 
         // 운영자 목록이 빈 기본값일 때(다른 시험이 더한 운영자를 비운다)
-        operators.ids.clear()
+        operators.clear()
         authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
-            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
         authed(team.adminId).post(refund(paymentId)).then().statusCode(404)
         authed(team.adminId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(404)
 
         // 목록에 다른 사람만 있을 때
         operators.allow(operatorId)
         authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
-            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
         authed(team.adminId).post(refund(paymentId)).then().statusCode(404)
         authed(team.adminId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(404)
 
@@ -86,10 +86,10 @@ class BillingOperatorControllerApiTest(
             "/v1/billing/operator/reviews/SETUP/$paymentId/acknowledgement",
             "/v1/billing/operator/reviews/NOT_A_KIND/$paymentId/acknowledgement",
         )
-        operators.ids.clear()
+        operators.clear()
 
         authed(team.adminId).get("/v1/billing/operator/reviews").then().statusCode(404)
-            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
         paths.forEach { path ->
             authed(team.adminId).body("{\"outcome\":").post(path).then().statusCode(404)
             authed(team.adminId).post(path).then().statusCode(404)

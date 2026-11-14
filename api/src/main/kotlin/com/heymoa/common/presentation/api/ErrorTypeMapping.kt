@@ -104,6 +104,7 @@ import com.heymoa.transcription.application.exception.SessionHeldByAnotherDevice
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotActiveException
 import com.heymoa.transcription.application.exception.TranscriptionSessionNotFoundException
 import com.heymoa.user.application.exception.ConsentVersionOutdatedException
+import com.heymoa.user.application.exception.NotOperatorException
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
 import com.heymoa.workspace.application.exception.ConcurrentGuestLinkException
@@ -148,6 +149,9 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is DeletionPlanChangedException -> AppErrorType.DELETION_PLAN_CHANGED
 
     is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+
+    // 운영자가 아니면 없는 경로와 같은 404 다(APP-1615). 입구를 드러내지 않는다
+    is NotOperatorException -> AppErrorType.NOT_FOUND
 
     is ConsentVersionOutdatedException -> AppErrorType.CONSENT_VERSION_OUTDATED
 

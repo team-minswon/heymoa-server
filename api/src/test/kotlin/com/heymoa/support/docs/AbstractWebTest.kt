@@ -106,6 +106,7 @@ import com.heymoa.diarization.application.AssignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.feedback.application.CreateFeedbackService
+import com.heymoa.feedback.application.ListAdminFeedbacksService
 import com.heymoa.feedback.application.ListMyFeedbacksService
 import com.heymoa.feedback.application.MarkFeedbackAnswersSeenService
 import com.heymoa.feedback.application.RegisterFeedbackAnswerService
@@ -186,6 +187,8 @@ import com.heymoa.transcription.application.GetTranscriptionSessionService
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.user.application.ChangeUserLanguageService
 import com.heymoa.user.application.GetCurrentUserInfoService
+import com.heymoa.user.application.ListAdminUsersService
+import com.heymoa.user.application.OperatorAccessHandler
 import com.heymoa.user.application.RecordConsentService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationByTokenService
 import com.heymoa.workspace.application.AcceptWorkspaceInvitationService
@@ -355,6 +358,8 @@ import tools.jackson.databind.ObjectMapper
         GetNoteTranscriptService::class,
         GetNotesService::class,
         CreateFeedbackService::class,
+        ListAdminFeedbacksService::class,
+        ListAdminUsersService::class,
         ListMyFeedbacksService::class,
         MarkFeedbackAnswersSeenService::class,
         RegisterFeedbackAnswerService::class,
@@ -449,6 +454,8 @@ import tools.jackson.databind.ObjectMapper
         RecordMeetingAnalysisRejectionHandler::class,
         // 컨텍스트 종료 때 드레인 리스너가 불린다
         EventStreamRegistry::class,
+        // 운영자 경로 인터셉터. 운영자 경로를 문서화하는 검사가 true 로 stub 한다(relaxed 기본값 false = 운영자 아님)
+        OperatorAccessHandler::class,
     ],
     relaxed = true,
 )

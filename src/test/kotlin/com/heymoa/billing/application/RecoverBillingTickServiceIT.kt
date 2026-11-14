@@ -9,7 +9,7 @@ import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
@@ -40,7 +40,7 @@ class RecoverBillingTickServiceIT(
     private val pg: ScriptedBillingProvider,
     private val enforced: EnforcedBillingWorkspaces,
     private val requestOperatorRefund: RequestOperatorRefundService,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach

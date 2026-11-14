@@ -18,11 +18,12 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.user.application.exception.NotOperatorException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -52,7 +53,7 @@ class RequestOperatorRefundServiceIT(
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
-    private val operators: BillingOperators,
+    private val operators: Operators,
 ) : AbstractIntegrationTest() {
     private lateinit var operatorId: String
 
@@ -134,7 +135,7 @@ class RequestOperatorRefundServiceIT(
         assertThatThrownBy {
             requestOperatorRefundService(command(paid, "refund-1").copy(operatorUserId = team.adminId))
         }
-            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+            .isInstanceOf(NotOperatorException::class.java)
         assertThatThrownBy {
             requestOperatorRefundService(command(paid, "refund-2").copy(paymentAttemptId = "0000000000000"))
         }

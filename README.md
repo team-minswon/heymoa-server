@@ -108,7 +108,8 @@ WebSocket 계약의 원본은 루트의 [`asyncapi.yml`](asyncapi.yml)입니다.
 ### 문의 답변 등록
 
 운영자는 [`scripts/answer-feedback.sh`](scripts/answer-feedback.sh)로 문의에 답변을 등록합니다(APP-1398). 운영자 계정은
-설정 `feedback.admin.emails`(환경 변수 `FEEDBACK_ADMIN_EMAILS`, 쉼표로 여럿, 기본 `team.minswon@gmail.com`)이고 다른 계정이 부르면 404 입니다.
+설정 `operator.emails`(환경 변수 `OPERATOR_EMAILS`, 쉼표로 여럿, 기본 `team.minswon@gmail.com`)이고 다른 계정이 부르면 없는 경로와 같은 404 입니다
+(APP-1615, 규칙은 [`docs/issues/APP-1615-operator-access/contract.md`](docs/issues/APP-1615-operator-access/contract.md)).
 그 계정으로 heymoa.app 에 로그인한 브라우저의 개발자 도구 → Application → Cookies 에서 `access_token` 값을 복사해
 `HEYMOA_ACCESS_TOKEN` 에 넣습니다(30분짜리라 만료되면 새로고침 뒤 다시 복사). 문의 id 는 Slack 「문의 접수 완료」 알림의 `feedbackId` 입니다.
 `HEYMOA_ACCESS_TOKEN=... scripts/answer-feedback.sh <feedbackId> answer.txt` — 처음 등록이면 사용자에게 인앱 알림·메일이 가고(각각 사용자

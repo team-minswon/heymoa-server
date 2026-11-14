@@ -2,7 +2,6 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.ChargeResolution
 import com.heymoa.billing.application.dto.ResolveChargeAttemptCommand
-import com.heymoa.billing.application.exception.BillingPaymentNotFoundException
 import com.heymoa.billing.application.exception.BillingRequestKeyConflictException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
@@ -13,11 +12,12 @@ import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.support.AbstractIntegrationTest
-import com.heymoa.support.billing.BillingOperators
+import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.fixture.Fixtures
+import com.heymoa.user.application.exception.NotOperatorException
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -45,7 +45,7 @@ class ResolveChargeAttemptServiceIT(
     private val pg: ScriptedBillingProvider,
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
-    private val operators: BillingOperators,
+    private val operators: Operators,
 ) : AbstractIntegrationTest() {
     private lateinit var operatorId: String
 
@@ -193,7 +193,7 @@ class ResolveChargeAttemptServiceIT(
     }
 
     @Test
-    fun `운영자가 아니면 결제가 없을 때와 같이 거절한다`() {
+    fun `운영자가 아니면 없는 경로와 같은 404 로 거절한다`() {
         val team = scenario.team()
         val attempt = reviewedFirstPurchase(team)
 
@@ -202,7 +202,7 @@ class ResolveChargeAttemptServiceIT(
                 command(attempt, ChargeResolution.APPROVED, "resolve-1").copy(operatorUserId = team.adminId),
             )
         }
-            .isInstanceOf(BillingPaymentNotFoundException::class.java)
+            .isInstanceOf(NotOperatorException::class.java)
         assertThat(count("billing_operator_actions")).isZero()
     }
 

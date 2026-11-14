@@ -14,8 +14,8 @@ import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.shared.infra.BillingProperties
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.Operators
 import com.heymoa.support.RepoLayout
-import com.heymoa.support.billing.BillingOperators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.ScriptedBillingProvider
@@ -74,7 +74,7 @@ class RecordingUsageHandlerIT(
     private val subscriptions: SubscriptionRepository,
     private val properties: BillingProperties,
     private val requestOperatorRefund: RequestOperatorRefundService,
-    private val operators: BillingOperators,
+    private val operators: Operators,
     private val pg: ScriptedBillingProvider,
     private val transactionTemplate: TransactionTemplate,
     private val transactionManager: PlatformTransactionManager,
