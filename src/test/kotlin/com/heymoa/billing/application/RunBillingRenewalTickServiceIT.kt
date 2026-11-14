@@ -720,6 +720,23 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
+    fun `갱신은 조회가 90초 뒤에도 못 찾음이어도 망취소하지 않고 결과 대기로 남는다`() {
+        val team = scenario.team()
+        val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_NO_EFFECT)
+        val subscriptionId = requireNotNull(waiting.root.id)
+
+        listOf(2L, 5L, 30L).forEach { recoverBillingTickService(waiting.end + Duration.ofMinutes(it)) }
+
+        assertThat(pg.findRequests.get()).isEqualTo(3)
+        assertThat(pg.netCancelRequests.get()).isZero()
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
+        assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status)
+            .isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+    }
+
+    @Test
     fun `갱신 결과를 기다리는 동안 해지를 예약해도 거절로 확정되면 미납 종료다`() {
         val team = scenario.team()
         val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_THEN_DECLINED)

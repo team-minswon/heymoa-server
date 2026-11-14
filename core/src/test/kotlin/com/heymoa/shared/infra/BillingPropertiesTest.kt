@@ -32,14 +32,21 @@ class BillingPropertiesTest :
                 Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofMinutes(it))).toMinutes()
             }
 
-            it("첫 전송 뒤 1·3·6·10분이고 그 뒤는 10분 간격이며 집은 횟수와 무관하다") {
-                BillingProperties().offsetsFrom(0, 1, 3, 6, 10, 15, 20, 59) shouldBe
-                    listOf(1L, 3L, 6L, 10L, 20L, 20L, 30L, 60L)
+            fun BillingProperties.secondsFrom(vararg secondsAfter: Long) = secondsAfter.map {
+                Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofSeconds(it))).seconds
+            }
+
+            it("첫 전송 뒤 45·75·105초, 3·6·10분이고 그 뒤는 10분 간격이며 집은 횟수와 무관하다") {
+                BillingProperties().secondsFrom(0, 45, 75, 104, 105, 180, 360, 600, 900, 1200, 3540) shouldBe
+                    listOf(45L, 75L, 105L, 105L, 180L, 360L, 600L, 1200L, 1200L, 1800L, 3600L)
             }
 
             it("수동 확인 경계를 건너뛰지 않는다") {
-                BillingProperties(unknownAlertAfter = Duration.ofMinutes(7)).offsetsFrom(0, 1, 3, 6, 7) shouldBe
-                    listOf(1L, 3L, 6L, 7L, 10L)
+                BillingProperties(unknownAlertAfter = Duration.ofMinutes(7)).offsetsFrom(2, 3, 6, 7) shouldBe
+                    listOf(3L, 6L, 7L, 10L)
+                // 이른 조회도 경계를 넘지 않는다
+                BillingProperties(unknownRecheck = Duration.ofMinutes(1), unknownAlertAfter = Duration.ofMinutes(1))
+                    .secondsFrom(45) shouldBe listOf(60L)
             }
 
             it("간격 단위를 줄이면 같은 비율로 줄어든다") {
@@ -47,8 +54,33 @@ class BillingPropertiesTest :
                     BillingProperties(
                         unknownRecheck = Duration.ofSeconds(2),
                         unknownAlertAfter = Duration.ofSeconds(20),
+                        earlyChargeLookups = listOf(Duration.ofSeconds(1), Duration.ofSeconds(3)),
                     )
-                Duration.between(sent, fast.nextChargeLookupAt(sent, sent + Duration.ofSeconds(7))).seconds shouldBe 12L
+                fast.secondsFrom(0, 1, 3, 7) shouldBe listOf(1L, 3L, 6L, 12L)
+            }
+
+            it("이른 조회가 오름차순이 아니거나 분 단위 조회와 겹치면 기동을 거절한다") {
+                shouldThrow<IllegalArgumentException> {
+                    BillingProperties(earlyChargeLookups = listOf(Duration.ofSeconds(75), Duration.ofSeconds(45)))
+                }
+                shouldThrow<IllegalArgumentException> { BillingProperties(earlyChargeLookups = listOf(Duration.ZERO)) }
+                shouldThrow<IllegalArgumentException> {
+                    BillingProperties(earlyChargeLookups = listOf(Duration.ofMinutes(3)))
+                }
+                shouldThrow<IllegalArgumentException> { BillingProperties(unknownRecheck = Duration.ofSeconds(2)) }
+            }
+        }
+
+        describe("망취소 시각은") {
+            it("망취소 시작이 0·음수이거나 유효 시간보다 길거나 같으면 기동을 거절한다") {
+                shouldThrow<IllegalArgumentException> { BillingProperties(netCancelAfter = Duration.ZERO) }
+                shouldThrow<IllegalArgumentException> {
+                    BillingProperties(netCancelAfter = Duration.ofHours(1), netCancelWindow = Duration.ofHours(1))
+                }
+                BillingProperties().run {
+                    netCancelAfter shouldBe Duration.ofSeconds(90)
+                    netCancelWindow shouldBe Duration.ofHours(1)
+                }
             }
         }
 

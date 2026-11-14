@@ -26,6 +26,7 @@ import java.time.Instant
  */
 class ClassifyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
+    private val recoverBillingTickService: RecoverBillingTickService,
     private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
@@ -92,6 +93,38 @@ class ClassifyRemoteTransactionsHandlerIT(
         ).isEqualTo(GrantStatus.ACTIVE)
         assertThat(requireNotNull(attempts.findById(requireNotNull(attempt.id))).requiresManualReview).isFalse()
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM billing_refunds", Long::class.java)).isZero()
+    }
+
+    @Test
+    fun `망취소로 취소된 첫 구매를 보상 환불로 닫았으면 그 승인과 취소는 모두 일치이고 격리하지 않는다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        val attempt = purchase(team)
+        val sent = requireNotNull(attempt.firstDispatchedAt)
+        pg.lookupVisible = false
+        listOf(45L, 75L, 105L).forEach { recoverBillingTickService(sent + Duration.ofSeconds(it)) }
+        runBillingTickService(sent + Duration.ofMinutes(2))
+        val closed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(closed.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.netCancelRequests.get()).isEqualTo(1)
+        val canceled = pg.cancels.values.single()
+        source.add("t1", recent(), "DONE", attempt.amountKrw, closed.paymentKey, attempt.orderId)
+        // 취소 행의 원격 키는 그 취소 거래 키다(우리 환불이 조회로 받은 키)
+        source.add(
+            canceled.transactionKey,
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            attempt.amountKrw,
+            closed.paymentKey,
+            attempt.orderId,
+        )
+
+        collect()
+
+        assertThat(staged("t1")).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
+        assertThat(staged(canceled.transactionKey)).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
+        assertThat(requireNotNull(attempts.findById(requireNotNull(attempt.id))).requiresManualReview).isFalse()
+        assertThat(subscriptionStatus(team)).isEqualTo(SubscriptionStatus.FREE)
     }
 
     @Test

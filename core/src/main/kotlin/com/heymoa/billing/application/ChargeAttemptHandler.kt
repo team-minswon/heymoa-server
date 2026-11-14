@@ -1,12 +1,16 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 
 /**
  * 집힌(claim) 승인 시도 하나를 실행하거나 복구한다. **TX 밖에서 부른다.** 「전송 기록 TX → PG 호출 → 결과 TX」로 나눈다.
@@ -28,6 +32,11 @@ import java.time.Clock
  * 보낼 준비(빌링키 암호문 확인·복호화·포트 해석)는 같은 전송 기록 TX 안에서 `recordDispatch` 앞에 한다. 준비가 실패하면 PG 에 닿지 않았으니
  * TX 가 되돌려져 전송 기록이 남지 않고, 리스가 지나면 복구 tick 이 조회가 아니라 전송을 다시 시도한다.
  *
+ * **첫 구매만 망취소로 닫는다**(APP-1600). 조회가 「없다」고 답했고 첫 전송 뒤 [BillingProperties.netCancelAfter] 이상
+ * [BillingProperties.netCancelWindow] 미만이면 같은 복구 회차·같은 claim 에서 망취소를 부른다. 「없음」이면 확정 거절(`NET_CANCEL_NOT_FOUND`)로
+ * 닫고, 「취소함·이미 취소」면 그 답으로 닫지 않고 곧바로 다시 조회해 취소된 승인으로 반영한다(보상 환불 길, [ApplyChargeResultHandler]).
+ * 그 밖이면 UNKNOWN 으로 두고 다음 회차가 조회부터 다시 한다. 갱신은 망취소하지 않는다 — 성공한 망취소가 정상 결제를 취소하면 구독이 끝난다.
+ *
  * 승인이 결과 불명이면 다음 승인 전송을 잠시 쉰다([ChargeSendPause]). 쉬는 동안 집힌 시도는 같은 전송 기록 TX 에서 보내지 않고 PENDING 으로
  * 되돌린다. 확정 결과(승인·거절)가 오면 풀리고, 「보내지 못했음」과 조회 결과는 건드리지 않는다.
  */
@@ -35,11 +44,13 @@ import java.time.Clock
 class ChargeAttemptHandler(
     private val attempts: PaymentAttemptRepository,
     private val subscriptions: SubscriptionRepository,
+    private val cycles: CycleRepository,
     private val methods: PaymentMethodRepository,
     private val registry: BillingProviderRegistry,
     private val secrets: BillingSecretPort,
     private val results: ApplyChargeResultHandler,
     private val pause: ChargeSendPause,
+    private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -133,11 +144,56 @@ class ChargeAttemptHandler(
     fun recover(claimed: PaymentAttempt, clock: Clock): Boolean {
         // 집고 나서 전송 기록 전에 죽었거나 「보내지 못했음」으로 되돌아온 뒤 리스가 지났다. 아직 PG 에 닿지 않았으니 첫 전송이다
         val dispatchedAt = claimed.firstDispatchedAt ?: return charge(claimed, clock)
-        val found = registry.portFor(
-            claimed.scope,
-        ).findCharge(FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt))
-        results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
+        val port = registry.portFor(claimed.scope)
+        val lookup = FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt)
+        val found = port.findCharge(lookup)
+        val result = if (found == ChargeLookupResult.NotFound &&
+            netCancelable(claimed, dispatchedAt, clock.instant())
+        ) {
+            netCancel(claimed, port, lookup) ?: found
+        } else {
+            found
+        }
+        results.apply(requireNotNull(claimed.id), claimed.claimGeneration, result, clock.instant())
         return true
+    }
+
+    /** 첫 구매이고 망취소 시각 안이다. 회차 종류는 바뀌지 않아 잠그지 않고 읽는다. */
+    private fun netCancelable(claimed: PaymentAttempt, dispatchedAt: Instant, now: Instant): Boolean {
+        val elapsed = Duration.between(dispatchedAt, now)
+        return elapsed >= properties.netCancelAfter && elapsed < properties.netCancelWindow &&
+            cycles.findById(claimed.cycleId)?.kind == CycleKind.PURCHASE
+    }
+
+    /** 망취소로 얻은 확정 사실. null 이면 아직 모른다(UNKNOWN 으로 두고 다음 회차에 조회부터 다시). */
+    private fun netCancel(
+        claimed: PaymentAttempt,
+        port: BillingProviderPort,
+        lookup: FindChargeRequest,
+    ): ChargeLookupResult? {
+        val answer = port.netCancel(NetCancelRequest(claimed.scope, claimed.orderId)) ?: return null
+        log.info(
+            "결제 망취소 응답 완료: attemptId={}, orderId={}, result={}",
+            claimed.id,
+            claimed.orderId,
+            answer.javaClass.simpleName,
+        )
+        return when (answer) {
+            NetCancelResult.NotFound -> ChargeDeclined(NET_CANCEL_NOT_FOUND)
+
+            NetCancelResult.Canceled, NetCancelResult.AlreadyCanceled -> {
+                // 조회가 놓친 승인이 있었다. 망취소 답으로 닫지 않고 취소된 승인이 조회에 보일 때 그것으로 닫는다
+                log.warn(
+                    "결제 망취소 승인 발견: attemptId={}, orderId={}, result={}",
+                    claimed.id,
+                    claimed.orderId,
+                    answer.javaClass.simpleName,
+                )
+                port.findCharge(lookup).takeIf { it is ChargeApproved && it.canceled }
+            }
+
+            is NetCancelResult.Unknown -> null
+        }
     }
 
     /** 전송 기록 TX 가 넘기는 것. 평문 빌링키는 메모리에만 둔다. */
@@ -153,5 +209,8 @@ class ChargeAttemptHandler(
 
         /** 보내기 전에 묶을 ACTIVE 수단이 없어 보내지 않고 확정 거절로 닫은 시도의 정제 코드. */
         const val NO_ACTIVE_METHOD = "NO_ACTIVE_METHOD"
+
+        /** 첫 구매의 망취소가 「지금 승인된 것이 없다」고 답해 확정 거절로 닫은 시도의 정제 코드. */
+        const val NET_CANCEL_NOT_FOUND = "NET_CANCEL_NOT_FOUND"
     }
 }

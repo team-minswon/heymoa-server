@@ -41,6 +41,8 @@ import java.time.Instant
  * - 승인이 확정됐지만 권한을 줄 수 없으면(청구 중단·새 권한 금지가 먼저 커밋됐다, cycle 이 닫혔다, 이미 유료다) 승인 사실과 cycle 금융
  *   사실만 남기고 지급·ACTIVE 전이를 하지 않는다. **같은 TX 에서** 보상 환불(COMPENSATION) 의도를 원 attempt·계약·금액으로 고정해
  *   남긴다(같은 승인에 효과 슬롯의 환불이 있으면 재사용). 공간·멤버를 읽지 않으므로 공간이 지워져도 환불 worker 가 끝까지 간다
+ * - 첫 구매의 승인이 PG 에서 이미 전액 취소돼 있으면([ChargeApproved.canceled], 망취소·바깥 취소) 권한을 주지 않고 같은 보상 환불 길로
+ *   간다. 환불은 PG 에서 이미 취소된 것을 조회로 확정해 끝나고 결제자에게 환불 완료 메일이 간다. 갱신의 취소 표시는 아직 보지 않는다
  * - 금액이 원 시도와 다르면 자동 보상으로 덮지 않고 수동 확인(`AMOUNT_MISMATCH`)만 세운다
  * - 결과 불명·조회 NotFound 는 이 작업자의 claim 일 때만 UNKNOWN 으로 두고 다음 조회 시각을 첫 전송 기준으로 잡는다
  *   ([BillingProperties.nextChargeLookupAt]). 시도에 남기는 코드가 둘을 가른다 — NotFound(PG 가 세 날짜 모두 「없다」고 답함)는 `PG_NOT_FOUND`,
@@ -136,6 +138,8 @@ class ApplyChargeResultHandler(
         }
         val reason = when {
             result.amountKrw != attempt.amountKrw -> "amount_mismatch"
+
+            !renewal && result.canceled -> "canceled_at_pg"
 
             root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
 
@@ -289,10 +293,11 @@ class ApplyChargeResultHandler(
         }
     }
 
-    /** 제품 사건의 거절 사유. 우리가 만든 코드 둘을 먼저 가르고, PG 거절은 어댑터가 정한 빌링키 없음 여부로 가른다. */
+    /** 제품 사건의 거절 사유. 우리가 만든 코드 셋을 먼저 가르고, PG 거절은 어댑터가 정한 빌링키 없음 여부로 가른다. */
     private fun declineReason(result: ChargeDeclined) = when {
         result.code == ChargeAttemptHandler.NO_ACTIVE_METHOD -> "no_method"
         result.code == ResolveChargeAttemptService.NOT_APPROVED_CODE -> "operator"
+        result.code == ChargeAttemptHandler.NET_CANCEL_NOT_FOUND -> "not_found"
         result.keyMissing -> "key_missing"
         else -> "card"
     }

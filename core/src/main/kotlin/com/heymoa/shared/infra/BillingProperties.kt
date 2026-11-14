@@ -31,8 +31,8 @@ data class BillingProperties(
      */
     val lease: Duration = Duration.ofMinutes(2),
     /**
-     * 결과 불명 뒤 다시 조회하기까지의 단위. 승인은 첫 전송 기준 × 1·3·6·10, 그 뒤 × 10 간격([nextChargeLookupAt]), 환불·빌링키 삭제는 집은
-     * 횟수만큼 늘린다([recheckAfter]).
+     * 결과 불명 뒤 다시 조회하기까지의 단위. 승인은 첫 전송 기준 [earlyChargeLookups] 뒤 × 3·6·10, 그 뒤 × 10 간격([nextChargeLookupAt]),
+     * 환불·빌링키 삭제는 집은 횟수만큼 늘린다([recheckAfter]).
      */
     val unknownRecheck: Duration = Duration.ofMinutes(1),
     /**
@@ -40,6 +40,19 @@ data class BillingProperties(
      * 확정되면 풀린다. 감시 주기([Tick.watchInterval])만큼 늦을 수 있다.
      */
     val unknownAlertAfter: Duration = Duration.ofMinutes(10),
+    /**
+     * (APP-1600) 결과 불명 승인의 이른 조회 시각(첫 전송 기준). 망취소를 그 유효 시간 안에 부르려고 처음 몇 번을 앞당긴다 — 세 번째(105초)가
+     * [netCancelAfter] 를 넘는 첫 조회다. 오름차순이고 [unknownRecheck] × 3 보다 앞이어야 한다.
+     */
+    val earlyChargeLookups: List<Duration> =
+        listOf(Duration.ofSeconds(45), Duration.ofSeconds(75), Duration.ofSeconds(105)),
+    /**
+     * (APP-1600) 첫 구매의 조회가 못 찾음이면 첫 전송 뒤 이만큼 지난 때부터 망취소를 부른다. 승인 읽기 시간 초과(나이스페이 문서 30초)에 우리가 둔
+     * 여유 60초를 더했다 — 그보다 이르면 아직 처리 중인 승인을 「없다」로 닫을 수 있다.
+     */
+    val netCancelAfter: Duration = Duration.ofSeconds(90),
+    /** (APP-1600) 망취소를 부르는 마지막 때(첫 전송 기준, 그 전까지). 나이스페이는 승인 뒤 1시간이 지난 망취소를 받지 않는다. */
+    val netCancelWindow: Duration = Duration.ofHours(1),
     /** 환불·빌링키 삭제를 이만큼 집거나 보내고도 결과를 모르면 수동 확인을 세운다. 슬롯은 그대로 둔다. 승인은 시간 기준이다([unknownAlertAfter]). */
     val recoveryClaimLimit: Long = 20,
     /** tick 하나가 집는 행 수 상한. */
@@ -71,6 +84,18 @@ data class BillingProperties(
         require(unknownAlertAfter >= unknownRecheck) {
             "billing.unknown-alert-after 는 billing.unknown-recheck 이상이어야 합니다"
         }
+        require(
+            earlyChargeLookups.none { it.isNegative || it.isZero } &&
+                earlyChargeLookups.zipWithNext().all { (a, b) -> a < b },
+        ) {
+            "billing.early-charge-lookups 는 양수이고 오름차순이어야 합니다"
+        }
+        require(earlyChargeLookups.all { it < unknownRecheck.multipliedBy(CHARGE_LOOKUP_STEPS.first()) }) {
+            "billing.early-charge-lookups 는 billing.unknown-recheck × ${CHARGE_LOOKUP_STEPS.first()} 보다 앞이어야 합니다"
+        }
+        require(!netCancelAfter.isNegative && !netCancelAfter.isZero && netCancelAfter < netCancelWindow) {
+            "billing.net-cancel-after 는 양수이고 billing.net-cancel-window 보다 짧아야 합니다"
+        }
         require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
         require(renewalOverdueAfter >= renewalGap) { "billing.renewal-overdue-after 는 billing.renewal-gap 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {
@@ -90,13 +115,15 @@ data class BillingProperties(
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
 
     /**
-     * 결과를 모르는 승인을 다음에 조회할 시각. 첫 전송([dispatchedAt]) 뒤 [unknownRecheck] × 1·3·6·10 이고 그 뒤는 × 10 간격이다. 집은 횟수와
-     * 무관하다. [unknownAlertAfter] 경계 전이면 경계를 건너뛰지 않는다 — 수동 확인이 서는 때에 한 번 더 본다.
+     * 결과를 모르는 승인을 다음에 조회할 시각. 첫 전송([dispatchedAt]) 뒤 [earlyChargeLookups](45·75·105초), 그 뒤 [unknownRecheck] × 3·6·10
+     * 이고 그 뒤는 × 10 간격이다. 집은 횟수와 무관하다. [unknownAlertAfter] 경계 전이면 경계를 건너뛰지 않는다 — 수동 확인이 서는 때에 한 번
+     * 더 본다.
      */
     fun nextChargeLookupAt(dispatchedAt: Instant, now: Instant): Instant {
-        val units = Duration.between(dispatchedAt, now).dividedBy(unknownRecheck)
+        val elapsed = Duration.between(dispatchedAt, now)
+        val units = elapsed.dividedBy(unknownRecheck)
         val step = CHARGE_LOOKUP_STEPS.firstOrNull { it > units } ?: ((units / LAST_STEP + 1) * LAST_STEP)
-        val next = dispatchedAt + unknownRecheck.multipliedBy(step)
+        val next = dispatchedAt + (earlyChargeLookups.firstOrNull { it > elapsed } ?: unknownRecheck.multipliedBy(step))
         val alertAt = dispatchedAt + unknownAlertAfter
         return if (now < alertAt && next > alertAt) alertAt else next
     }
@@ -180,7 +207,7 @@ data class BillingProperties(
     }
 
     companion object {
-        private val CHARGE_LOOKUP_STEPS = listOf(1L, 3L, 6L, 10L)
+        private val CHARGE_LOOKUP_STEPS = listOf(3L, 6L, 10L)
         private const val LAST_STEP = 10L
 
         /** 집행 목록의 「전체 공간」 값. */

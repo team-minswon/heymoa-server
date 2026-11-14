@@ -186,6 +186,8 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
+        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
+        pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
         val dispatchedAt = requireNotNull(onlyAttempt().firstDispatchedAt)
 
         listOf(5L, 20L, 60L).forEach {
@@ -209,6 +211,8 @@ class RecoverBillingTickServiceIT(
         scenario.completed(scenario.team())
         val start = Instant.now()
         runBillingTickService(start)
+        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
+        pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
         // 승인 응답 자체를 못 받았다
         assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
 
@@ -233,6 +237,8 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(Instant.now())
         val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
         jdbcTemplate.update("UPDATE billing_payment_attempts SET claim_generation = 100")
+        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
+        pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
 
         recoverBillingTickService(sent + Duration.ofMinutes(5))
 
@@ -288,10 +294,10 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
-        // 승인 효과는 PG 에 있지만 조회에는 아직 안 보인다
+        // 승인 효과는 PG 에 있지만 조회에는 아직 안 보인다. 망취소를 부르기 전(첫 전송 90초 전)의 조회다
         pg.lookupVisible = false
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingTickService(start + Duration.ofSeconds(75))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)

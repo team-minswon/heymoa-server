@@ -46,7 +46,7 @@ AGREEMENT_VERSION = 'BILLING_TEST_V1'
 WORKSPACE_NAME = '결제하네스'
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 KST = timezone(timedelta(hours=9))
-SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'S1', 'S2', 'R1', 'R2', 'G1', 'G2', 'C1', 'W1']
+SCENARIOS = ['A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'S1', 'S2', 'R1', 'R2', 'G1', 'G2', 'C1', 'W1', 'N1']
 # fake PG 의 시험 카드번호(fake_pg.TEST_CARDS 와 같다). 로그·DB 에 남으면 안 되는 값이다
 CARDS = {'approve': '4111111111111111', 'reject': '4000000000000002', 'decline': '4000000000000069'}
 # 앱이 스스로 거래를 수집하게 하는 짧은 간격(운영 기본은 하루, 첫 회 5분 뒤). 분류·적용 tick 도 짧게 둔다
@@ -377,8 +377,10 @@ def http_and_effects(led):
     return {'httpRequests': led['httpRequests'], 'effects': led['effects']}
 
 
+# 이른 조회(기본 45·75·105초)는 unknown-recheck × 3 보다 앞이어야 기동한다(APP-1600). 단위를 2초로 줄였으니 같이 줄인다.
+# 망취소 시각(기본 90초·1시간)은 그대로 둔다 — 이 시나리오들은 90초 안에 끝나 망취소에 닿지 않는다(N1 만 줄인다)
 COMMON_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
-               '--billing.tick.recover-interval=PT2S']
+               '--billing.tick.recover-interval=PT2S', '--billing.early-charge-lookups=PT1S,PT3S,PT5S']
 
 
 # ---- 시나리오 ----
@@ -742,7 +744,8 @@ def today_kst():
     return datetime.now(KST).strftime('%Y%m%d')
 
 
-# 승인 조회는 첫 전송 뒤 unknown-recheck × 1·3·6·10(4s·12s·24s·40s) 이고, 경계(unknown-alert-after = 14s)를 건너뛰지 않으므로 12s 다음
+# 승인 조회는 첫 전송 뒤 이른 조회 4s(`early-charge-lookups`), 그 뒤 unknown-recheck × 3·6·10(12s·24s·40s) 이고 — APP-1600 전의
+# × 1·3·6·10 과 같은 시각이다 — 경계(unknown-alert-after = 14s)를 건너뛰지 않으므로 12s 다음
 # 조회는 14s 다. 수동 확인도 14s 에 감시가 세운다. 그다음 조회는 24s — 표시와 그 조회 사이 약 10s 가 대사가 확정할 틈이다.
 # 조회 장애 수 = 수동 확인까지의 실패 조회 수(4s·12s·14s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
 FIND_FAULTS = 3 * 3
@@ -757,7 +760,7 @@ def r1(run):
     # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 3 = 9 번 넣는다.
     # 승인 결과 불명 뒤 승인 전송 보류(recheckAfter = 3s)는 승인이 한 건뿐이라 이 시나리오에 닿지 않는다
     run.app_args = ['--billing.lease=PT8S', f'--billing.unknown-recheck={R1_RECHECK}',
-                    f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
+                    f'--billing.early-charge-lookups={R1_RECHECK}', f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
                     '--billing.tick.recover-interval=PT1S', '--billing.tick.watch-interval=PT1S',
                     '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
@@ -809,7 +812,7 @@ def r1(run):
                    check('목록 장애 동안 덜 읽음 로그', incomplete_at_stall > 0, True),
                    check('어제 다 읽음', [d['read'] for d in recon['days'] if d['day'] == day], ['t']),
                    check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
-        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(unknown-recheck × 1·3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
+        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(이른 조회 4s, unknown-recheck × 3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
                    '수동 확인 표시·경계 조회(14s)와 다음 조회(24s) 사이의 틈(약 10s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
                    '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 매일 04:00 한 번이라 그 틈이 저절로 생긴다',
@@ -1093,8 +1096,56 @@ def w1(run):
     }
 
 
+N1_EARLY = 'PT1S,PT3S,PT5S'
+N1_NET_CANCEL_AFTER = 'PT4S'
+
+
+def n1(run):
+    """첫 구매 승인이 PG 에 닿지 않은 채 응답을 잃었다(fake 는 승인하지 않는다). 조회 세 번이 못 찾음이고, 셋째 조회 뒤 망취소가 「없음」이라
+    거절로 닫고, 새 구매가 승인된다(APP-1600). 조회는 첫 전송 뒤 1·3·5초, 망취소는 4초 이상부터 — 둘째 조회(3초대)는 망취소 전이고 셋째(5초대)가
+    처음 망취소에 닿는다. 복구 tick 을 1초로 두어 조회가 제 구간을 넘지 않게 한다."""
+    run.app_args = [a for a in COMMON_ARGS if not a.startswith(('--billing.tick.recover-interval=', '--billing.early-charge-lookups='))] + [
+        '--billing.tick.recover-interval=PT1S', f'--billing.early-charge-lookups={N1_EARLY}',
+        f'--billing.net-cancel-after={N1_NET_CANCEL_AFTER}']
+    run.start_app()
+    run.seed()
+    run.fault(op='charge', mode='TIMEOUT_BEFORE_EFFECT', match={}, times=1)
+    run.purchase()
+    seen = run.wait_attempt('FAILED', seconds=60)
+    led_closed = run.ledger()
+    closed = run.attempt_rows()[-1]
+    not_approved_mails = int(run.scalar("SELECT count(*) FROM outbox_events WHERE event_type = 'PAYMENT_NOT_APPROVED_MAIL_REQUESTED'"))
+    run.mark('closed', errorCode=closed['errorCode'], findHttp=led_closed['httpRequests']['find'],
+             netcancelHttp=led_closed['httpRequests']['netcancel'])
+    run.purchase()
+    run.wait(lambda: (lambda a: len(a) == 2 and a[-1]['status'] == 'SUCCEEDED')(run.attempt_rows()), 60, '새 구매 승인')
+    time.sleep(3)  # 늦은 망취소·재전송이 없는지 tick 몇 번을 더 본다
+    led, db = run.ledger(), run.db_summary()
+    return {
+        'inputs': {'faults': [{'op': 'charge', 'mode': 'TIMEOUT_BEFORE_EFFECT', 'times': 1}],
+                   'config': {'billing.early-charge-lookups': N1_EARLY, 'billing.net-cancel-after': N1_NET_CANCEL_AFTER,
+                              'billing.tick.recover-interval': 'PT1S'}},
+        'expected': {'closedAttempt': ['FAILED', 'NET_CANCEL_NOT_FOUND'], 'findHttpAtClose': 9, 'netcancelHttp': 1,
+                     'notApprovedMails': 1, 'chargeHttp': 2, 'approvals': 1, 'cancels': 0, 'subscription': 'ACTIVE'},
+        'actual': {'attemptStatusSeen': seen, 'fakePgAtClose': http_and_effects(led_closed), 'fakePg': http_and_effects(led),
+                   'notApprovedMails': not_approved_mails, 'db': db},
+        'checks': [check('닫힌 시도', [closed['status'], closed['errorCode']], ['FAILED', 'NET_CANCEL_NOT_FOUND']),
+                   check('UNKNOWN 을 거쳤다', 'UNKNOWN' in seen, True),
+                   # 조회 한 번은 전송 날짜·다음 날·전날 세 요청이다 — 조회 세 번
+                   check('닫을 때까지 find HTTP(조회 세 번)', led_closed['httpRequests']['find'], 9),
+                   check('netcancel HTTP', led['httpRequests']['netcancel'], 1),
+                   check('미승인 메일 의도', not_approved_mails, 1),
+                   check('chargeHttp(시도마다 1)', led['httpRequests']['charge'], 2),
+                   check('approvals', led['effects']['approvals'], 1), check('cancels', led['effects']['cancels'], 0),
+                   check('시도', [a['status'] for a in db['attempts']], ['FAILED', 'SUCCEEDED']),
+                   check('구독', db['subscription'][0]['status'], 'ACTIVE')],
+        'limits': ['fake 의 「응답 없음」은 효과 전에 연결을 끊어 만든다(읽기 시간 초과 30초가 아니다). 시각은 운영값(45·75·105초, 90초)을 줄인 것이다',
+                   '망취소 「없음」 뒤에 PG 에 승인이 나타나는 경우(잔여 위험)는 이 시나리오가 보지 않는다 — 대사가 APPROVED_AFTER_DECLINE 으로 격리한다'],
+    }
+
+
 RUNNERS = {'A1': a1, 'A2': a2, 'A3': a3, 'A4': a4, 'A5': a5, 'B1': b1, 'S1': s1, 'S2': s2, 'R1': r1, 'R2': r2,
-           'G1': g1, 'G2': g2, 'C1': c1, 'W1': w1}
+           'G1': g1, 'G2': g2, 'C1': c1, 'W1': w1, 'N1': n1}
 
 
 def run_one(name, args, jar, provenance):
