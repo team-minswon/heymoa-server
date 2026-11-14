@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size
 import java.time.Duration
 import java.time.Instant
 
-/** 승인 시도 확정(APP-1576). APPROVED 면 [pgTransactionKey](PG 결제 키)가 있어야 한다. web 이 부르지 않아 계약에 없다. */
+/** 승인 시도 확정(APP-1576). APPROVED 면 [pgTransactionKey](PG 결제 키)가 있어야 한다. */
 data class ResolveChargeAttemptRequest(
     val outcome: ChargeResolution,
     @field:Size(max = MAX_PG_KEY_LENGTH) val pgTransactionKey: String? = null,

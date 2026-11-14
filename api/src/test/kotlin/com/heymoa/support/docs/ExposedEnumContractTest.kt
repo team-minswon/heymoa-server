@@ -22,9 +22,13 @@ import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.analysis.domain.MeetingSuggestionDecision
 import com.heymoa.auth.presentation.api.dto.AuthSessionState
 import com.heymoa.billing.application.dto.BillingAction
+import com.heymoa.billing.application.dto.ChargeResolution
+import com.heymoa.billing.application.dto.RefundResolution
 import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.dto.SetupStage
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingOperatorActionKind
+import com.heymoa.billing.domain.BillingReviewKind
 import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.GrantSourceKind
@@ -337,6 +341,19 @@ class ExposedEnumContractTest {
         assertThat(names<GrantSourceKind>()).containsExactly("FREE", "PAID", "RENEWAL_PENDING")
         assertThat(names<TestPaymentNotice>()).containsExactly("SIMULATED_NO_CHARGE")
         assertThat(names<BillingProvider>()).containsExactly("FAKE", "NICEPAY")
+        assertThat(
+            names<BillingReviewKind>(),
+        ).containsExactly("ATTEMPT", "REFUND", "REMOTE_TRANSACTION", "KEY_DELETION")
+        assertThat(names<BillingOperatorActionKind>()).containsExactly(
+            "ATTEMPT_APPROVED",
+            "ATTEMPT_NOT_APPROVED",
+            "REFUND_COMPLETED",
+            "REFUND_NOT_COMPLETED",
+            "ACKNOWLEDGE",
+            "REQUEST_REFUND",
+        )
+        assertThat(names<ChargeResolution>()).containsExactly("APPROVED", "NOT_APPROVED")
+        assertThat(names<RefundResolution>()).containsExactly("COMPLETED", "NOT_COMPLETED")
     }
 
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }

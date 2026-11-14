@@ -34,7 +34,7 @@ import java.time.Clock
 /**
  * 운영자 입구(2026-11-11 결정 「환불은 문의로만」). 운영자만 부르고, 아니면 없는 경로와 같은 404 다 — 본문 검증보다
  * 먼저 `OperatorAccessInterceptor` 가 가른다(APP-1615).
- * **DocsTest 를 두지 않는다** — web 이 부르지 않는 경로라 계약(OpenAPI)·web 생성 훅에 들어가지 않게 한다. 동작은 `BillingOperatorControllerApiTest` 가 본다.
+ * 계약(OpenAPI)은 `BillingOperatorControllerDocsTest` 가 만들고(APP-1616), DB 까지 이은 동작은 `BillingOperatorControllerApiTest` 가 본다.
  */
 @RestController
 class BillingOperatorController(
