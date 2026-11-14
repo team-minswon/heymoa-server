@@ -58,6 +58,8 @@ curl -s 'localhost:18080/_admin/ledger?merchantId=FAKE_MID_A'   # httpRequests.i
 
 ## 2026-11-11 결과 (카드 등록이 토스식 발급이던 때)
 
+> 당시 기준이며, 그 뒤 카드 등록은 나이스페이 어댑터의 서버 발급(APP-1600)으로 바뀌었다.
+
 위 네 SQL 이 ISSUED·SUCCEEDED 1·PAID grant 1·ACTIVE, fake 장부 요청 issue 1·charge 1, 효과 발급 1·승인 1, 멱등 재생 0. complete 뒤 첫 실행 tick 3초 안에 끝났다.
 
 ## web 을 붙여 끝까지 눌러 보기 (2026-11-13, V06 R1)

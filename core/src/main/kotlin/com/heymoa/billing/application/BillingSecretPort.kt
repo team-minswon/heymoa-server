@@ -9,6 +9,6 @@ import com.heymoa.billing.domain.SecretText
 interface BillingSecretPort {
     fun encrypt(secret: SecretText): ByteArray
 
-    /** 키가 비어 있으면(운영 기본값) 둘 다 프로그래밍 오류로 던진다. */
+    /** 키가 비어 있으면 둘 다 프로그래밍 오류로 던진다. */
     fun decrypt(ciphertext: ByteArray): SecretText
 }

@@ -250,7 +250,7 @@ class FakePgBillingProvider(
                 http.status == 200 && http.json.text("orderId") == request.orderId ->
                     canceled(http.json, request.amountKrw)
 
-                // 「이미 취소」와 「못 찾음」이 같은 코드다(페이플 PAYC0007). 응답으로 판정하지 않고 조회로 확정한다 — 취소돼 있으면 완료, 아니면 Unknown
+                // 「이미 취소」와 「못 찾음」이 같은 코드다(나이스페이처럼 409 `CANCEL_UNAVAILABLE`). 응답으로 판정하지 않고 조회로 확정한다 — 취소돼 있으면 완료, 아니면 Unknown
                 http.status == 409 && http.code == CANCEL_UNAVAILABLE ->
                     findCancel(FindCancelRequest(request.scope, request.orderId, request.approvedAt, request.amountKrw))
                         as? CancelCompleted

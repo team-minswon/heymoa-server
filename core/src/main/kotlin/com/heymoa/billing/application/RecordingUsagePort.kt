@@ -43,7 +43,7 @@ interface RecordingUsagePort {
      */
     fun settle(sessionId: String, audioSamples: Long)
 
-    /** 집행 목록이 비어 있지 않은지. 비면(운영 기본) 사용 기록 행이 생기지 않으니 노트 삭제가 세션·오디오를 읽기 전에 거른다(조회 없음). */
+    /** 집행 목록이 비어 있지 않은지. 비면 사용 기록 행이 생기지 않으니 노트 삭제가 세션·오디오를 읽기 전에 거른다(조회 없음). */
     fun tracksUsage(): Boolean
 
     /**

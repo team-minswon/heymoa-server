@@ -47,6 +47,8 @@ RecoverBillingTickServiceIT 9 · RefundRepositoryIT 3 · RequestOperatorRefundSe
 RunBillingRenewalTickServiceIT 16 · RunBillingTickServiceIT 4 · RunBillingTickServiceTest 3 · SetupRepositoryIT 2 · SubscriptionRepositoryIT 4 · TossBillingProviderIT 30 ·
 WatchBillingHandlerTest 3 · WatchBillingIT 8.
 
+> `TossBillingProviderIT`(토스 어댑터 시험)는 당시 기준이며, 그 뒤 PG 가 나이스페이 어댑터로 바뀌어 지금은 그 시험 파일이 없습니다(APP-1600).
+
 ## 2. 수정 전 실패 수 (원자료)
 
 **방법**: 실행용 워크트리에서 「고친 커밋의 바로 앞 커밋」을 checkout 하고, 고친 커밋에서 추가·수정된 시험 파일만 `git checkout <고친 커밋> -- <파일>` 로 얹어
@@ -142,6 +144,8 @@ WatchBillingHandlerTest 3 · WatchBillingIT 8.
 | 지표 | 시험: `BillingMetricsIT` 6·`WatchBillingIT` 8·`WatchBillingHandlerTest` 3 | 실제 프로세스의 `/actuator/prometheus` 노출·Grafana 규칙(규칙은 아직 없음) |
 | 실제 PG | 시험: `TossBillingProviderIT` 30 — MockWebServer 응답 대조(공식 문서 기준)뿐 | **미실행** — 토스 테스트 상점 키 없음 |
 | web 화면 | 이번에 실행 안 함. 진행판 기록: 목 서버 브라우저 확인(1440·1024), 실제 서버 + fake PG 로 첫 구매(APP-1564·1566 검증), 구매·해지·재개·카드 변경·환불(APP-1565 기록) | 실제 서버 e2e 자동 시험 **미실행**. 진행판의 실제 서버 확인은 이 문서가 원자료(로그·화면)를 보지 못했다 |
+
+> `TossBillingProviderIT`(토스 어댑터 시험)는 당시 기준이며, 그 뒤 PG 가 나이스페이 어댑터로 바뀌어 지금은 그 시험 파일이 없습니다(APP-1600).
 
 리뷰(정적): codex 1~5회 원문은 `결제-기능-추가/조사/리뷰/codex-review-{1..5}-out.md`(저장소 밖). 리뷰는 시험을 돌리지 않았습니다.
 

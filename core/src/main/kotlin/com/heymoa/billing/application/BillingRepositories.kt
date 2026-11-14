@@ -17,8 +17,7 @@ import java.time.Instant
 /*
  * 결제 저장소(PRO-75). 공통 규약:
  * - `save` 는 저장된 모델을 돌려준다(id·감사 시각이 채워진 새 인스턴스). id 가 있으면 저장된 행을 읽어 바뀔 수 있는 값만 반영한다.
- * - `save` 는 **그 자리에서 flush 한다.** 부분 UNIQUE(OPEN cycle·효과 슬롯·진행 중 등록·명령 키) 위반이 부르는 쪽의 `catch` 안에서
- *   올라와야 하고(`DbConstraint.violates`), 확정 실패 UPDATE 가 새 시도 INSERT 보다 먼저 나가야 한다.
+ * - `save` 는 **그 자리에서 flush 한다.** 확정 실패 UPDATE 가 새 시도 INSERT 보다 먼저 나가야 부분 UNIQUE(효과 슬롯 등)에 걸리지 않는다.
  * - 잠금 순서는 contract.md 「잠금 순서」다. 명령: workspace → root → cycle → attempt. 결과: root → cycle → attempt → grant.
  * - `…ForUpdate` 는 **잠근 뒤의 DB 상태**를 돌려준다. 같은 TX 가 잠그기 전에 같은 행을 읽었어도 그 스냅샷이 아니다.
  *   잠그기 전에 root 를 찾을 때는 엔티티를 올리지 않는 식별자 조회(`findRefById`·`findSubscriptionIdById`)를 쓴다.
