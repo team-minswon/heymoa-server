@@ -6,6 +6,7 @@ import ch.qos.logback.core.read.ListAppender
 import com.heymoa.billing.application.dto.CancelBillingSetupCommand
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
 import com.heymoa.billing.application.exception.BillingCardRateLimitedException
+import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleStatus
@@ -15,9 +16,11 @@ import com.heymoa.billing.domain.SetupStatus
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
+import com.heymoa.shared.application.ProductEventName
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.RecordedBillingWakes
+import com.heymoa.support.billing.RecordedProductEvents
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedBillingProvider.Issue
@@ -52,11 +55,13 @@ class SubmitBillingCardServiceIT(
     private val pg: ScriptedBillingProvider,
     private val wakes: RecordedBillingWakes,
     private val jdbcTemplate: JdbcTemplate,
+    private val productEvents: RecordedProductEvents,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() {
         pg.reset()
         wakes.reset()
+        productEvents.clear()
     }
 
     @AfterEach
@@ -213,6 +218,29 @@ class SubmitBillingCardServiceIT(
             .isInstanceOf(BillingCardRateLimitedException::class.java)
         assertThat(pg.issueRequests.get()).isEqualTo(5)
         assertThat(requireNotNull(setups.findById(sixth.setupId)).status).isEqualTo(SetupStatus.CREATED)
+        // 거절이 선점 TX 를 되돌려 등록은 그대로지만 사건은 남는다
+        assertThat(rejections(team)).containsExactly(
+            team.adminId to mapOf("purpose" to "purchase", "reason" to "rate_limited"),
+        )
+    }
+
+    @Test
+    fun `미정산 승인이 있는 공간의 카드 교체 제출은 PG 에 가지 않고 진행 중 거절 사건을 남긴다`() {
+        val team = scenario.team()
+        val root = purchased(team)
+        val created = scenario.create(team, purpose = SetupPurpose.REPLACE)
+        // 갱신 tick 이 PENDING 시도를 연다 — 미정산이다
+        runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)
+        val issuesBefore = pg.issueRequests.get()
+
+        assertThatThrownBy {
+            scenario.submit(team, created.setupId)
+        }.isInstanceOf(BillingInProgressException::class.java)
+        assertThat(pg.issueRequests.get()).isEqualTo(issuesBefore)
+        assertThat(requireNotNull(setups.findById(created.setupId)).status).isEqualTo(SetupStatus.CREATED)
+        assertThat(rejections(team)).containsExactly(
+            team.adminId to mapOf("purpose" to "replace", "reason" to "in_progress"),
+        )
     }
 
     @Test
@@ -441,7 +469,14 @@ class SubmitBillingCardServiceIT(
         assertThat(requireNotNull(cycles.findById(old)).status).isEqualTo(CycleStatus.OPEN)
         assertThat(requireNotNull(setups.findById(created.setupId)).status).isEqualTo(SetupStatus.CREATED)
         assertThat(pg.issueRequests.get()).isEqualTo(issuesBefore)
+        assertThat(rejections(team)).containsExactly(
+            team.adminId to mapOf("purpose" to "purchase", "reason" to "state_changed"),
+        )
     }
+
+    private fun rejections(team: BillingScenario.Team) = productEvents.events
+        .filter { it.workspaceId == team.workspaceId && it.name == ProductEventName.BILLING_CARD_REJECTED }
+        .map { it.userId to it.properties }
 
     private fun assertLateKeyDeleted(subscriptionId: String, setupId: String) {
         val setup = requireNotNull(setups.findById(setupId))

@@ -17,4 +17,10 @@ class ProductEvents(private val port: ProductEventPort, private val testTraffic:
         if (testTraffic.of { event.workspaceId } == Traffic.TEST) return
         afterCommit { port.capture(event) }
     }
+
+    /** 예외를 던져 트랜잭션을 되돌리는 거절을 센다 — 롤백돼도 트랜잭션이 끝난 뒤 넘긴다([afterCompletion]). 시험 공간 거름은 같다. */
+    fun recordEvenIfRolledBack(event: ProductEvent) {
+        if (testTraffic.of { event.workspaceId } == Traffic.TEST) return
+        afterCompletion { port.capture(event) }
+    }
 }

@@ -84,7 +84,10 @@ class SubmitBillingCardService(
             setups.save(setup.apply { expire() })
             return null
         }
-        if (attempts.existsUnsettledBySubscriptionId(setup.subscriptionId)) throw BillingInProgressException()
+        if (attempts.existsUnsettledBySubscriptionId(setup.subscriptionId)) {
+            rejected(setup, root.workspaceId, "in_progress")
+            throw BillingInProgressException()
+        }
         val cycleId = if (setup.purpose == SetupPurpose.PURCHASE) purchaseCycleId(root, setup) else null
         rateLimit.tryAcquire(command.userId, command.workspaceId, properties.cardAttempt)?.let { scope ->
             log.info(
@@ -94,6 +97,7 @@ class SubmitBillingCardService(
                 command.userId,
                 command.setupId,
             )
+            rejected(setup, root.workspaceId, "rate_limited")
             throw BillingCardRateLimitedException()
         }
         setups.save(setup.apply { startIssue(cycleId, now + properties.lease) })
@@ -126,6 +130,7 @@ class SubmitBillingCardService(
             if (open.contractId == setup.contractId && open.planSnapshot == setup.plan) return open.id
             val tried = attempts.findAllByCycleId(requireNotNull(open.id))
             if (tried.any { it.status != AttemptStatus.FAILED || it.requiresManualReview }) {
+                rejected(setup, root.workspaceId, "state_changed")
                 throw BillingStateChangedException()
             }
             cycles.save(open.apply { abandon() })
@@ -137,4 +142,14 @@ class SubmitBillingCardService(
         subscriptions.save(root)
         return created.id
     }
+
+    /** PG 에 보내기 전의 거절. 곧 던질 예외가 선점 TX 를 되돌리므로 롤백돼도 남기는 길로 센다. 사람은 등록을 연 ADMIN(= 제출자) */
+    private fun rejected(setup: Setup, workspaceId: String, reason: String) = productEvents.recordEvenIfRolledBack(
+        ProductEvent(
+            ProductEventName.BILLING_CARD_REJECTED,
+            setup.actorUserId,
+            workspaceId,
+            mapOf("purpose" to setup.purpose.name.lowercase(), "reason" to reason),
+        ),
+    )
 }

@@ -74,8 +74,19 @@ enum class ProductEventName(val rules: Map<String, PropertyRule>? = null) {
      * 주문번호·PG 거래 id 는 싣지 않는다. web 의 `billing_*` 화면 사건(`billing_card_setup_resulted` 등)과 이름이 겹치지 않는다.
      */
 
-    /** 카드 등록 요청을 받아 PG 발급을 시작했다(시도 상한·진행 중으로 막힌 제출은 세지 않는다). 사람은 카드를 낸 ADMIN */
+    /** 카드 등록 요청을 받아 PG 발급을 시작했다(시도 상한·진행 중으로 막힌 제출은 [BILLING_CARD_REJECTED]). 사람은 카드를 낸 ADMIN */
     BILLING_CARD_SUBMITTED(mapOf("purpose" to PropertyRule.OneOf("purchase", "replace"))),
+
+    /**
+     * 카드 제출을 PG 에 보내기 전에 우리 쪽에서 거절했다 — `rate_limited` 제출 시도 상한, `in_progress` 미정산 승인·환불이 있음, `state_changed`
+     * 열린 구매 회차의 조건이 바뀜. 거절은 선점 TX 를 되돌리므로 롤백돼도 남긴다([ProductEvents.recordEvenIfRolledBack]). 사람은 카드를 낸 ADMIN
+     */
+    BILLING_CARD_REJECTED(
+        mapOf(
+            "purpose" to PropertyRule.OneOf("purchase", "replace"),
+            "reason" to PropertyRule.OneOf("rate_limited", "in_progress", "state_changed"),
+        ),
+    ),
 
     /** 결제 승인을 처음 반영했다 — 결제 하나에 한 번(`결제 승인 반영 완료` 줄과 같은 자리). 사람은 결제자 */
     BILLING_PAYMENT_APPROVED(

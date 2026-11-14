@@ -427,7 +427,8 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 | 사건 | 속성 | 언제(한 번 규칙) |
 |---|---|---|
-| `billing_card_submitted` | `purpose` = `purchase`·`replace` | 카드 제출이 발급을 시작할 때(선점 TX). 시도 상한·진행 중으로 막힌 제출은 없다 |
+| `billing_card_submitted` | `purpose` = `purchase`·`replace` | 카드 제출이 발급을 시작할 때(선점 TX). 시도 상한·진행 중으로 막힌 제출은 없다(그것은 `billing_card_rejected`) |
+| `billing_card_rejected` | `purpose` = `purchase`·`replace`, `reason` = `rate_limited`(제출 시도 상한)·`in_progress`(미정산 승인·환불)·`state_changed`(열린 구매 회차 조건 변경) | 카드 제출이 PG 에 가기 전에 거절될 때 — 거절 하나에 한 번. 예외가 선점 TX 를 되돌리므로 `ProductEvents.recordEvenIfRolledBack`(TX 가 끝난 뒤, 롤백이어도 발행)으로 남긴다. 요청 형식 오류(400)는 세지 않는다 |
 | `billing_payment_approved` | `kind` = `purchase`·`renewal`, `amount_krw` | `결제 승인 반영 완료` 줄과 같은 자리 — 결제 하나에 한 번 |
 | `billing_payment_refunded` | `origin` = `operator`·`reconciliation`·`compensation`, `amount_krw` | `결제 환불 반영 완료` 줄과 같은 자리 — 환불 하나에 한 번 |
 | `billing_subscription_ended` | `reason` = `canceled`·`policy_changed`·`no_method`·`renewal_overdue`(기간 만료)·`unpaid`(갱신 확정 거절)·`refunded`(환불) | root 가 ENDED 가 되는 세 자리(`결제 구독 기간 종료 완료`·`결제 거절 회차 종료 완료 … rootEnded=true`·`결제 환불 반영 완료 … rootEnded=true`) |
