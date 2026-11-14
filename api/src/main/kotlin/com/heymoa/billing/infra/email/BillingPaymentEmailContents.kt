@@ -68,9 +68,8 @@ class PaymentCompletedEmailContent(private val templateEngine: SpringTemplateEng
                 listOfNotNull(
                     email.receiptUrl?.let { "${t.receiptLabel}: $it" },
                     "",
-                    t.refundPolicy,
                     "${t.termsLabel}: ${email.termsUrl}",
-                    email.nextChargeAt?.let { t.autoRenew },
+                    email.nextChargeAt?.let { t.autoRenew.joinToString(" ") },
                     "",
                     "${t.actionLabel}: ${email.billingUrl}",
                     BillingMailText.sellerText(email.language),

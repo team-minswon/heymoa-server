@@ -764,10 +764,7 @@ billing:
   nicepay:
     transaction-list: ${BILLING_NICEPAY_TRANSACTION_LIST:true}
   plan:
-    # 첫 운영 결제를 작은 금액으로 시험할 때만 taskdef 로 덮는다(APP-1600). 시험이 끝나면 taskdef 의 두 값을 지워 기본으로 돌린다 —
-    # 상품 버전이 달라지므로 시험으로 만든 구독은 다음 갱신일에 끝난다(policy_changed). 갱신은 처음 동의한 금액으로 청구된다
-    policy-version: ${BILLING_PLAN_POLICY_VERSION:PRO_MONTHLY_V1}
-    amount-krw: ${BILLING_PLAN_AMOUNT_KRW:24900}
+    policy-version: PRO_MONTHLY_V1
     order-name: HeyMoa Pro 월 구독
 
 server:

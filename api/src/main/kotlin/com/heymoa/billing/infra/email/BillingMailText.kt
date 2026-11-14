@@ -23,9 +23,9 @@ object BillingMailText {
         val cardLabel: String,
         val testNotice: String,
         val receiptLabel: String,
-        val refundPolicy: String,
         val termsLabel: String,
-        val autoRenew: String,
+        /** 문장 단위. 메일 앱이 낱말 중간에서 줄을 가르지 않게 문장마다 한 덩어리로 그린다. */
+        val autoRenew: List<String>,
         val actionLabel: String,
         val amount: (Long) -> String,
     )
@@ -106,7 +106,7 @@ object BillingMailText {
 
     fun seller(language: Language, seller: Seller = SELLER): SellerInfo = when (language) {
         Language.KO -> SellerInfo(
-            "결제·환불 문의는 앱의 「문의·피드백」 또는 $INQUIRY_EMAIL 으로 보내 주세요.",
+            "결제·환불 문의는 앱의 문의·피드백 또는 $INQUIRY_EMAIL 으로 보내 주세요.",
             "판매자 정보",
             sellerRows(KO_SELLER_LABELS, seller),
         )
@@ -146,10 +146,8 @@ object BillingMailText {
         cardLabel = "결제 수단",
         testNotice = KO_TEST_NOTICE,
         receiptLabel = "영수증 보기",
-        refundPolicy = "결제일부터 7일 이내에 요청하고, 그 결제 기간에 워크스페이스 전체의 녹음 시간 합계가 20시간 이하이면 전액 환불받을 수 있습니다. " +
-            "환불은 앱의 「문의·피드백」으로 요청해 주세요.",
-        termsLabel = "이용약관 제13조(환불)",
-        autoRenew = "해지하지 않으면 다음 결제 예정일에 같은 금액이 자동으로 결제됩니다. 해지는 결제 관리 화면에서 할 수 있습니다.",
+        termsLabel = "환불 규정",
+        autoRenew = listOf("해지하지 않으면 다음 결제 예정일에 같은 금액이 자동으로 결제됩니다.", "해지는 결제 관리 화면에서 할 수 있습니다."),
         actionLabel = "내 결제 내역 보기",
         amount = { "${won(it)}원(부가세 포함)" },
     )
@@ -167,13 +165,11 @@ object BillingMailText {
         cardLabel = "Payment method",
         testNotice = EN_TEST_NOTICE,
         receiptLabel = "View receipt",
-        refundPolicy =
-        "You can get a full refund if you request it within 7 days of payment and the total recording time " +
-            "across the entire workspace during that billing period is 20 hours or less. " +
-            "To request a refund, use Help & feedback in the app.",
-        termsLabel = "Terms of Service, Section 13 (Refunds)",
-        autoRenew = "Unless you cancel, the same amount will be charged automatically on the next payment date. " +
+        termsLabel = "Refund policy",
+        autoRenew = listOf(
+            "Unless you cancel, the same amount will be charged automatically on the next payment date.",
             "You can cancel from the billing page.",
+        ),
         actionLabel = "View my payments",
         amount = { "KRW ${won(it)} (VAT included)" },
     )

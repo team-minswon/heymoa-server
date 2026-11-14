@@ -21,8 +21,8 @@
       </table>
     </td></tr>
     <tr th:if="${receiptUrl != null}"><td class="mail-text" style="padding-top:16px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c"><a th:href="${receiptUrl}" href="https://heymoa.app" class="mail-ink" style="color:#0c0a09;text-decoration:underline" th:text="${t.receiptLabel}">영수증 보기</a></td></tr>
-    <tr><td class="mail-text" style="padding-top:24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c"><th:block th:text="${t.refundPolicy}">환불 안내</th:block> <a th:href="${termsUrl}" href="https://heymoa.app/terms" class="mail-ink" style="color:#0c0a09;text-decoration:underline" th:text="${t.termsLabel}">이용약관 제13조(환불)</a></td></tr>
-    <tr th:if="${nextChargeAt != null}"><td class="mail-text" style="padding-top:12px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c" th:text="${t.autoRenew}">자동 결제 안내</td></tr>
+    <tr><td class="mail-text" style="padding-top:24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c"><a th:href="${termsUrl}" href="https://heymoa.app/terms" class="mail-ink" style="color:#0c0a09;text-decoration:underline;white-space:nowrap" th:text="${t.termsLabel}">환불 규정</a></td></tr>
+    <tr th:if="${nextChargeAt != null}"><td class="mail-text" style="padding-top:12px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.7;color:#44403c"><th:block th:each="sentence : ${t.autoRenew}"><span style="display:inline-block" th:text="${sentence}">자동 결제 안내</span> </th:block></td></tr>
   </table>
 </div>
 </body>

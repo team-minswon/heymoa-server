@@ -88,7 +88,7 @@ class BillingPaymentEmailContentsTest :
                 ).forEach { mail ->
                     sellerValues.forEach { mail shouldContain it }
                     mail shouldContain "판매자 정보"
-                    mail shouldContain "결제·환불 문의는 앱의 「문의·피드백」 또는 team.minswon@gmail.com 으로 보내 주세요."
+                    mail shouldContain "결제·환불 문의는 앱의 문의·피드백 또는 team.minswon@gmail.com 으로 보내 주세요."
                     mail shouldNotContain "통신판매업 신고번호"
                 }
                 completed.text(paid()) shouldContain "\n\n판매자 정보\n상호: 헤이모아\n대표자: 이민형\n"
@@ -129,7 +129,7 @@ class BillingPaymentEmailContentsTest :
         }
 
         describe("결제 완료") {
-            it("금액·일시·기간·다음 결제일·가린 카드·영수증·환불 안내·약관·결제 내역 링크를 싣는다") {
+            it("금액·일시·기간·다음 결제일·가린 카드·영수증·환불 규정 링크·결제 내역 링크를 싣는다") {
                 completed.subject() shouldBe "[HeyMoa] Pro 결제가 완료되었습니다"
                 val html = completed.html(paid())
                 val text = completed.text(paid())
@@ -142,8 +142,11 @@ class BillingPaymentEmailContentsTest :
                     it shouldContain "https://heymoa.app/terms#section-13"
                     it shouldContain "https://heymoa.app/settings/payments"
                     it shouldContain "내 결제 내역 보기"
-                    it shouldContain "20시간 이하"
+                    it shouldContain "환불 규정"
+                    it shouldNotContain "20시간 이하"
+                    it shouldNotContain "「"
                     it shouldContain "자동으로 결제됩니다"
+                    it shouldContain "해지는 결제 관리 화면에서 할 수 있습니다."
                     it shouldNotContain "시험 결제"
                 }
                 text shouldContain "다음 결제 예정일: 12월 13일(일)"
@@ -166,7 +169,8 @@ class BillingPaymentEmailContentsTest :
                 text shouldContain "KRW 24,900 (VAT included)"
                 text shouldContain "Fri, Nov 13, 4:20 PM KST"
                 text shouldContain "This is a test payment, so you were not actually charged."
-                text shouldContain "20 hours or less"
+                text shouldContain "Refund policy: https://heymoa.app/terms#section-13"
+                text shouldNotContain "20 hours or less"
             }
         }
 
