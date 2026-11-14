@@ -32,6 +32,7 @@ object DocsAttribute {
     const val ITEM_TYPE = "docsItemType"
     const val ITEM_PATTERN = "docsItemPattern"
     const val ITEM_EXAMPLE = "docsItemExample"
+    const val ITEM_ENUM = "docsItemEnum"
     const val CONTRACT_REQUIRED = "docsContractRequired"
 }
 
@@ -51,6 +52,7 @@ fun FieldDescriptor.docsField(
     itemType: String? = null,
     itemPattern: String? = null,
     itemExample: Any? = null,
+    itemEnumValues: List<String> = emptyList(),
     contractRequired: Boolean = false,
 ): FieldDescriptor {
     type(type)
@@ -71,6 +73,7 @@ fun FieldDescriptor.docsField(
             itemPattern,
             itemExample,
             contractRequired,
+            itemEnumValues,
         ),
     )
     return this
@@ -169,6 +172,7 @@ private fun docsAttributes(
     itemPattern: String?,
     itemExample: Any?,
     contractRequired: Boolean,
+    itemEnumValues: List<String> = emptyList(),
 ): Array<Attributes.Attribute> = buildList {
     add(Attributes.key(DocsAttribute.NULLABLE).value(nullable))
     example?.let { add(Attributes.key(DocsAttribute.EXAMPLE).value(it)) }
@@ -183,5 +187,6 @@ private fun docsAttributes(
     itemType?.let { add(Attributes.key(DocsAttribute.ITEM_TYPE).value(it)) }
     itemPattern?.let { add(Attributes.key(DocsAttribute.ITEM_PATTERN).value(it)) }
     itemExample?.let { add(Attributes.key(DocsAttribute.ITEM_EXAMPLE).value(it)) }
+    if (itemEnumValues.isNotEmpty()) add(Attributes.key(DocsAttribute.ITEM_ENUM).value(itemEnumValues))
     if (contractRequired) add(Attributes.key(DocsAttribute.CONTRACT_REQUIRED).value(true))
 }.toTypedArray()

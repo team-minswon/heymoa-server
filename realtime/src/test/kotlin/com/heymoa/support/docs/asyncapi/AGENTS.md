@@ -16,7 +16,7 @@
 - 생략 가능한 field와 명시적 `null`을 구분한다. event에 해당하지 않는 조건부 field는 직렬화에서 생략하며 불필요하게 nullable property로 열지 않는다.
 - enum, TSID pattern/길이, 문자열 및 숫자 범위와 고정 example을 실제 Kotlin validation 및 타입과 맞춘다.
 - TSID는 13자리 Crockford Base32 문자열이며 숫자로 직렬화하지 않는다.
-- binary 오디오는 PCM16, 24 kHz, mono, little-endian이고 non-empty, 짝수 byte, **최대 48,000 byte** 제약을 모두 설명하고 테스트한다. 이 상한은 `asyncapi.yml`의 `maxLength`가 원본이다. STOMP 전송 계층 상한(`max-binary-message-size`)은 이보다 크고 별개다 — 둘을 섞지 않는다.
+- binary 오디오는 PCM16, 16 kHz, mono, little-endian이고 non-empty, 짝수 byte, **최대 32,000 byte(1초분)** 제약을 모두 설명하고 테스트한다. 이 상한은 `asyncapi.yml`의 `maxLength`가 원본이다. STOMP 전송 계층 상한(`max-binary-message-size`)은 이보다 크고 별개다 — 둘을 섞지 않는다.
 
 ## 흐름과 오류
 

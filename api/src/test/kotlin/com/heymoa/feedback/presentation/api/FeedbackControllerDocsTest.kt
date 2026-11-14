@@ -116,28 +116,9 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "createFeedback_Success",
-                    resourceDetails = resourceDetails().tag("Feedbacks").summary("문의·피드백 접수")
-                        .description("문의를 저장하고 운영 알림을 보낸다. 사용자당 시간당 5건까지.")
-                        .requestSchema(Schema("CreateFeedbackRequest"))
-                        .responseSchema(Schema("FeedbackResponse")),
+                    resourceDetails = createResource("FeedbackResponse"),
                     snippets = arrayOf(
-                        requestFields(
-                            fieldWithPath("kind").description("문의 종류")
-                                .docsField(
-                                    JsonFieldType.STRING,
-                                    example = "INCIDENT",
-                                    enumValues = FeedbackKind.entries.map {
-                                        it.name
-                                    },
-                                ),
-                            fieldWithPath("message").description("내용. 앞뒤 공백을 뺀 길이가 1~1500자")
-                                .docsField(
-                                    JsonFieldType.STRING,
-                                    example = MESSAGE,
-                                    minLength = 1,
-                                    maxLength = Feedback.MAX_MESSAGE_LENGTH,
-                                ),
-                        ),
+                        requestFields(*createRequestFields()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(*feedbackFields("data")).toTypedArray(),
                         ),
@@ -157,6 +138,7 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isTooManyRequests)
             .andExpect(jsonPath("$.error.code").value("FEEDBACK_RATE_LIMITED"))
+            .andDo(createError("createFeedback_FeedbackRateLimitedException"))
     }
 
     @Test
@@ -165,7 +147,10 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(
             post("/v1/feedbacks").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                 .content("""{"kind":"OTHER","message":"   "}"""),
-        ).andExpect(status().isBadRequest)
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(createError("createFeedback_BadRequest"))
 
         verify(exactly = 0) { createFeedback(any(), any(), any()) }
     }
@@ -220,6 +205,30 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
 
         verify(exactly = 1) { markAnswersSeen(DocsFixtures.MEMBER_ID) }
     }
+
+    private fun createResource(responseSchema: String) = resourceDetails().tag("Feedbacks").summary("문의·피드백 접수")
+        .description(
+            "문의를 저장하고 운영 알림을 보낸다. 사용자당 시간당 5건까지이고, 넘기면 429(FEEDBACK_RATE_LIMITED)다. " +
+                "message 가 비었거나 1500자를 넘는 등 본문이 검증을 통과하지 못하면 400(BAD_REQUEST)이다.",
+        )
+        .requestSchema(Schema("CreateFeedbackRequest"))
+        .responseSchema(Schema(responseSchema))
+
+    private fun createRequestFields() = arrayOf(
+        fieldWithPath("kind").description("문의 종류")
+            .docsField(JsonFieldType.STRING, example = "INCIDENT", enumValues = FeedbackKind.entries.map { it.name }),
+        fieldWithPath("message").description("내용. 앞뒤 공백을 뺀 길이가 1~1500자")
+            .docsField(JsonFieldType.STRING, example = MESSAGE, minLength = 1, maxLength = Feedback.MAX_MESSAGE_LENGTH),
+    )
+
+    private fun createError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = createResource("AppErrorResponse"),
+        snippets = arrayOf(
+            requestFields(*createRequestFields()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
 
     private companion object {
         const val FEEDBACK_ID = "0HZX2K7M9Q4AJ"

@@ -73,21 +73,9 @@ class AdminUserControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "listAdminUsers_Success",
-                    resourceDetails = resourceDetails().tag("Admin").summary("사용자 목록(운영자)")
-                        .description(DESCRIPTION)
-                        .responseSchema(Schema("AdminUserListResponse")),
+                    resourceDetails = resource("AdminUserListResponse"),
                     snippets = arrayOf(
-                        queryParameters(
-                            parameterWithName("afterCreatedAt")
-                                .description("이 가입 시각보다 **먼저** 가입한 사용자부터. afterUserId 와 함께 보낸다")
-                                .docsParameter(optional = true, format = "date-time"),
-                            parameterWithName("afterUserId")
-                                .description("커서의 짝. 같은 가입 시각 안에서 이 id 보다 작은 것부터")
-                                .docsParameter(optional = true, pattern = DocsFixtures.TSID_PATTERN),
-                            parameterWithName("limit")
-                                .description("쪽당 항목 수. 없으면 100")
-                                .docsParameter(optional = true, example = 100, minimum = 1, maximum = 500),
-                        ),
+                        queryParameters(*parameters()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.users").description("사용자 목록. 가입 최신순 한 쪽")
@@ -148,6 +136,8 @@ class AdminUserControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(get("/v1/admin/users").param("limit", "501").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(documentError("listAdminUsers_BadRequest"))
 
         verify(exactly = 0) { listAdminUsers(any(), any(), any(), any()) }
     }
@@ -160,9 +150,35 @@ class AdminUserControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get("/v1/admin/users").param("limit", "501").accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+            .andDo(documentError("listAdminUsers_NoResourceFoundException"))
 
         verify(exactly = 0) { listAdminUsers(any(), any(), any(), any()) }
     }
+
+    private fun resource(responseSchema: String) = resourceDetails().tag("Admin").summary("사용자 목록(운영자)")
+        .description(DESCRIPTION)
+        .responseSchema(Schema(responseSchema))
+
+    private fun parameters() = arrayOf(
+        parameterWithName("afterCreatedAt")
+            .description("이 가입 시각보다 **먼저** 가입한 사용자부터. afterUserId 와 함께 보낸다")
+            .docsParameter(optional = true, format = "date-time"),
+        parameterWithName("afterUserId")
+            .description("커서의 짝. 같은 가입 시각 안에서 이 id 보다 작은 것부터")
+            .docsParameter(optional = true, pattern = DocsFixtures.TSID_PATTERN),
+        parameterWithName("limit")
+            .description("쪽당 항목 수. 없으면 100")
+            .docsParameter(optional = true, example = 100, minimum = 1, maximum = 500),
+    )
+
+    private fun documentError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = resource("AppErrorResponse"),
+        snippets = arrayOf(
+            queryParameters(*parameters()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
 
     private companion object {
         const val DESCRIPTION =

@@ -192,6 +192,7 @@ internal object DescriptorMetadataApplier {
         items.put("type", attributes.path(DocsAttribute.ITEM_TYPE).asString())
         copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
         copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
+        copyAttribute(attributes, DocsAttribute.ITEM_ENUM, items, "enum")
         // 응답 필드는 descriptor 타입이 이미 array 를 준다. **query 파라미터는 못 준다** —
         // restdocs-api-spec 의 parameter 타입에 array 가 없어서, 반복 파라미터가 단일 문자열로
         // 생성되고 계약을 읽는 쪽이 목록을 표현할 수 없게 된다.

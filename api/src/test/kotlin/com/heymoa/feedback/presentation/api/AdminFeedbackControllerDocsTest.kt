@@ -72,30 +72,10 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "registerFeedbackAnswer_Success",
-                    resourceDetails = resourceDetails().tag("Feedbacks").summary("문의 답변 등록(운영자)")
-                        .description(
-                            "운영자가 문의에 답변을 등록한다. 다시 부르면 답변을 고치고 답변 시각을 새로 적는다. " +
-                                "처음 등록하면 사용자에게 알리고(인앱 알림·메일, 각각 사용자 알림 설정을 따른다), " +
-                                "고칠 때는 renotify 가 true 일 때만 다시 알린다. " +
-                                "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 본문 검증보다 먼저 " +
-                                "이 서버에 없는 경로와 같은 404(NOT_FOUND)다.",
-                        )
-                        .requestSchema(Schema("RegisterFeedbackAnswerRequest"))
-                        .responseSchema(Schema("FeedbackAnswerResponse")),
+                    resourceDetails = registerResource("FeedbackAnswerResponse"),
                     snippets = arrayOf(
-                        pathParameters(tsidParameter("feedbackId", "답변할 문의 식별자", FEEDBACK_ID)),
-                        requestFields(
-                            fieldWithPath("answer").description("답변. 앞뒤 공백을 뺀 길이가 1~3000자")
-                                .docsField(
-                                    JsonFieldType.STRING,
-                                    example = ANSWER,
-                                    minLength = 1,
-                                    maxLength = Feedback.MAX_ANSWER_LENGTH,
-                                ),
-                            fieldWithPath("renotify")
-                                .description("이미 답한 문의를 고칠 때 다시 알릴지. 기본 false. 처음 등록은 이 값과 관계없이 알린다")
-                                .docsField(JsonFieldType.BOOLEAN, optional = true, example = false),
-                        ),
+                        pathParameters(feedbackIdParameter()),
+                        requestFields(*registerRequestFields()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 tsidField("data.feedbackId", "문의 식별자", FEEDBACK_ID),
@@ -123,6 +103,7 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isNotFound)
             .andExpect(jsonPath("$.error.code").value("FEEDBACK_NOT_FOUND"))
+            .andDo(registerError("registerFeedbackAnswer_FeedbackNotFoundException"))
     }
 
     @Test
@@ -133,7 +114,27 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
             put("/v1/admin/feedbacks/{feedbackId}/answer", FEEDBACK_ID)
                 .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
                 .content("""{"answer":"  "}"""),
-        ).andExpect(status().isBadRequest)
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(registerError("registerFeedbackAnswer_BadRequest"))
+
+        verify(exactly = 0) { registerAnswer(any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `운영자가 아니면 답변 등록은 본문을 보기 전에 없는 경로와 같은 404 다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns false
+
+        mockMvc.perform(
+            put("/v1/admin/feedbacks/{feedbackId}/answer", FEEDBACK_ID)
+                .contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON)
+                .content("""{"answer":"  "}"""),
+        )
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+            .andDo(registerError("registerFeedbackAnswer_NoResourceFoundException"))
 
         verify(exactly = 0) { registerAnswer(any(), any(), any(), any()) }
     }
@@ -160,27 +161,9 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "listAdminFeedbacks_Success",
-                    resourceDetails = resourceDetails().tag("Feedbacks").summary("문의 목록(운영자)")
-                        .description(
-                            "모든 사용자의 문의를 접수 최신순으로 준다. answered 로 답한 것·안 한 것만 거른다. " +
-                                "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 이 서버에 없는 경로와 같은 404(NOT_FOUND)다.",
-                        )
-                        .responseSchema(Schema("AdminFeedbackListResponse")),
+                    resourceDetails = listResource("AdminFeedbackListResponse"),
                     snippets = arrayOf(
-                        queryParameters(
-                            parameterWithName("answered")
-                                .description("true 면 답한 문의만, false 면 아직 답하지 않은 문의만. 없으면 전부")
-                                .docsParameter(optional = true, example = true),
-                            parameterWithName("afterCreatedAt")
-                                .description("이 접수 시각보다 **먼저** 접수된 문의부터. afterFeedbackId 와 함께 보낸다")
-                                .docsParameter(optional = true, format = "date-time"),
-                            parameterWithName("afterFeedbackId")
-                                .description("커서의 짝. 같은 접수 시각 안에서 이 id 보다 작은 것부터")
-                                .docsParameter(optional = true, pattern = DocsFixtures.TSID_PATTERN),
-                            parameterWithName("limit")
-                                .description("쪽당 항목 수. 없으면 100")
-                                .docsParameter(optional = true, example = 100, minimum = 1, maximum = 500),
-                        ),
+                        queryParameters(*listParameters()),
                         responseFields(
                             *AppResponseDocumentation.successResponseFields(
                                 fieldWithPath("data.feedbacks").description("문의 목록. 접수 최신순 한 쪽")
@@ -235,6 +218,94 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
                 ),
             )
     }
+
+    @Test
+    @WithMockMember
+    fun `문의 목록의 쪽 크기가 범위 밖이면 서비스를 부르지 않고 잘못된 요청이다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns true
+
+        mockMvc.perform(get("/v1/admin/feedbacks").param("limit", "501").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.error.code").value("BAD_REQUEST"))
+            .andDo(listError("listAdminFeedbacks_BadRequest"))
+
+        verify(exactly = 0) { listFeedbacks(any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    @WithMockMember
+    fun `운영자가 아니면 문의 목록은 없는 경로와 같은 404 다`() {
+        every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns false
+
+        mockMvc.perform(get("/v1/admin/feedbacks").accept(MediaType.APPLICATION_JSON))
+            .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+            .andDo(listError("listAdminFeedbacks_NoResourceFoundException"))
+
+        verify(exactly = 0) { listFeedbacks(any(), any(), any(), any(), any()) }
+    }
+
+    private fun registerResource(responseSchema: String) = resourceDetails().tag("Feedbacks").summary("문의 답변 등록(운영자)")
+        .description(
+            "운영자가 문의에 답변을 등록한다. 다시 부르면 답변을 고치고 답변 시각을 새로 적는다. " +
+                "처음 등록하면 사용자에게 알리고(인앱 알림·메일, 각각 사용자 알림 설정을 따른다), " +
+                "고칠 때는 renotify 가 true 일 때만 다시 알린다. " +
+                "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 본문 검증보다 먼저 " +
+                "이 서버에 없는 경로와 같은 404(NOT_FOUND)다. 문의가 없으면 404(FEEDBACK_NOT_FOUND)다.",
+        )
+        .requestSchema(Schema("RegisterFeedbackAnswerRequest"))
+        .responseSchema(Schema(responseSchema))
+
+    private fun feedbackIdParameter() = tsidParameter("feedbackId", "답변할 문의 식별자", FEEDBACK_ID)
+
+    private fun registerRequestFields() = arrayOf(
+        fieldWithPath("answer").description("답변. 앞뒤 공백을 뺀 길이가 1~3000자")
+            .docsField(JsonFieldType.STRING, example = ANSWER, minLength = 1, maxLength = Feedback.MAX_ANSWER_LENGTH),
+        fieldWithPath("renotify")
+            .description("이미 답한 문의를 고칠 때 다시 알릴지. 기본 false. 처음 등록은 이 값과 관계없이 알린다")
+            .docsField(JsonFieldType.BOOLEAN, optional = true, example = false),
+    )
+
+    private fun registerError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = registerResource("AppErrorResponse"),
+        snippets = arrayOf(
+            pathParameters(feedbackIdParameter()),
+            requestFields(*registerRequestFields()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
+
+    private fun listResource(responseSchema: String) = resourceDetails().tag("Feedbacks").summary("문의 목록(운영자)")
+        .description(
+            "모든 사용자의 문의를 접수 최신순으로 준다. answered 로 답한 것·안 한 것만 거른다. " +
+                "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 이 서버에 없는 경로와 같은 404(NOT_FOUND)다.",
+        )
+        .responseSchema(Schema(responseSchema))
+
+    private fun listParameters() = arrayOf(
+        parameterWithName("answered")
+            .description("true 면 답한 문의만, false 면 아직 답하지 않은 문의만. 없으면 전부")
+            .docsParameter(optional = true, example = true),
+        parameterWithName("afterCreatedAt")
+            .description("이 접수 시각보다 **먼저** 접수된 문의부터. afterFeedbackId 와 함께 보낸다")
+            .docsParameter(optional = true, format = "date-time"),
+        parameterWithName("afterFeedbackId")
+            .description("커서의 짝. 같은 접수 시각 안에서 이 id 보다 작은 것부터")
+            .docsParameter(optional = true, pattern = DocsFixtures.TSID_PATTERN),
+        parameterWithName("limit")
+            .description("쪽당 항목 수. 없으면 100")
+            .docsParameter(optional = true, example = 100, minimum = 1, maximum = 500),
+    )
+
+    private fun listError(identifier: String) = document(
+        identifier = identifier,
+        resourceDetails = listResource("AppErrorResponse"),
+        snippets = arrayOf(
+            queryParameters(*listParameters()),
+            responseFields(*AppResponseDocumentation.errorResponseFields().toTypedArray()),
+        ),
+    )
 
     private fun listed() = AdminFeedbackProjection(
         feedbackId = FEEDBACK_ID,
