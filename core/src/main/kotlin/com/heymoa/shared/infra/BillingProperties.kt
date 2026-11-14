@@ -68,6 +68,11 @@ data class BillingProperties(
      * 바로 다음 기간으로 열리므로 늦게 열면 지나간 기간을 청구한다. [renewalGap] 보다 짧으면 평소 틈의 갱신이 끝나 기동을 거절한다.
      */
     val renewalOverdueAfter: Duration = Duration.ofHours(24),
+    /**
+     * 갱신 승인이 확정 거절된 뒤 미납 유예(PAST_DUE) 길이(APP-1623). 그동안 Pro 이고 새 카드 등록이 같은 갱신을 다시 청구한다. 지나면 갱신 tick 이
+     * 구독을 ENDED/UNPAID 로 닫는다(결과를 모르는 시도가 있으면 확정을 기다린다).
+     */
+    val pastDueGrace: Duration = Duration.ofDays(3),
     val watch: Watch = Watch(),
     val cardAttempt: CardAttempt = CardAttempt(),
 ) {
@@ -90,6 +95,7 @@ data class BillingProperties(
         require(!netCancelAfter.isNegative && !netCancelAfter.isZero && netCancelAfter < netCancelWindow) {
             "billing.net-cancel-after 는 양수이고 billing.net-cancel-window 보다 짧아야 합니다"
         }
+        require(!pastDueGrace.isNegative && !pastDueGrace.isZero) { "billing.past-due-grace 는 양수여야 합니다" }
         require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
         require(renewalOverdueAfter >= renewalGap) { "billing.renewal-overdue-after 는 billing.renewal-gap 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {

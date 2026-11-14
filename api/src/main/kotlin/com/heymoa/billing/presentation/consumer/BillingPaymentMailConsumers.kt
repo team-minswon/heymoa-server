@@ -44,3 +44,14 @@ class PaymentNotApprovedMailConsumer(private val send: SendBillingPaymentMailSer
     override fun consume(message: OutboxMessage) =
         send(MailKind.PAYMENT_NOT_APPROVED, message.aggregateId, message.payload["recipientUserId"] as String)
 }
+
+/** 갱신 미승인·카드 재등록 안내 메일 봉투(APP-1623). 집계 id 는 갱신 cycle id 이고 ADMIN 마다 한 통이다. */
+@Component
+class PaymentDeclinedMailConsumer(private val send: SendBillingPaymentMailService) : MessageConsumer {
+    override val destination = Destination.OUTBOUND
+
+    override val eventType = BillingOutboxEvent.PAYMENT_DECLINED_MAIL_REQUESTED.name
+
+    override fun consume(message: OutboxMessage) =
+        send(MailKind.PAYMENT_DECLINED, message.aggregateId, message.payload["recipientUserId"] as String)
+}

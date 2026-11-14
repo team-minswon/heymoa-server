@@ -195,8 +195,8 @@ class RequestOperatorRefundServiceIT(
     }
 
     /**
-     * 갱신 시도가 정해지기 전에는 이전 결제의 환불을 받지 않는다(BILLING_IN_PROGRESS). 갱신이 확정 거절되면 그 자리에서 구독이 ENDED/UNPAID 로
-     * 끝나고(2026-11-11), 그 뒤 이전 결제를 환불하면 그 결제의 지급만 거둔다 — 이미 끝난 구독의 종료 사유는 미납 그대로다.
+     * 갱신 시도가 정해지기 전에는 이전 결제의 환불을 받지 않는다(BILLING_IN_PROGRESS). 갱신이 확정 거절되면 미납 유예를 거쳐 ENDED/UNPAID 로
+     * 끝나고(APP-1623), 그 뒤 이전 결제를 환불하면 그 결제의 지급만 거둔다 — 이미 끝난 구독의 종료 사유는 미납 그대로다.
      */
     @Test
     fun `갱신 거절로 끝난 뒤 이전 결제를 환불하면 지급만 거두고 종료 사유는 미납 그대로다`() {
@@ -210,6 +210,8 @@ class RequestOperatorRefundServiceIT(
 
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
         runBillingTickService(end + Duration.ofSeconds(1))
+        val pastDue = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).closedReason)
             .isEqualTo(SubscriptionClosedReason.UNPAID)
 

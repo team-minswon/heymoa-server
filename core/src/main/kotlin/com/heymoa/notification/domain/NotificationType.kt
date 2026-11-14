@@ -15,4 +15,7 @@ enum class NotificationType {
 
     /** 유료 기간에 결제자가 떠나거나 강등돼 다음 청구가 멈췄다(APP-1588). `payload.workspaceId` 로 그 공간의 요금제 탭을 연다 */
     SUBSCRIPTION_BILLING_STOPPED,
+
+    /** 갱신 결제가 확정 거절돼 미납 유예가 시작됐다(APP-1623). `payload.workspaceId` 로 그 공간의 요금제 탭을 연다 */
+    SUBSCRIPTION_PAYMENT_DECLINED,
 }

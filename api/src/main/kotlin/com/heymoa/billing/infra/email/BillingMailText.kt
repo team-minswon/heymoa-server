@@ -5,7 +5,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 /**
- * 결제 완료·환불 완료(APP-1560)·결제 미승인(APP-1600) 메일의 문구 전부. 메일 언어마다 한 벌이고 템플릿·평문은 이 값만 그린다 — 문구를 고칠 때는 이 파일 하나만 본다.
+ * 결제 완료·환불 완료(APP-1560)·결제 미승인(APP-1600)·갱신 미승인(APP-1623) 메일의 문구 전부. 메일 언어마다 한 벌이고 템플릿·평문은 이 값만 그린다 — 문구를 고칠 때는 이 파일 하나만 본다.
  * 환불 반영까지 걸리는 날수처럼 우리가 정하지 않은 것은 단정하지 않는다.
  */
 object BillingMailText {
@@ -57,6 +57,20 @@ object BillingMailText {
         val amountLabel: String,
         val testNotice: String,
         val paragraphs: List<String>,
+        val actionLabel: String,
+        val amount: (Long) -> String,
+    )
+
+    /** 갱신 미승인 문구 한 벌(APP-1623). 본문 [paragraphs] 는 카드 재등록 기한(KST 로 적은 시각)을 받아 문장을 만든다. */
+    class Declined(
+        val title: String,
+        val heading: String,
+        val preheader: String,
+        val workspaceLabel: String,
+        val amountLabel: String,
+        val deadlineLabel: String,
+        val testNotice: String,
+        val paragraphs: (String) -> List<String>,
         val actionLabel: String,
         val amount: (Long) -> String,
     )
@@ -241,6 +255,44 @@ object BillingMailText {
         amount = EN_COMPLETED.amount,
     )
 
+    private val KO_DECLINED = Declined(
+        title = "HeyMoa 갱신 결제 미승인",
+        heading = "구독 결제가 승인되지 않았습니다",
+        preheader = "카드를 다시 등록하시면 구독이 이어집니다.",
+        workspaceLabel = KO_COMPLETED.workspaceLabel,
+        amountLabel = "금액",
+        deadlineLabel = "등록 기한",
+        testNotice = KO_TEST_NOTICE,
+        paragraphs = { deadline ->
+            listOf(
+                "이번 기간의 구독 결제가 승인되지 않았습니다.",
+                "${deadline}까지 요금제 화면에서 카드를 다시 등록하시면 구독이 그대로 이어집니다.",
+                "그때까지는 Pro를 계속 이용하실 수 있고, 기한이 지나면 구독이 종료됩니다.",
+            )
+        },
+        actionLabel = "카드 다시 등록하기",
+        amount = KO_COMPLETED.amount,
+    )
+
+    private val EN_DECLINED = Declined(
+        title = "HeyMoa renewal payment not approved",
+        heading = "Your subscription payment was not approved",
+        preheader = "Register your card again to keep your subscription.",
+        workspaceLabel = EN_COMPLETED.workspaceLabel,
+        amountLabel = EN_COMPLETED.amountLabel,
+        deadlineLabel = "Register by",
+        testNotice = EN_TEST_NOTICE,
+        paragraphs = { deadline ->
+            listOf(
+                "The payment for your next subscription period was not approved.",
+                "Register your card again on the plans page by $deadline to keep your subscription.",
+                "You can keep using Pro until then. After that, your subscription ends.",
+            )
+        },
+        actionLabel = "Register card again",
+        amount = EN_COMPLETED.amount,
+    )
+
     fun completed(language: Language): Completed = when (language) {
         Language.KO -> KO_COMPLETED
         Language.EN -> EN_COMPLETED
@@ -254,5 +306,10 @@ object BillingMailText {
     fun notApproved(language: Language): NotApproved = when (language) {
         Language.KO -> KO_NOT_APPROVED
         Language.EN -> EN_NOT_APPROVED
+    }
+
+    fun declined(language: Language): Declined = when (language) {
+        Language.KO -> KO_DECLINED
+        Language.EN -> EN_DECLINED
     }
 }

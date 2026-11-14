@@ -1,11 +1,13 @@
 package com.heymoa.shared.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentDeclinedEmail
 import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.infra.email.BillingMailText
 import com.heymoa.billing.infra.email.PaymentCompletedEmailContent
+import com.heymoa.billing.infra.email.PaymentDeclinedEmailContent
 import com.heymoa.billing.infra.email.PaymentNotApprovedEmailContent
 import com.heymoa.billing.infra.email.PaymentRefundedEmailContent
 import com.heymoa.feedback.application.InquiryAnsweredEmail
@@ -85,6 +87,8 @@ class MailLanguageRenderTest :
             ),
             PaymentNotApprovedEmailContent(engine) to
                 PaymentNotApprovedEmail("A", "to@example.com", "Product", "HeyMoa monthly", 24_900, true, url, en),
+            PaymentDeclinedEmailContent(engine) to
+                PaymentDeclinedEmail("C", "to@example.com", "Product", 24_900, at, true, url, en),
             InquiryAnsweredEmailContent(engine) to InquiryAnsweredEmail(
                 "Q", "to@example.com", FeedbackKind.QUESTION, at, "How do I resume?", "Press resume.",
                 url, links, url, en,

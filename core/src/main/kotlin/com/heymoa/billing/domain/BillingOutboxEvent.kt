@@ -13,4 +13,7 @@ enum class BillingOutboxEvent {
 
     /** 결과 불명으로 「확인 중」을 본 첫 구매가 거절로 확정됐다 — 결제자에게 결제 미승인 메일. 집계 id 는 시도 id 다 */
     PAYMENT_NOT_APPROVED_MAIL_REQUESTED,
+
+    /** 갱신 승인이 확정 거절돼 미납 유예가 시작됐다 — 그 공간 ADMIN 마다 결제 미승인·카드 재등록 안내 메일(APP-1623). 집계 id 는 갱신 cycle id 다 */
+    PAYMENT_DECLINED_MAIL_REQUESTED,
 }

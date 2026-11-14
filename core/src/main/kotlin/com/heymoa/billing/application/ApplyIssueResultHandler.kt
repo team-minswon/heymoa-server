@@ -24,7 +24,8 @@ import java.time.Instant
  *
  * - Issued: setup ISSUED + 수단 ACTIVE(기존 ACTIVE 는 RETIRED 로 내리고 그 키의 삭제 의도를 남긴다 — V03 G2). 수단마다 자기 빌키다(발급할 때마다
  *   새 키). 구매면 첫 승인 A1 을 PENDING 으로 만든다 — orderId·금액·수단 버전·청구 세대를 여기서 고정하고, 이 TX 가 커밋된 뒤 실행 tick 을
- *   한 번 깨운다([BillingExecuteWakePort]). 보내는 것은 그 tick 이다
+ *   한 번 깨운다([BillingExecuteWakePort]). 보내는 것은 그 tick 이다. 미납 유예(PAST_DUE) 중의 카드 등록(REPLACE)이면 열린 갱신 cycle 에 같은 식으로
+ *   새 시도를 만들어 바로 다시 청구한다(APP-1623) — 승인되면 원래 예정 기간으로 ACTIVE 가 된다
  * - Rejected: ISSUE_REJECTED(정제한 코드). 사용자는 새 등록부터 한다
  * - Unknown: ISSUE_UNKNOWN 으로 닫는다. 다시 보내지 않는다 — 카드 정보를 보관하지 않아 재전송할 수 없고 발급된 빌키를 다시 읽을 길이 없다
  * - 선점한 setup 이 그 사이 닫혔으면(리스가 지나 복구가 ISSUE_UNKNOWN 으로 닫음) 무효과로 끝낸다
@@ -86,7 +87,7 @@ class ApplyIssueResultHandler(
         // 청구하지 않는다). 확인은 사실이니 남기되 쓰지 않고 지운다. 등록자 이탈은 root 를 잠그지 않을 수 있어 잠근 뒤 멤버십을 다시 읽는다 —
         // 이탈이 이 TX 뒤에 커밋되면 이탈 리스너가 root 잠금 뒤 새 ACTIVE 수단의 결제자로 보고 청구를 멈춘다
         val stale = root.haltedSince(setup.chargeGenerationSnapshot) ||
-            (setup.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE) ||
+            (setup.purpose == SetupPurpose.REPLACE && root.status !in REPLACEABLE) ||
             !access.isAdmin(root.workspaceId, setup.actorUserId)
         val method = if (stale) {
             methods.save(candidateOf(contract, setup, billingKey, maskedCard, now).apply { requestKeyDeletion(now) })
@@ -104,7 +105,10 @@ class ApplyIssueResultHandler(
             return
         }
         log.info("결제 카드 발급 반영 완료: setupId={}, methodId={}", setup.id, method.id)
-        setup.purchaseCycleId?.let { prepareFirstCharge(root, setup, it, method, now) }
+        val pastDue = root.status == SubscriptionStatus.PAST_DUE
+        val chargeCycleId = setup.purchaseCycleId
+            ?: cycles.findOpenBySubscriptionId(setup.subscriptionId)?.id?.takeIf { pastDue }
+        chargeCycleId?.let { prepareFirstCharge(root, setup, it, method, now) }
     }
 
     private fun newMethod(
@@ -173,8 +177,19 @@ class ApplyIssueResultHandler(
                 runAt = now,
             ),
         )
-        log.info("결제 첫 승인 예약 완료: setupId={}, cycleId={}, attemptId={}", setup.id, cycleId, attempt.id)
+        log.info(
+            "결제 첫 승인 예약 완료: setupId={}, cycleId={}, attemptId={}, kind={}",
+            setup.id,
+            cycleId,
+            attempt.id,
+            cycle.kind,
+        )
         // 커밋 전에 깨우면 tick 이 이 시도를 못 본다
         afterCommit(executeWake::wake)
+    }
+
+    private companion object {
+        /** 카드 교체를 반영하는 구독 상태. 미납 유예 중의 등록은 새 카드로 다시 청구한다. */
+        val REPLACEABLE = setOf(SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE)
     }
 }

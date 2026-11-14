@@ -67,8 +67,11 @@ class CreateBillingSetupService(
         }
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
         if (command.purpose == SetupPurpose.PURCHASE && !purchasable(root, now)) throw BillingStateChangedException()
-        // 카드 교체는 지금 유료(ACTIVE) 구독의 수단만 바꾼다. 청구·갱신 재개는 하지 않는다
-        if (command.purpose == SetupPurpose.REPLACE && root.status != SubscriptionStatus.ACTIVE) {
+        // 카드 교체는 지금 유료(ACTIVE) 구독의 수단만 바꾼다. 청구·갱신 재개는 하지 않는다. 미납 유예(PAST_DUE) 중이면 새 카드로 열린 갱신을
+        // 바로 다시 청구한다(APP-1623, 발급 결과 TX). 등록한 ADMIN 이 새 결제자다
+        if (command.purpose == SetupPurpose.REPLACE &&
+            root.status != SubscriptionStatus.ACTIVE && root.status != SubscriptionStatus.PAST_DUE
+        ) {
             throw BillingStateChangedException()
         }
         if (command.expectedProductVersion != properties.plan.policyVersion ||

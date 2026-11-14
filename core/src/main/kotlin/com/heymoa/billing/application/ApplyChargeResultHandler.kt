@@ -8,12 +8,9 @@ import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
-import com.heymoa.billing.domain.GrantSourceKind
-import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.Refund
 import com.heymoa.billing.domain.Subscription
-import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.outbox.application.OutboxEventRepository
 import com.heymoa.outbox.domain.OutboxEvent
@@ -224,9 +221,13 @@ class ApplyChargeResultHandler(
         }
     }
 
-    /** 갱신 기간이 root 의 지금 기간에 바로 이어지는가. 그 사이 끝났거나(ENDED) 다른 결과가 기간을 옮겼으면 이 승인으로 권한을 주지 않는다. */
+    /**
+     * 갱신 기간이 root 의 지금 기간에 바로 이어지는가(미납 유예 중 포함). 그 사이 끝났거나(ENDED) 다른 결과가 기간을 옮겼으면 이 승인으로 권한을
+     * 주지 않고, 이 거절로 미납 유예를 두지 않는다.
+     */
     private fun continuesInto(root: Subscription, period: BillingPeriod): Boolean =
-        root.status == SubscriptionStatus.ACTIVE && root.currentPeriod?.end == period.start
+        (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE) &&
+            root.currentPeriod?.end == period.start
 
     /** 같은 승인에 효과 슬롯의 환불이 이미 있으면 그것을 쓴다(origin 합산 슬롯 하나). 없으면 보상 환불 의도를 지금 실행 예정으로 남긴다. */
     private fun compensate(attempt: PaymentAttempt, reason: String, now: Instant): Refund =
@@ -275,7 +276,7 @@ class ApplyChargeResultHandler(
                             mapOf("kind" to cycle.kind.name.lowercase(), "reason" to declineReason(result)),
                         ),
                     )
-                    // 결제 미승인 메일 의도(APP-1600). 「확인 중」을 본 첫 구매만이다 — 바로 받은 거절은 결과 화면이, 갱신은 종료 알림이 알린다.
+                    // 결제 미승인 메일 의도(APP-1600). 「확인 중」을 본 첫 구매만이다 — 바로 받은 거절은 결과 화면이, 갱신은 미납 알림이 알린다.
                     // 시도가 처음 FAILED 가 되는 이 가지만 지나므로 시도 하나에 한 행이고, 결과와 한 TX 라 롤백되면 같이 없다
                     if (toldPending && cycle.kind == CycleKind.PURCHASE) {
                         outbox.save(
@@ -303,57 +304,59 @@ class ApplyChargeResultHandler(
     }
 
     /**
-     * 확정 거절은 그 청구 회차의 끝이다(2026-11-11, 첫 구매·갱신 공통). 다시 청구하지 않는다 — cycle 을 닫고, 그 카드는 지우고(빌링키 삭제
-     * 의도), 다시 쓰려면 카드 등록부터 새로 시작한다. 갱신이면 결과 대기 지급을 거두고 구독을 ENDED/UNPAID 로 끝낸다(공간은 Free).
+     * 확정 거절의 반영(응답·조회 복구·운영자 확인·`NO_ACTIVE_METHOD` 가 모두 여기를 지난다). 그 카드는 지운다(빌링키 삭제 의도).
+     * - 지금 기간에 이어지는 갱신이면 cycle 을 닫지 않고 root 를 미납 유예(PAST_DUE)로 둔다(APP-1623). 결과 대기 지급이 유예 끝까지 Pro 를 잇고,
+     *   새 카드 등록이 같은 cycle 을 다시 청구한다. 처음 미납이 될 때만 ADMIN 마다 알림·메일을 낸다 — 유예 중 새 카드가 다시 거절되면 끝 시각도
+     *   알림도 그대로다. 유예 끝 종료는 갱신 tick 이 한다([RenewSubscriptionHandler])
+     * - 첫 구매(또는 이어지지 않는 갱신)는 그 회차의 끝이다 — cycle 을 닫고 다시 쓰려면 카드 등록부터 새로 시작한다
      * 결과를 **모르는** 시도는 여기 오지 않는다 — 조회 복구가 확정할 때까지 cycle 이 열려 있고 결과 대기 지급이 권한을 잇는다.
      */
     private fun closeDeclined(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant) {
         val subscriptionId = requireNotNull(root.id)
         val cycleId = requireNotNull(cycle.id)
-        cycles.save(cycle.apply { abandon() })
-        val ended = cycle.kind == CycleKind.RENEWAL && root.status == SubscriptionStatus.ACTIVE &&
-            root.currentPeriod?.end == cycle.scheduledPeriod?.start
-        if (cycle.kind == CycleKind.RENEWAL) {
-            grants.findBySource(
-                subscriptionId,
-                GrantSourceKind.RENEWAL_PENDING,
-                EntitlementGrant.renewalPendingSourceKey(cycleId),
-            )
-                ?.takeIf { it.status == GrantStatus.ACTIVE }
-                ?.let { grants.save(it.apply { revoke(now) }) }
+        val renewal = cycle.kind == CycleKind.RENEWAL
+        val pastDue = renewal && continuesInto(root, requireNotNull(cycle.scheduledPeriod))
+        if (!pastDue) {
+            cycles.save(cycle.apply { abandon() })
+            if (renewal) grants.revokeRenewalPending(subscriptionId, cycleId, now)
+        } else if (root.status == SubscriptionStatus.ACTIVE) {
+            subscriptions.save(root.apply { markPastDue(now + properties.pastDueGrace) })
+            notifyDeclined(root, cycleId)
         }
-        if (ended) {
-            subscriptions.save(root.apply { end(SubscriptionClosedReason.UNPAID) })
-            notifyEndedUnpaid(root.workspaceId, cycleId)
-            methods.findById(attempt.paymentMethodId)?.let {
-                productEvents.record(subscriptionEnded(it.payerUserId, root.workspaceId, "unpaid"))
-            }
-        }
-        keyDeletion.request(subscriptionId, if (ended) "unpaid" else "declined", now)
+        keyDeletion.request(subscriptionId, "declined", now)
         log.info(
-            "결제 거절 회차 종료 완료: workspaceId={}, subscriptionId={}, cycleId={}, kind={}, rootEnded={}",
+            "결제 거절 회차 반영 완료: workspaceId={}, subscriptionId={}, cycleId={}, kind={}, attemptId={}, pastDueEndsAt={}",
             root.workspaceId,
             subscriptionId,
             cycleId,
             cycle.kind,
-            ended,
+            attempt.id,
+            root.pastDueEndsAt,
         )
     }
 
     /**
-     * 그 시점의 ADMIN 마다 앱 안 알림 하나(APP-1560). 알림 디스패처가 동기 리스너라 이 결과 TX 안에서 행이 생기고, 던지면 거절 반영 전체가
-     * 롤백돼 복구 tick 이 다시 반영한다 — 「끝났는데 알림 없음」·「알림만 있음」이 둘 다 없다. 중복 방지 키는 닫힌 회차 id 다.
+     * 그 시점의 ADMIN 마다 앱 안 알림 하나와 메일 의도 하나(APP-1623). 알림 디스패처가 동기 리스너라 이 결과 TX 안에서 행이 생기고, 던지면 거절
+     * 반영 전체가 롤백돼 복구 tick 이 다시 반영한다. 미납이 처음 될 때만 지나므로 갱신 cycle 하나에 수신자마다 한 번이다(중복 방지 키도 cycle id).
      */
-    private fun notifyEndedUnpaid(workspaceId: String, cycleId: String) {
-        val workspaceName = workspaces.findById(workspaceId)?.name
-        members.findAllByWorkspaceId(workspaceId).filter { it.role == WorkspaceMemberRole.ADMIN }.forEach {
+    private fun notifyDeclined(root: Subscription, cycleId: String) {
+        val workspaceName = workspaces.findById(root.workspaceId)?.name
+        members.findAllByWorkspaceId(root.workspaceId).filter { it.role == WorkspaceMemberRole.ADMIN }.forEach {
             eventPublisher.publishEvent(
                 NotificationRequested(
-                    kind = ENDED_UNPAID_NOTIFICATION,
+                    kind = PAYMENT_DECLINED_NOTIFICATION,
                     recipientUserId = it.userId,
                     resourceId = cycleId,
-                    payload = mapOf("workspaceId" to workspaceId, "workspaceName" to workspaceName),
-                    workspaceId = workspaceId,
+                    payload = mapOf("workspaceId" to root.workspaceId, "workspaceName" to workspaceName),
+                    workspaceId = root.workspaceId,
+                ),
+            )
+            outbox.save(
+                OutboxEvent.of(
+                    eventType = BillingOutboxEvent.PAYMENT_DECLINED_MAIL_REQUESTED.name,
+                    aggregateId = cycleId,
+                    payload = mapOf("cycleId" to cycleId, "recipientUserId" to it.userId),
+                    now = clock.instant(),
                 ),
             )
         }
@@ -420,6 +423,6 @@ class ApplyChargeResultHandler(
         private val PENDING_CODES = setOf(UNKNOWN_CODE, NOT_FOUND_CODE)
 
         /** 알림 정책 표(`NotificationKind`)의 이름. billing 은 알림 도메인을 import 하지 않는다. */
-        private const val ENDED_UNPAID_NOTIFICATION = "SUBSCRIPTION_ENDED_UNPAID"
+        private const val PAYMENT_DECLINED_NOTIFICATION = "SUBSCRIPTION_PAYMENT_DECLINED"
     }
 }

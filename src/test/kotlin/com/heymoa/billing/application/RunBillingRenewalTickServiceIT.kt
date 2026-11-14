@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.application.dto.BillingAction
 import com.heymoa.billing.application.dto.ChangeBillingSubscriptionCommand
+import com.heymoa.billing.application.dto.SetupProgress
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.application.exception.BillingStateChangedException
 import com.heymoa.billing.domain.AttemptStatus
@@ -405,11 +406,11 @@ class RunBillingRenewalTickServiceIT(
     }
 
     /**
-     * 2026-11-11 결정. 갱신 승인이 확정 거절되면 그 결과를 반영하는 같은 TX 에서 갱신 cycle 을 닫고(ABANDONED), 결과 대기 지급을 거두고,
-     * 구독을 ENDED/UNPAID 로 끝낸다(빌링키 삭제 의도). 공간은 Free 이고 자동 재청구·재결제는 없다.
+     * APP-1623. 갱신 승인이 확정 거절되면 그 결과 TX 에서 구독을 미납 유예(PAST_DUE)로 두고 끝 시각을 거절 확정 시각 + 3일로 남긴다. 갱신 cycle 은
+     * 열린 채라 결과 대기 지급이 Pro 를 잇고, 거절된 카드는 지운다. ADMIN 마다 알림과 메일 의도가 하나씩이고 자동 재청구는 없다.
      */
     @Test
-    fun `갱신 승인이 확정 거절되면 같은 결과 TX 에서 회차를 닫고 지급을 거두며 구독을 미납 종료한다`() {
+    fun `갱신 승인이 확정 거절되면 미납 유예로 두고 Pro 를 이으며 ADMIN 마다 알림과 메일을 남긴다`() {
         val team = scenario.team(admins = 2)
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
@@ -418,38 +419,37 @@ class RunBillingRenewalTickServiceIT(
         pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
 
         runBillingRenewalTickService(end)
-        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
-        // 결과를 기다리는 동안은 Pro 다
-        assertThat(
-            grants.findEffective(subscriptionId, end + TICK).map {
-                it.sourceKind
-            },
-        ).contains(GrantSourceKind.RENEWAL_PENDING)
+        val renewalId = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId)?.id)
         runBillingTickService(end + TICK)
 
-        val ended = requireNotNull(subscriptions.findById(subscriptionId))
-        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
-        assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        assertThat(
-            attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status,
-        ).isEqualTo(AttemptStatus.FAILED)
-        assertThat(
-            grants.findBySource(
-                subscriptionId,
-                GrantSourceKind.RENEWAL_PENDING,
-                EntitlementGrant.renewalPendingSourceKey(renewal.id!!),
-            )?.status,
-        ).isEqualTo(GrantStatus.REVOKED)
-        assertThat(grants.findEffective(subscriptionId, end + TICK).map { it.sourceKind })
-            .doesNotContain(GrantSourceKind.PAID, GrantSourceKind.RENEWAL_PENDING)
+        val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        // 실행 tick 의 시계는 벽시계를 옮긴 것이라 몇 ms 늦다
+        assertThat(pastDue.pastDueEndsAt).isBetween(
+            end + TICK + properties.pastDueGrace,
+            end + Duration.ofDays(3).plusMinutes(1),
+        )
+        assertThat(properties.pastDueGrace).isEqualTo(Duration.ofDays(3))
+        assertThat(requireNotNull(cycles.findById(renewalId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(attempts.findAllByCycleId(renewalId).single().status).isEqualTo(AttemptStatus.FAILED)
+        // 유예 끝 직전까지 Pro 다
+        assertThat(grants.findEffective(subscriptionId, end + Duration.ofDays(2)).map { it.sourceKind })
+            .contains(GrantSourceKind.RENEWAL_PENDING)
         val card = jdbcTemplate.queryForMap(
             "SELECT status, key_deletion_requested_at FROM billing_payment_methods WHERE subscription_id = ?",
             subscriptionId,
         )
         assertThat(card["status"]).isEqualTo("REVOKED")
         assertThat(card["key_deletion_requested_at"]).isNotNull()
-        assertEndedUnpaidNotified(team, requireNotNull(renewal.id))
+        assertDeclinedNotified(team, renewalId)
+        assertThat(count("notifications WHERE type = '$ENDED_UNPAID'")).isZero()
+        val billing = getWorkspaceBillingService(team.workspaceId, team.adminId)
+        assertThat(billing.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(billing.pastDueEndsAt).isEqualTo(pastDue.pastDueEndsAt)
+        assertThat(billing.entitlement?.kind).isEqualTo(GrantSourceKind.RENEWAL_PENDING)
+        assertThat(billing.allowedActions)
+            .containsExactlyInAnyOrder(BillingAction.CHANGE_CARD, BillingAction.CANCEL_SUBSCRIPTION)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).allowedActions).isEmpty()
         // 자동 재청구는 없다
         runBillingRenewalTickService(end + Duration.ofDays(1))
         runBillingTickService(end + Duration.ofDays(1))
@@ -458,39 +458,158 @@ class RunBillingRenewalTickServiceIT(
         assertThat(count("billing_cycles")).isEqualTo(2)
     }
 
-    /**
-     * 종료 뒤 재구매는 새 구독 기간이다. 구독이 끝나는 결과 TX 가 카드의 빌링키 삭제 의도를 남겨 수단이 REVOKED 라, 남은 카드로 사는 길이 없고
-     * 늘 카드 등록부터 다시 한다(2026-11-11 사실 확인 — 고치지 않음).
-     */
+    /** 미납 유예 중 다른 ADMIN 이 카드를 등록하면 발급 결과 TX 가 열린 갱신에 새 시도를 만들어 바로 청구한다. 승인되면 원래 예정 기간으로 ACTIVE 다. */
     @Test
-    fun `갱신 거절로 끝난 구독은 새 카드 등록으로 다시 사면 새 기간의 ACTIVE 가 된다`() {
-        val team = scenario.team()
-        val root = purchased(team)
-        val subscriptionId = requireNotNull(root.id)
-        // 새 구매는 벽시계로 「지금 유효한 유료 지급이 없다」를 본다
-        val end = endedInPast(root)
-        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
-        runBillingRenewalTickService(end)
-        runBillingTickService(end + TICK)
-        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).closedReason)
-            .isEqualTo(SubscriptionClosedReason.UNPAID)
-        assertThat(methods.findActiveBySubscriptionId(subscriptionId)).isNull()
+    fun `미납 중 새 카드를 등록하면 바로 다시 청구해 승인되면 원래 예정 기간으로 ACTIVE 가 된다`() {
+        val team = scenario.team(admins = 2)
+        val pastDue = pastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val newPayer = team.adminIds.last()
 
-        scenario.completed(team)
+        val setupId = scenario.create(team, newPayer, purpose = SetupPurpose.REPLACE).setupId
+        scenario.submit(team, setupId, newPayer)
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).map { it.status })
+            .containsExactly(AttemptStatus.FAILED, AttemptStatus.PENDING)
         runBillingTickService()
 
-        val again = requireNotNull(subscriptions.findById(subscriptionId))
-        assertThat(again.status).isEqualTo(SubscriptionStatus.ACTIVE)
-        assertThat(again.closedReason).isNull()
-        assertThat(again.currentPaidCycleId).isNotEqualTo(root.currentPaidCycleId)
-        assertThat(requireNotNull(methods.findActiveBySubscriptionId(subscriptionId)).id)
-            .isNotEqualTo(
-                jdbcTemplate.queryForObject(
-                    "SELECT id FROM billing_payment_methods WHERE subscription_id = ? AND status = 'REVOKED'",
-                    String::class.java,
-                    subscriptionId,
-                ),
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.pastDueEndsAt).isNull()
+        assertThat(renewed.currentPeriod).isEqualTo(pastDue.root.nextPeriod())
+        assertThat(renewed.currentPaidCycleId).isEqualTo(pastDue.renewalId)
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.PAID)
+        assertThat(requireNotNull(methods.findActiveBySubscriptionId(subscriptionId)).payerUserId).isEqualTo(newPayer)
+        assertThat(pg.approvals).hasSize(2)
+        assertThat(scenario.status(team, setupId, newPayer).status).isEqualTo(SetupProgress.COMPLETED)
+    }
+
+    /** 새 카드도 확정 거절되면 그 카드만 지우고 구독은 PAST_DUE·끝 시각 그대로다. 알림·메일은 다시 내지 않는다. */
+    @Test
+    fun `미납 중 등록한 새 카드도 거절되면 그 카드만 지우고 미납 유예와 끝 시각은 그대로다`() {
+        val team = scenario.team(admins = 2)
+        val pastDue = pastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+
+        val setupId = scenario.create(team, purpose = SetupPurpose.REPLACE).setupId
+        scenario.submit(team, setupId)
+        runBillingTickService()
+
+        val still = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(still.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(still.pastDueEndsAt).isEqualTo(pastDue.root.pastDueEndsAt)
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).map { it.status })
+            .containsExactly(AttemptStatus.FAILED, AttemptStatus.FAILED)
+        assertThat(methods.findActiveBySubscriptionId(subscriptionId)).isNull()
+        assertThat(count("billing_payment_methods WHERE status = 'REVOKED' AND key_deletion_requested_at IS NOT NULL"))
+            .isEqualTo(2)
+        assertDeclinedNotified(team, pastDue.renewalId)
+        assertThat(scenario.status(team, setupId).allowedActions).containsExactly(BillingAction.CHANGE_CARD)
+        assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
+            .contains(BillingAction.CHANGE_CARD)
+    }
+
+    /** 유예가 끝나면 갱신 tick 이 cycle ABANDONED·결과 대기 지급 회수·ENDED/UNPAID 로 닫고 ADMIN 마다 종료 알림을 남긴다. */
+    @Test
+    fun `미납 유예가 끝나면 갱신 tick 이 구독을 미납 종료하고 종료 알림을 남긴다`() {
+        val team = scenario.team(admins = 2)
+        val pastDue = pastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val endsAt = requireNotNull(pastDue.root.pastDueEndsAt)
+
+        assertThat(runBillingRenewalTickService(endsAt - TICK)).isZero()
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(runBillingRenewalTickService(endsAt)).isEqualTo(1)
+
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(ended.pastDueEndsAt).isNull()
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.ABANDONED)
+        assertThat(
+            grants.findBySource(
+                subscriptionId,
+                GrantSourceKind.RENEWAL_PENDING,
+                EntitlementGrant.renewalPendingSourceKey(pastDue.renewalId),
+            )?.status,
+        ).isEqualTo(GrantStatus.REVOKED)
+        assertThat(grants.findEffective(subscriptionId, endsAt).map { it.sourceKind })
+            .doesNotContain(GrantSourceKind.PAID, GrantSourceKind.RENEWAL_PENDING)
+        assertEndedUnpaidNotified(team, pastDue.renewalId)
+        assertThat(runBillingRenewalTickService(endsAt + Duration.ofDays(1))).isZero()
+    }
+
+    /** 유예 끝에 새 카드의 재청구 결과를 모르면 닫지 않고 조회 복구를 기다린다. 승인으로 확정되면 ACTIVE 로 이어진다. */
+    @Test
+    fun `미납 유예가 끝나도 결과를 모르는 재청구가 있으면 닫지 않고 승인되면 이어진다`() {
+        val team = scenario.team()
+        val pastDue = pastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val endsAt = requireNotNull(pastDue.root.pastDueEndsAt)
+        pg.nextCharge(ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        val setupId = scenario.create(team, purpose = SetupPurpose.REPLACE).setupId
+        scenario.submit(team, setupId)
+        runBillingTickService()
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).last().status).isEqualTo(AttemptStatus.UNKNOWN)
+
+        assertThat(runBillingRenewalTickService(endsAt + Duration.ofDays(1))).isZero()
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(grants.findEffective(subscriptionId, endsAt + Duration.ofDays(1)).map { it.sourceKind })
+            .contains(GrantSourceKind.RENEWAL_PENDING)
+
+        recoverBillingTickService(endsAt + Duration.ofDays(1))
+
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.currentPeriod).isEqualTo(pastDue.root.nextPeriod())
+        assertThat(count("notifications WHERE type = '$ENDED_UNPAID'")).isZero()
+    }
+
+    /** 미납 유예 중 해지는 예약이 아니라 그 자리 종료다(ENDED/EXPIRED). 재개는 받지 않는다. */
+    @Test
+    fun `미납 유예 중 해지하면 그 자리에서 열린 갱신을 닫고 구독을 끝낸다`() {
+        val team = scenario.team()
+        val pastDue = pastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val version = pastDue.root.version
+        val change = { key: String -> ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, key, version) }
+        assertThat(runCatching { resumeBillingSubscriptionService(change("resume")) }.exceptionOrNull())
+            .isInstanceOf(BillingStateChangedException::class.java)
+
+        val canceled = cancelBillingSubscriptionService(change("cancel"))
+
+        assertThat(canceled.status).isEqualTo(SubscriptionStatus.ENDED)
+        val ended = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.ABANDONED)
+        assertThat(grants.findEffective(subscriptionId, pastDue.end + Duration.ofDays(1)).map { it.sourceKind })
+            .doesNotContain(GrantSourceKind.RENEWAL_PENDING)
+        // 같은 키 재전송은 지금 상태를 돌려준다
+        assertThat(cancelBillingSubscriptionService(change("cancel")).status).isEqualTo(SubscriptionStatus.ENDED)
+        assertThat(count("notifications WHERE type = '$ENDED_UNPAID'")).isZero()
+    }
+
+    /** 미납 유예 중 결과를 모르는 재청구가 있으면 해지를 받지 않는다(늦은 승인이 닫힌 cycle 로 보상 환불되지 않게). */
+    @Test
+    fun `미납 유예 중 재청구 결과를 모르면 해지를 진행 중으로 거절한다`() {
+        val team = scenario.team()
+        val pastDue = pastDue(team)
+        pg.nextCharge(ScriptedBillingProvider.Charge.UNKNOWN_NO_EFFECT)
+        val setupId = scenario.create(team, purpose = SetupPurpose.REPLACE).setupId
+        scenario.submit(team, setupId)
+        runBillingTickService()
+        val version = requireNotNull(subscriptions.findById(requireNotNull(pastDue.root.id))).version
+
+        val result = runCatching {
+            cancelBillingSubscriptionService(
+                ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel", version),
             )
+        }
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(BillingInProgressException::class.java)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(pastDue.root.id))).status)
+            .isEqualTo(SubscriptionStatus.PAST_DUE)
     }
 
     @Test
@@ -520,7 +639,7 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
-    fun `결과 불명 갱신을 조회가 거절로 확정하면 그때 회차를 닫고 구독을 미납 종료한다`() {
+    fun `결과 불명 갱신을 조회가 거절로 확정하면 그때 미납 유예가 시작되고 유예 끝에 미납 종료한다`() {
         val team = scenario.team(admins = 2)
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
@@ -533,33 +652,40 @@ class RunBillingRenewalTickServiceIT(
             attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status,
         ).isEqualTo(AttemptStatus.UNKNOWN)
         // 모르는 동안은 갱신 tick 이 닫지 않고 Pro 다
-        runBillingRenewalTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
+        val later = end + Duration.ofDays(5)
+        runBillingRenewalTickService(later)
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
-        assertThat(
-            grants.findEffective(subscriptionId, end + OLD_PAST_DUE_GRACE + Duration.ofDays(1)).map {
-                it.sourceKind
-            },
-        )
+        assertThat(grants.findEffective(subscriptionId, later).map { it.sourceKind })
             .contains(GrantSourceKind.RENEWAL_PENDING)
 
-        recoverBillingTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
+        recoverBillingTickService(later)
+
+        val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(pastDue.pastDueEndsAt).isBetween(
+            later + properties.pastDueGrace,
+            later + properties.pastDueGrace + TICK,
+        )
+        assertDeclinedNotified(team, requireNotNull(renewal.id))
+
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
 
         val ended = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
         assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.ABANDONED)
-        assertThat(grants.findEffective(subscriptionId, end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))).isEmpty()
+        assertThat(grants.findEffective(subscriptionId, requireNotNull(pastDue.pastDueEndsAt))).isEmpty()
         assertThat(pg.approvals).hasSize(1)
         assertEndedUnpaidNotified(team, requireNotNull(renewal.id))
     }
 
     /**
-     * 종료 알림은 거절 반영과 같은 TX 에 묶인다(APP-1560). 알림 넣기를 실패시키면(알림 표에 던지는 트리거) 거절 반영 전체가 롤백돼 시도·회차·구독·
-     * 결과 대기 지급·카드가 그대로이고, 트리거를 거둔 뒤 복구 tick 이 조회로 거절을 다시 반영할 때 종료와 알림이 함께 생긴다.
+     * 미납 알림은 거절 반영과 같은 TX 에 묶인다(APP-1623). 알림 넣기를 실패시키면(알림 표에 던지는 트리거) 거절 반영 전체가 롤백돼 시도·회차·구독·
+     * 결과 대기 지급·카드가 그대로이고, 트리거를 거둔 뒤 복구 tick 이 조회로 거절을 다시 반영할 때 미납 유예와 알림이 함께 생긴다.
      * 리스너를 커밋 뒤 실행으로 바꾸면 첫 반영이 커밋돼 이 시험이 실패한다.
      */
     @Test
-    fun `종료 알림 넣기가 실패하면 갱신 거절 반영이 통째로 되돌아가고 복구 tick 에서 종료와 알림이 함께 생긴다`() {
+    fun `미납 알림 넣기가 실패하면 갱신 거절 반영이 통째로 되돌아가고 복구 tick 에서 미납과 알림이 함께 생긴다`() {
         val team = scenario.team(admins = 2)
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
@@ -585,24 +711,37 @@ class RunBillingRenewalTickServiceIT(
             )?.status,
         ).isEqualTo(GrantStatus.ACTIVE)
         assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isZero()
-        assertThat(count("notifications WHERE type = '$ENDED_UNPAID'")).isZero()
+        assertThat(count("notifications WHERE type = '$PAYMENT_DECLINED'")).isZero()
+        assertThat(count("outbox_events WHERE event_type = 'PAYMENT_DECLINED_MAIL_REQUESTED'")).isZero()
 
         // 리스가 지난 시도를 복구 tick 이 집어 조회로 거절을 확정한다
         recoverBillingTickService(end + Duration.ofDays(1))
 
-        val ended = requireNotNull(subscriptions.findById(subscriptionId))
-        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
         assertThat(attempts.findAllByCycleId(renewalId).single().status).isEqualTo(AttemptStatus.FAILED)
-        assertEndedUnpaidNotified(team, renewalId)
+        assertDeclinedNotified(team, renewalId)
     }
 
-    /** 그 공간의 ADMIN 마다 닫힌 회차를 가리키는 종료 알림 한 건이고 MEMBER 에게는 없다. payload 는 공간 id·이름이다. */
-    private fun assertEndedUnpaidNotified(team: BillingScenario.Team, cycleId: String) {
+    private fun assertEndedUnpaidNotified(team: BillingScenario.Team, cycleId: String) =
+        assertAdminsNotified(team, cycleId, ENDED_UNPAID)
+
+    /** 미납 알림은 ADMIN 마다 한 건이고 메일 의도(갱신 cycle id, 받는 사람)도 ADMIN 마다 한 행이다. */
+    private fun assertDeclinedNotified(team: BillingScenario.Team, cycleId: String) {
+        assertAdminsNotified(team, cycleId, PAYMENT_DECLINED)
+        val mails = jdbcTemplate.queryForList(
+            "SELECT aggregate_id, payload->>'recipientUserId' AS recipient FROM outbox_events WHERE event_type = ?",
+            "PAYMENT_DECLINED_MAIL_REQUESTED",
+        )
+        assertThat(mails.map { it["recipient"] }).containsExactlyInAnyOrderElementsOf(team.adminIds)
+        assertThat(mails).allSatisfy { assertThat(it["aggregate_id"]).isEqualTo(cycleId) }
+    }
+
+    /** 그 공간의 ADMIN 마다 그 회차를 가리키는 [type] 알림 한 건이고 MEMBER 에게는 없다. payload 는 공간 id·이름이다. */
+    private fun assertAdminsNotified(team: BillingScenario.Team, cycleId: String, type: String) {
         val rows = jdbcTemplate.queryForList(
             "SELECT user_id, resource_id, payload->>'workspaceId' AS ws, payload->>'workspaceName' AS name " +
                 "FROM notifications WHERE type = ?",
-            ENDED_UNPAID,
+            type,
         )
         assertThat(rows.map { it["user_id"] }).containsExactlyInAnyOrderElementsOf(team.adminIds)
         assertThat(rows).allSatisfy {
@@ -632,11 +771,11 @@ class RunBillingRenewalTickServiceIT(
 
     /**
      * 거절 반영(결과 TX)이 root 잠금에서 해지·재개·카드 교체와 겹쳐도 상태가 모순되지 않는다. root 를 쥔 채 넷을 줄 세우고(`awaitLockWaiters`)
-     * 풀면, 어느 순서로 들어가도 구독은 ENDED/UNPAID 하나로 끝나고 명령은 모두 거절된다. 명령은 벽시계로 보므로 기간을 지난 시각으로 옮긴다.
-     * ACTIVE 수단·카드 교체 등록도 남지 않는다.
+     * 풀면, 어느 순서로 들어가도 구독은 미납 유예 하나이고 재개는 거절된다. 해지는 거절보다 먼저면 예약, 뒤면 버전이 바뀌어 거절이다. 카드 교체는
+     * 거절보다 먼저면 진행 중, 뒤면 미납 중 등록으로 열린다. 명령은 벽시계로 보므로 기간을 지난 시각으로 옮긴다.
      */
     @Test
-    fun `갱신 거절 반영이 해지·재개·카드 교체와 겹쳐도 구독은 미납 종료 하나로 끝나고 명령은 거절된다`() {
+    fun `갱신 거절 반영이 해지·재개·카드 교체와 겹쳐도 구독은 미납 유예 하나이고 명령은 상태에 맞게 갈린다`() {
         val team = scenario.team()
         val root = purchased(team)
         val subscriptionId = requireNotNull(root.id)
@@ -662,23 +801,23 @@ class RunBillingRenewalTickServiceIT(
         val (tick, cancel, resume, replace) = requireNotNull(racing).map { it.get(20, TimeUnit.SECONDS) }
 
         assertThat(tick.isSuccess).isTrue()
-        // 해지 예약은 갱신 결과를 기다리는 동안이면 받고(그래도 거절이 미납 종료로 끝낸다), 끝난 구독이면 받지 않는다. 재개는 둘 다 받지 않는다
+        // 해지 예약은 갱신 결과를 기다리는 동안이면 받고, 미납이 된 뒤면 화면이 본 버전이 낡아 받지 않는다. 재개는 둘 다 받지 않는다
         if (cancel.isFailure) {
             assertThat(
                 cancel.exceptionOrNull(),
             ).isInstanceOf(BillingStateChangedException::class.java)
         }
         assertThat(resume.exceptionOrNull()).isInstanceOf(BillingStateChangedException::class.java)
-        // 카드 교체는 거절 반영보다 먼저면 미정산 갱신 시도로 진행 중, 뒤면 끝난 구독이라 상태 변경이다
-        assertThat(replace.exceptionOrNull())
-            .isInstanceOfAny(BillingStateChangedException::class.java, BillingInProgressException::class.java)
-        val ended = requireNotNull(subscriptions.findById(subscriptionId))
-        assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
-        assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.UNPAID)
-        assertThat(ended.cancelAtPeriodEnd).isEqualTo(cancel.isSuccess)
-        assertThat(cycles.findOpenBySubscriptionId(subscriptionId)).isNull()
+        // 카드 교체는 거절 반영보다 먼저면 미정산 갱신 시도로 진행 중, 뒤면 미납 중 등록이라 열린다
+        if (replace.isFailure) {
+            assertThat(replace.exceptionOrNull()).isInstanceOf(BillingInProgressException::class.java)
+        }
+        val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(pastDue.cancelAtPeriodEnd).isEqualTo(cancel.isSuccess)
+        assertThat(cycles.findOpenBySubscriptionId(subscriptionId)).isNotNull()
         assertThat(count("billing_payment_methods WHERE status = 'ACTIVE'")).isZero()
-        assertThat(count("billing_setups WHERE purpose = 'REPLACE'")).isZero()
+        assertThat(count("billing_setups WHERE purpose = 'REPLACE'")).isEqualTo(if (replace.isSuccess) 1 else 0)
     }
 
     /**
@@ -737,13 +876,18 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
-    fun `갱신 결과를 기다리는 동안 해지를 예약해도 거절로 확정되면 미납 종료다`() {
+    fun `갱신 결과를 기다리는 동안 해지를 예약해도 거절로 확정되면 미납 유예이고 유예 끝에 미납 종료다`() {
         val team = scenario.team()
         val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_THEN_DECLINED)
         val subscriptionId = requireNotNull(waiting.root.id)
 
         assertThat(cancelBillingSubscriptionService(waiting.cancel).cancelAtPeriodEnd).isTrue()
         recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+
+        val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(pastDue.cancelAtPeriodEnd).isTrue()
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
 
         val ended = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
@@ -768,6 +912,22 @@ class RunBillingRenewalTickServiceIT(
 
         assertThat(replayed.cancelAtPeriodEnd).isFalse()
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).cancelAtPeriodEnd).isFalse()
+    }
+
+    private data class PastDue(val root: Subscription, val end: Instant, val renewalId: String)
+
+    /** 벽시계로 기간이 끝난 구독의 갱신을 열고 확정 거절해 미납 유예로 둔다. 카드 등록·명령은 벽시계로 본다. */
+    private fun pastDue(team: BillingScenario.Team): PastDue {
+        val purchased = purchased(team)
+        val subscriptionId = requireNotNull(purchased.id)
+        val end = endedInPast(purchased)
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        runBillingRenewalTickService(end)
+        val renewalId = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId)?.id)
+        runBillingTickService(end + TICK)
+        val root = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(root.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        return PastDue(root, end, renewalId)
     }
 
     private data class WaitingRenewal(
@@ -841,9 +1001,10 @@ class RunBillingRenewalTickServiceIT(
         /** 갱신 tick 이 시도의 실행 예정 시각을 자기 시계로 찍으므로, 실행 tick 은 그보다 뒤 시각으로 돈다. */
         val TICK: Duration = Duration.ofSeconds(1)
 
-        /** 옛 `billing.past-due-grace` 기본값(7일). 결과 대기 지급은 이 시각과 무관하게 cycle 이 열려 있는 동안 유효하다. */
+        /** 미납 유예(3일)보다 긴 시간. 결과 대기 지급은 이 시각과 무관하게 cycle 이 열려 있는 동안 유효하다. */
         val OLD_PAST_DUE_GRACE: Duration = Duration.ofDays(7)
 
         const val ENDED_UNPAID = "SUBSCRIPTION_ENDED_UNPAID"
+        const val PAYMENT_DECLINED = "SUBSCRIPTION_PAYMENT_DECLINED"
     }
 }

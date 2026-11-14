@@ -22,16 +22,22 @@ import org.springframework.stereotype.Component
 @Component
 class BillingSetupViewHandler(
     private val attempts: PaymentAttemptRepository,
+    private val cycles: CycleRepository,
     private val grants: EntitlementGrantRepository,
     private val contracts: ContractRepository,
     private val refunds: RefundRepository,
 ) {
     fun statusOf(setup: Setup, workspaceId: String, accessLost: Boolean): BillingSetupStatusResult {
-        val cycleAttempts = setup.purchaseCycleId
+        // 카드 교체는 미납 유예 중이면 열린 갱신 cycle 을 다시 청구한다(APP-1623). 승인되면 cycle 이 닫혀 시도가 안 잡히고 완료로 보인다
+        val cycleId = setup.purchaseCycleId
+            ?: cycles.findOpenBySubscriptionId(setup.subscriptionId)?.id?.takeIf {
+                setup.purpose == SetupPurpose.REPLACE
+            }
+        val cycleAttempts = cycleId
             ?.takeIf { setup.status == SetupStatus.ISSUED }
             ?.let(attempts::findAllByCycleId)
             .orEmpty()
-        // 이 등록이 만든 첫 승인. 확정 거절 뒤 재결제가 없어(2026-11-11) cycle 의 시도는 하나다
+        // 이 등록이 만든 승인. 구매 cycle 의 시도는 하나이고, 미납 갱신 cycle 은 카드마다 하나다
         val origin = cycleAttempts.firstOrNull { it.paymentMethodId == setup.issuedMethodId }
         val latest = cycleAttempts.lastOrNull()
         val grant = origin?.takeIf { it.status == AttemptStatus.SUCCEEDED }
@@ -98,10 +104,17 @@ class BillingSetupViewHandler(
 
             SetupStatus.EXPIRED -> restart(SetupStage.CLOSED, SetupProgress.EXPIRED)
 
-            SetupStatus.ISSUED -> if (setup.purpose == SetupPurpose.REPLACE) {
-                View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
-            } else {
-                paymentView(origin, granted, refund)
+            SetupStatus.ISSUED -> when {
+                setup.purpose == SetupPurpose.PURCHASE -> paymentView(origin, granted, refund)
+
+                origin == null || origin.status == AttemptStatus.SUCCEEDED ->
+                    View(SetupStage.COMPLETED, SetupProgress.COMPLETED, emptyList())
+
+                // 미납 유예 중 새 카드도 거절됐다. 유예가 남았으면 다른 카드로 다시 등록한다
+                origin.status == AttemptStatus.FAILED ->
+                    View(SetupStage.PAYMENT, SetupProgress.DECLINED, listOf(BillingAction.CHANGE_CARD))
+
+                else -> paymentView(origin, granted, refund)
             }
         }
 

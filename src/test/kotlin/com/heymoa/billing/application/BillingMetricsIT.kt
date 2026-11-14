@@ -298,10 +298,13 @@ class BillingMetricsIT(
     }
 
     @Test
-    fun `갱신 확정 거절로 구독이 끝나면 unpaid 종료 사건을 남긴다`() {
+    fun `갱신 확정 거절 뒤 미납 유예가 끝나면 unpaid 종료 사건을 남긴다`() {
         val paid = purchase(Charge.APPROVE)
         pg.nextCharge(Charge.DECLINE)
         renewOnce(paid)
+        val pastDue = requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId))
+        assertThat(eventsOf(paid).map { it.name }).doesNotContain(ProductEventName.BILLING_SUBSCRIPTION_ENDED)
+        runBillingRenewalTickService(requireNotNull(pastDue.pastDueEndsAt))
 
         assertThat(eventsOf(paid).drop(2).map { it.name to it.properties }).containsExactly(
             ProductEventName.BILLING_PAYMENT_DECLINED to mapOf("kind" to "renewal", "reason" to "card"),

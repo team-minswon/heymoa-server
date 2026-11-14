@@ -1,6 +1,7 @@
 package com.heymoa.billing.infra.email
 
 import com.heymoa.billing.application.PaymentCompletedEmail
+import com.heymoa.billing.application.PaymentDeclinedEmail
 import com.heymoa.billing.application.PaymentNotApprovedEmail
 import com.heymoa.billing.application.PaymentRefundedEmail
 import com.heymoa.shared.application.email.EmailContent
@@ -206,5 +207,61 @@ class PaymentNotApprovedEmailContent(private val templateEngine: SpringTemplateE
 
     companion object {
         const val TEMPLATE = "email/payment-not-approved"
+    }
+}
+
+/** 갱신 미승인·카드 재등록 안내(APP-1623)의 제목·본문. 필수 메일 푸터이고 버튼은 그 공간의 요금제 탭이다. 문구는 [BillingMailText] 다. */
+@Component
+class PaymentDeclinedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
+    override val kind = MailKind.PAYMENT_DECLINED
+
+    override fun render(email: EmailMessage): RenderedEmail {
+        check(email is PaymentDeclinedEmail) { "갱신 미승인 안내가 아닙니다: ${email.kind}" }
+        return RenderedEmail(subject(email.language), html(email), text(email))
+    }
+
+    fun subject(language: Language = Language.KO) =
+        "${MailLayout.SUBJECT_PREFIX}${BillingMailText.declined(language).heading}"
+
+    fun html(email: PaymentDeclinedEmail): String {
+        val t = BillingMailText.declined(email.language)
+        val deadline = MailLayout.at(email.graceEndsAt, email.language)
+        val context = MailLayout.context(
+            t.preheader,
+            t.actionLabel,
+            email.billingUrl,
+            MailFooter.Required,
+            language = email.language,
+        ).apply {
+            setVariable("t", t)
+            setVariable("testNotice", t.testNotice.takeIf { email.testPayment })
+            setVariable("workspaceName", email.workspaceName)
+            setVariable("amount", t.amount(email.amountKrw))
+            setVariable("deadline", deadline)
+            setVariable("paragraphs", t.paragraphs(deadline))
+            setVariable("seller", BillingMailText.seller(email.language))
+        }
+        return templateEngine.process(TEMPLATE, context).trim()
+    }
+
+    fun text(email: PaymentDeclinedEmail): String {
+        val t = BillingMailText.declined(email.language)
+        val deadline = MailLayout.at(email.graceEndsAt, email.language)
+        return (
+            listOfNotNull(
+                t.heading,
+                "",
+                t.testNotice.takeIf { email.testPayment },
+                "${t.workspaceLabel}: ${email.workspaceName}",
+                "${t.amountLabel}: ${t.amount(email.amountKrw)}",
+                "${t.deadlineLabel}: $deadline",
+                "",
+            ) + t.paragraphs(deadline) +
+                listOf("", "${t.actionLabel}: ${email.billingUrl}", BillingMailText.sellerText(email.language))
+            ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
+    }
+
+    companion object {
+        const val TEMPLATE = "email/payment-declined"
     }
 }

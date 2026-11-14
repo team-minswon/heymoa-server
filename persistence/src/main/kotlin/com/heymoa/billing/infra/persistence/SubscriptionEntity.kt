@@ -97,6 +97,10 @@ class SubscriptionEntity private constructor(
     var version: Long = 0
         protected set
 
+    @Column
+    var pastDueEndsAt: Instant? = null
+        protected set
+
     fun reflect(model: Subscription) {
         activeContractId = model.activeContractId
         status = model.status
@@ -114,6 +118,7 @@ class SubscriptionEntity private constructor(
         acceptNewGrants = model.acceptNewGrants
         chargeGeneration = model.chargeGeneration
         version = model.version
+        pastDueEndsAt = model.pastDueEndsAt
     }
 
     fun toDomain(): Subscription {
@@ -151,6 +156,7 @@ class SubscriptionEntity private constructor(
             version = version,
             createdAt = createdAt,
             updatedAt = updatedAt,
+            pastDueEndsAt = pastDueEndsAt,
         )
     }
 

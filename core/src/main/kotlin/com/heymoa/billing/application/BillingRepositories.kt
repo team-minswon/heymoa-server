@@ -6,6 +6,7 @@ import com.heymoa.billing.domain.Contract
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.GrantStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.ProviderScope
@@ -198,4 +199,12 @@ interface EntitlementGrantRepository {
 
     /** (root, 출처 종류, 출처 키) 는 유일하다. 갱신 cycle 의 결과 대기 지급(`RENEWAL_PENDING:{cycleId}`)을 찾는다. */
     fun findBySource(subscriptionId: String, sourceKind: GrantSourceKind, sourceKey: String): EntitlementGrant?
+
+    /** 갱신 cycle 의 결과 대기 지급이 살아 있으면 [at] 에 회수한다. 갱신 cycle 을 닫는 자리(유예 끝·해지·청구 중단·환불·거절)가 함께 쓴다. */
+    fun revokeRenewalPending(subscriptionId: String, renewalCycleId: String, at: Instant) {
+        val key = EntitlementGrant.renewalPendingSourceKey(renewalCycleId)
+        findBySource(subscriptionId, GrantSourceKind.RENEWAL_PENDING, key)
+            ?.takeIf { it.status == GrantStatus.ACTIVE }
+            ?.let { save(it.apply { revoke(at) }) }
+    }
 }

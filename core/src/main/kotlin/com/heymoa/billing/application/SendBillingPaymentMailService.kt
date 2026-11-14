@@ -2,6 +2,7 @@ package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.MaskedCard
 import com.heymoa.billing.domain.RefundOrigin
 import com.heymoa.billing.domain.RefundStatus
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 큐에서 받은 결제 완료·환불 완료·결제 미승인 메일 한 통을 보낸다(APP-1560·APP-1600). 보내기 직전에 결제 행과 받는 사람을 다시 읽는다 — 봉투에는 식별자와 결과 TX 의
+ * 큐에서 받은 결제 완료·환불 완료·결제 미승인·갱신 미승인 메일 한 통을 보낸다(APP-1560·APP-1600·APP-1623). 보내기 직전에 결제 행과 받는 사람을 다시 읽는다 — 봉투에는 식별자와 결과 TX 의
  * 사실(구독이 끝났나)만 있다. 필수 안내라 알림 설정과 관계없이 보내고, 탈퇴한 사람에게는 보내지 않는다(주소가 자리표시다). 받는 사람은 결제자이고
  * 공간을 떠났어도 보낸다(돈을 낸 사람의 거래 안내다). 공간 이름은 지금 이름, 공간이 지워졌으면 구독의 이름 스냅샷이다.
  *
@@ -46,7 +47,10 @@ class SendBillingPaymentMailService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** [kind] 는 [MailKind.PAYMENT_COMPLETED]·[MailKind.PAYMENT_NOT_APPROVED](참조 id = 시도 id)나 [MailKind.PAYMENT_REFUNDED](참조 id = 환불 id)다. */
+    /**
+     * [kind] 는 [MailKind.PAYMENT_COMPLETED]·[MailKind.PAYMENT_NOT_APPROVED](참조 id = 시도 id), [MailKind.PAYMENT_REFUNDED](참조 id = 환불 id),
+     * [MailKind.PAYMENT_DECLINED](참조 id = 갱신 cycle id)다.
+     */
     @Transactional(readOnly = true)
     operator fun invoke(kind: MailKind, referenceId: String, recipientUserId: String, proEnded: Boolean = false) {
         val user = users.findById(recipientUserId)?.takeUnless { it.isDeleted }
@@ -55,6 +59,7 @@ class SendBillingPaymentMailService(
                 MailKind.PAYMENT_COMPLETED -> completed(referenceId, it.email, mailLanguage(it.language))
                 MailKind.PAYMENT_REFUNDED -> refunded(referenceId, it.email, mailLanguage(it.language), proEnded)
                 MailKind.PAYMENT_NOT_APPROVED -> notApproved(referenceId, it.email, mailLanguage(it.language))
+                MailKind.PAYMENT_DECLINED -> declined(referenceId, it.email, mailLanguage(it.language))
                 else -> error("결제 메일이 아닙니다: $kind")
             }
         }
@@ -125,6 +130,26 @@ class SendBillingPaymentMailService(
                 billingUrl = WebLinks.fromMail(
                     WebLinks.workspacePlans(web.baseUrl, root.workspaceId),
                     MailKind.PAYMENT_NOT_APPROVED,
+                ),
+                language = language,
+            ) to root.workspaceId
+        }
+
+    /** 받는 사람은 공간 ADMIN 이다. 보내기 전에 구독이 아직 미납 유예이고 그 갱신 cycle 이 열려 있는지 다시 본다 — 그새 이어졌거나 끝났으면 건너뛴다. */
+    private fun declined(cycleId: String, to: String, language: Language) =
+        cycles.findById(cycleId)?.takeIf { it.status == CycleStatus.OPEN }?.let { cycle ->
+            val root = requireNotNull(subscriptions.findById(cycle.subscriptionId))
+            val graceEndsAt = root.pastDueEndsAt ?: return@let null
+            PaymentDeclinedEmail(
+                cycleId = cycleId,
+                to = to,
+                workspaceName = workspaceName(root),
+                amountKrw = cycle.planSnapshot.amountKrw,
+                graceEndsAt = graceEndsAt,
+                testPayment = cycle.planSnapshot.testPaymentNotice != null,
+                billingUrl = WebLinks.fromMail(
+                    WebLinks.workspacePlans(web.baseUrl, root.workspaceId),
+                    MailKind.PAYMENT_DECLINED,
                 ),
                 language = language,
             ) to root.workspaceId
