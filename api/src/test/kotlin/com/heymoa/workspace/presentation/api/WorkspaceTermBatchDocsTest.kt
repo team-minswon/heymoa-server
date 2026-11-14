@@ -90,7 +90,11 @@ class WorkspaceTermBatchDocsTest : AbstractDocsTest() {
                                     .description(
                                         "LIMIT 한도(200)를 채워 못 넣음 · TOO_LONG 40자 초과 · BLANK 비어 있음",
                                     )
-                                    .docsField(JsonFieldType.STRING, example = "LIMIT"),
+                                    .docsField(
+                                        JsonFieldType.STRING,
+                                        example = "LIMIT",
+                                        enumValues = TermRejectReason.entries.map { it.name },
+                                    ),
                             ).toTypedArray(),
                         ),
                     ),

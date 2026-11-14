@@ -58,7 +58,7 @@
 - `optional = true`: JSON field 또는 query/header가 생략될 수 있다.
 - `nullable = true`: field가 존재하면서 값이 `null`일 수 있다. optional과 별개다.
 - snippet 검증상 optional이지만 API schema에서는 required여야 하는 조건부 field는 `optional = true, contractRequired = true`를 사용한다.
-- 문자열 선택지는 `enumValues`, 실제 값은 `example`, 시각은 `format = "date-time"`, 정수는 `format = "int32"` 또는 `"int64"`로 기록한다.
+- 문자열 선택지는 `enumValues`(문자열 배열의 원소 선택지는 `itemType = "string"` 과 `itemEnumValues`), 실제 값은 `example`, 시각은 `format = "date-time"`, 정수는 `format = "int32"` 또는 `"int64"`로 기록한다.
 - TSID는 `tsidField` 또는 `tsidParameter`를 사용하여 string type, 13자리 길이, Crockford Base32 pattern과 example을 함께 기록한다.
 - 길이 제한은 `minLength`/`maxLength`, 숫자 제한은 `minimum`/`maximum`을 실제 validation 및 타입 범위와 일치시킨다.
 - path parameter는 항상 required다. query parameter는 실제 생략 가능 여부에 따라 `docsParameter(optional = true)`를 사용한다.

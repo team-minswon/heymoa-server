@@ -926,8 +926,13 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         )
 
     private fun actionsField(path: String, description: String) = fieldWithPath(path)
-        .description("$description. 값: ${names<BillingAction>().joinToString()}")
-        .docsField(JsonFieldType.ARRAY, itemType = "string", itemExample = "START_PURCHASE")
+        .description(description)
+        .docsField(
+            JsonFieldType.ARRAY,
+            itemType = "string",
+            itemExample = "START_PURCHASE",
+            itemEnumValues = names<BillingAction>(),
+        )
 
     private fun createCommand() = CreateBillingSetupCommand(
         workspaceId = DocsFixtures.WORKSPACE_ID,
