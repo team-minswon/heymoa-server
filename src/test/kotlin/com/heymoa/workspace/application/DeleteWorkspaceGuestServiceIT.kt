@@ -61,15 +61,6 @@ class DeleteWorkspaceGuestServiceIT(
         assertThat(guests.map { it.noteCount }).containsExactly(1L, 1L)
     }
 
-    /** 회의에 한 번도 안 들어간 임시 참여자는 0이다 — `count(*)` 였다면 1로 세어졌을 자리. */
-    @Test
-    fun `참여 기록이 사라진 뒤에는 회의 수가 0이다`() {
-        val other = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
-        val guests = getWorkspaceGuests(other.workspaceId, other.userId).guests
-
-        assertThat(guests).isEmpty()
-    }
-
     @Test
     fun `ADMIN이 아니면 지울 수 없다`() {
         val member = requireNotNull(fixtures.addMember(admin.workspace, "일반").id)

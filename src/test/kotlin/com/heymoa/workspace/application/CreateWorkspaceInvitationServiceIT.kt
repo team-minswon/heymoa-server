@@ -185,23 +185,13 @@ class CreateWorkspaceInvitationServiceIT(
     }
 
     @Test
-    fun `초대 저장이 실패하면 발송 핸들러가 호출되지 않는다`() {
-        // AFTER_COMMIT 검증 — 트랜잭션이 롤백되면 이벤트도 버려진다
+    fun `이미 멤버인 사용자는 초대할 수 없고 메일도 보내지 않는다`() {
         val f = fixture()
         workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
 
         assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
             .isInstanceOf(AlreadyWorkspaceMemberException::class.java)
         assertThat(recordingSender.lastEmail).isNull()
-    }
-
-    @Test
-    fun `이미 멤버인 사용자는 초대할 수 없다`() {
-        val f = fixture()
-        workspaceMemberStore.save(WorkspaceMember.create(f.workspaceId, f.inviteeId, WorkspaceMemberRole.MEMBER))
-
-        assertThatThrownBy { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
-            .isInstanceOf(AlreadyWorkspaceMemberException::class.java)
     }
 
     @Test

@@ -3,12 +3,14 @@ package com.heymoa.feedback.presentation.api
 import com.heymoa.feedback.application.FeedbackRepository
 import com.heymoa.feedback.application.InquiryAnsweredEmail
 import com.heymoa.feedback.application.ListAdminFeedbacksService
+import com.heymoa.feedback.application.RegisterFeedbackAnswerService
 import com.heymoa.feedback.domain.Feedback
 import com.heymoa.feedback.domain.FeedbackKind
 import com.heymoa.notification.application.NotificationSettingsRepository
 import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.Operators
 import com.heymoa.support.RecordingInvitationEmailSender
+import com.heymoa.support.concurrent.commitBehind
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.outbox.OutboxDrain
@@ -22,6 +24,7 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
+import org.springframework.transaction.PlatformTransactionManager
 
 /** 운영자 판정·처음 등록/고침/재알림·메일 끄기를 실제 DB·아웃박스·디스패처로 끝까지 본다(APP-1398). */
 class AdminFeedbackControllerApiTest(
@@ -32,6 +35,8 @@ class AdminFeedbackControllerApiTest(
     private val drain: OutboxDrain,
     private val jdbcTemplate: JdbcTemplate,
     private val operators: Operators,
+    private val registerAnswer: RegisterFeedbackAnswerService,
+    private val transactionManager: PlatformTransactionManager,
 ) : AbstractApiTest() {
     private lateinit var admin: User
     private lateinit var asker: User
@@ -105,6 +110,22 @@ class AdminFeedbackControllerApiTest(
 
         assertThat(notifications()).isEqualTo(1)
         assertThat(mails()).isEmpty()
+    }
+
+    @Test
+    fun `첫 답변 등록이 겹쳐도 나중 답변은 수정으로 처리하고 한 번만 알린다`() {
+        val operatorId = requireNotNull(admin.id)
+        commitBehind(
+            transactionManager,
+            held = { registerAnswer(operatorId, feedbackId, "첫 답변", false) },
+            blocked = {
+                assertThat(registerAnswer(operatorId, feedbackId, "고친 답변", false).notified).isFalse()
+            },
+        )
+
+        assertThat(feedbacks.findById(feedbackId)?.answer).isEqualTo("고친 답변")
+        assertThat(notifications()).isEqualTo(1)
+        assertThat(mails()).hasSize(1)
     }
 
     private fun list(query: String = ""): ValidatableResponse = given()

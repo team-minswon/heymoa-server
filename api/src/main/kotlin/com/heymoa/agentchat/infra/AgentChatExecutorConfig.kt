@@ -1,11 +1,10 @@
 package com.heymoa.agentchat.infra
 
-import org.slf4j.MDC
+import com.heymoa.common.infra.scheduling.MdcTaskDecorator
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.task.SimpleAsyncTaskExecutor
-import org.springframework.core.task.TaskDecorator
 
 /**
  * 구독 전용 executor. 일반 `applicationTaskExecutor`·STOMP 스케줄러와 분리해, 오래 도는 스트림이 공용
@@ -28,24 +27,7 @@ class AgentChatExecutorConfig {
         setVirtualThreads(true)
         concurrencyLimit = maxSubscriptions
         setRejectTasksWhenLimitReached(true)
-        setTaskDecorator(mdcPropagating())
-    }
-
-    /**
-     * 제출 시점의 MDC를 작업 스레드에 복사하고 끝나면 되돌립니다. 되돌리는 것이 지우는 것보다 중요합니다 —
-     * 풀 스레드는 재사용되므로, 그냥 clear 하면 그 스레드가 원래 들고 있던 맥락까지 날아갑니다.
-     */
-    private fun mdcPropagating() = TaskDecorator { runnable ->
-        val submitted = MDC.getCopyOfContextMap()
-        Runnable {
-            val previous = MDC.getCopyOfContextMap()
-            if (submitted != null) MDC.setContextMap(submitted) else MDC.clear()
-            try {
-                runnable.run()
-            } finally {
-                if (previous != null) MDC.setContextMap(previous) else MDC.clear()
-            }
-        }
+        setTaskDecorator(MdcTaskDecorator())
     }
 
     companion object {

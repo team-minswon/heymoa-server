@@ -36,7 +36,7 @@ class RegisterFeedbackAnswerService(
     @Transactional
     operator fun invoke(operatorUserId: String, feedbackId: String, answer: String, renotify: Boolean): Result {
         operators.require(operatorUserId)
-        val before = feedbackRepository.findById(feedbackId) ?: throw FeedbackNotFoundException()
+        val before = feedbackRepository.findByIdForUpdate(feedbackId) ?: throw FeedbackNotFoundException()
         val saved = feedbackRepository.registerAnswer(feedbackId, answer.trim()) ?: throw FeedbackNotFoundException()
         val edited = before.answer != null
         val notified = !edited || renotify

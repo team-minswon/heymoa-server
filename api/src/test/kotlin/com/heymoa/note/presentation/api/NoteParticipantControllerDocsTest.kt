@@ -12,9 +12,9 @@ import com.heymoa.note.application.exception.NoteParticipantsConflictException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
 import com.heymoa.support.docs.DocsFixtures
+import com.heymoa.support.docs.NoteDocumentation
 import com.heymoa.support.docs.WithMockMember
 import com.heymoa.support.docs.docsField
-import com.heymoa.support.docs.tsidField
 import com.heymoa.support.docs.tsidParameter
 import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 import io.mockk.every
@@ -187,10 +187,6 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
 
     private fun noteIdParameter() = tsidParameter("noteId", "노트의 13자리 TSID", DocsFixtures.NOTE_ID)
 
-    // 요소 타입(TSID string)과 `maxItems`를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의
-    // 요소 경로(`userIds[]`)를 배열 자체로 해석해 거절하고, docs 지원 코드에 배열 요소·크기
-    // 속성이 아예 없다. 문자열용 `maxLength`를 배열에 붙이면 JSON Schema에서 의미가 없으므로
-    // 거짓을 적느니 비워 둔다. 지원 코드 보강은 APP-342.
     private fun userIdsRequestField(): FieldDescriptor = fieldWithPath("userIds")
         .description("참여자로 남길 유저의 13자리 TSID 목록(최대 200개). 이 목록이 곧 최종 상태이며 여기 없는 참여자는 지워진다")
         .docsField(JsonFieldType.ARRAY)
@@ -202,49 +198,7 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         )
         .docsField(JsonFieldType.ARRAY, optional = true)
 
-    private fun participantFields(): List<FieldDescriptor> = listOf(
-        fieldWithPath("data.participants")
-            .description("교체 후의 참여자 목록. 계정 참여자와 임시 참여자가 섞여 이름 오름차순이다")
-            .docsField(JsonFieldType.ARRAY),
-        tsidField(
-            "data.participants[].participantId",
-            "참여 기록의 13자리 TSID. 화자 지정이 가리키는 값이다",
-            DocsFixtures.PARTICIPANT_ID,
-        ),
-        tsidField(
-            "data.participants[].userId",
-            "계정 참여자의 13자리 TSID (임시 참여자면 null)",
-            DocsFixtures.MEMBER_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        tsidField(
-            "data.participants[].guestId",
-            "임시 참여자의 13자리 TSID (계정 참여자면 null)",
-            DocsFixtures.GUEST_ID,
-            optional = true,
-            nullable = true,
-            contractRequired = true,
-        ),
-        fieldWithPath("data.participants[].name")
-            .description("참여자 이름. 계정 이름이거나 임시 참여자 이름이며 항상 있다")
-            .docsField(JsonFieldType.STRING, example = DocsFixtures.MEMBER_NAME),
-        fieldWithPath("data.participants[].email").optional()
-            .description("참여자 이메일 (임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = DocsFixtures.MEMBER_EMAIL,
-            ),
-        fieldWithPath("data.participants[].image").optional()
-            .description("참여자 프로필 이미지 URL (없거나 임시 참여자면 null)")
-            .docsField(
-                JsonFieldType.STRING,
-                nullable = true,
-                contractRequired = true,
-                example = PARTICIPANT_IMAGE,
-            ),
-    )
+    private fun participantFields(): List<FieldDescriptor> = NoteDocumentation.participantFields("data").also {
+        it.first().description("교체 후의 참여자 목록. 계정 참여자와 임시 참여자가 섞여 이름 오름차순이다")
+    }
 }
