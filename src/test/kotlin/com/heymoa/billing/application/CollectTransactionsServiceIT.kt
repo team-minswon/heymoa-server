@@ -1,5 +1,8 @@
 package com.heymoa.billing.application
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteApplyCode
@@ -19,6 +22,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
 import java.time.Duration
@@ -26,6 +30,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
+import ch.qos.logback.classic.Logger as LogbackLogger
 
 /**
  * 거래 수집(APP-1561, 날짜 단위는 APP-1585). 닫힌 날만 날마다 통째로 읽는지, 덜 읽은 날을 지표로 가르고 다음 수집이 다시 읽는지, 한 번도 다
@@ -194,15 +199,39 @@ class CollectTransactionsServiceIT(
     }
 
     @Test
-    fun `결제 행이 없거나 어댑터가 다른 상점이면 묻지 않는다`() {
+    fun `결제 행이 없거나 어댑터가 다른 상점이면 묻지 않고 읽은 날이 없어 성공 시각을 옮기지 않는다`() {
+        val now = at("2026-11-20T05:00:00+09:00")
         source.add("k1", ScriptedTransactionSource.closedDay())
-        assertThat(collect()).isZero()
+        assertThat(collect(now)).isZero()
         assertThat(source.listRequests.get()).isZero()
+        assertThat(lastCollection()).isNotEqualTo(now.instant().epochSecond.toDouble())
 
         // 결제 행은 있지만 어댑터의 자격증명이 다른 상점이다(옛 상점 등)
         payment(ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "old-mid"))
-        assertThat(collect()).isZero()
+        val skipped = skipLines { assertThat(collect(now)).isZero() }
         assertThat(source.listRequests.get()).isZero()
+        assertThat(skipped).containsExactly("거래 수집 건너뜀: provider=FAKE, mode=TEST, reason=SCOPE_MISMATCH")
+        assertThat(lastCollection()).isNotEqualTo(now.instant().epochSecond.toDouble())
+    }
+
+    @Test
+    fun `거래 목록 포트가 없는 상점은 건너뜀으로 남기고 그 상점만 있으면 성공 시각을 옮기지 않으며 읽은 상점이 다 읽으면 옮긴다`() {
+        val now = at("2026-11-21T05:00:00+09:00")
+        // 시험 문맥에는 나이스페이 거래 목록 어댑터가 없다(운영에서 BILLING_NICEPAY_TRANSACTION_LIST=false 와 같다)
+        payment(ProviderScope(BillingProvider.NICEPAY, BillingMode.LIVE, "nicepay-mid"))
+        val incomplete = dayResults(BillingMetrics.DAY_INCOMPLETE)
+
+        val skipped = skipLines { collect(now) }
+
+        assertThat(skipped).containsExactly("거래 수집 건너뜀: provider=NICEPAY, mode=LIVE, reason=NO_LIST_PORT")
+        assertThat(lastCollection()).isNotEqualTo(now.instant().epochSecond.toDouble())
+        assertThat(recordedDays()).isEmpty()
+        assertThat(dayResults(BillingMetrics.DAY_INCOMPLETE)).isEqualTo(incomplete)
+
+        // 읽을 수 있는 상점이 함께 있으면 그 상점이 모든 날을 다 읽은 것으로 성공이다
+        payment()
+        collect(now)
+        assertThat(lastCollection()).isEqualTo(now.instant().epochSecond.toDouble())
     }
 
     private fun payment(scope: ProviderScope = ScriptedBillingProvider.SCOPE) {
@@ -222,6 +251,20 @@ class CollectTransactionsServiceIT(
             jdbcTemplate.queryForObject("SELECT status FROM billing_payment_attempts", String::class.java),
         ).isEqualTo("UNKNOWN")
         return requireNotNull(attempts.findById(attempt))
+    }
+
+    /** 수집이 남긴 `거래 수집 건너뜀` WARN 줄. */
+    private fun skipLines(block: () -> Unit): List<String> {
+        val logger = LoggerFactory.getLogger(CollectTransactionsService::class.java) as LogbackLogger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+        }
+        return appender.list.filter { it.level == Level.WARN && it.message.startsWith("거래 수집 건너뜀") }
+            .map { it.formattedMessage }
     }
 
     private fun at(iso: String): Clock = Clock.fixed(OffsetDateTime.parse(iso).toInstant(), ZoneOffset.UTC)

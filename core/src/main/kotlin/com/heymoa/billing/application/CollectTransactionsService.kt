@@ -19,7 +19,8 @@ import java.time.LocalDate
  * 다음 수집이 그날을 다시 읽는다(원격 키 UNIQUE 라 같은 거래는 한 번만 저장된다). 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려나면 더 읽지 않고
  * `expired` 와 ERROR 로 알린다(그날의 거래는 사람이 PG 관리 화면과 맞춘다).
  *
- * 읽기(PG HTTP)는 TX 밖, 저장은 날마다 짧은 TX 다. 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 조용히 건너뛴다.
+ * 읽기(PG HTTP)는 TX 밖, 저장은 날마다 짧은 TX 다. 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 읽지 않고 WARN
+ * `거래 수집 건너뜀` 으로 남긴다(APP-1626). 읽은 날이 하나도 없으면 성공 시각을 옮기지 않는다.
  * 인스턴스마다 같은 시각에 한 번씩 따로 읽어도 upsert 가 멱등이다. **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
  */
 @Service
@@ -42,11 +43,16 @@ class CollectTransactionsService(
         expire(days.last())
         val outcomes = repository.findPaymentScopes().flatMap { scope ->
             val port = ports.firstOrNull { it.provider == scope.provider && it.merchantScope == scope }
-                ?: return@flatMap emptyList()
+            if (port == null) {
+                val reason = if (ports.none { it.provider == scope.provider }) NO_LIST_PORT else SCOPE_MISMATCH
+                log.warn("거래 수집 건너뜀: provider={}, mode={}, reason={}", scope.provider, scope.mode, reason)
+                return@flatMap emptyList()
+            }
             days.map { collect(port, scope, it, clock) }
         }
-        // 모든 날을 다 읽었을 때만 성공 시각을 옮긴다 — 덜 읽은 날이 이어지면 게이지가 낡아 경보가 난다(contract.md 「배포 때 만들 Grafana 알림 규칙」)
-        if (outcomes.all { it.second }) metrics.collectionSucceeded(clock.instant())
+        // 한 날 이상 읽고 모두 다 읽었을 때만 성공 시각을 옮긴다 — 덜 읽은 날이나 읽을 수 없는 상점만 이어지면 게이지가 낡아 경보가 난다
+        // (contract.md 「배포 때 만들 Grafana 알림 규칙」). 빈 목록의 all 은 참이라 읽은 날이 없는 수집을 성공으로 세던 것을 막는다(APP-1626)
+        if (outcomes.isNotEmpty() && outcomes.all { it.second }) metrics.collectionSucceeded(clock.instant())
         return outcomes.sumOf { it.first }
     }
 
@@ -103,5 +109,6 @@ class CollectTransactionsService(
 
     private companion object {
         const val SCOPE_MISMATCH = "SCOPE_MISMATCH"
+        const val NO_LIST_PORT = "NO_LIST_PORT"
     }
 }
