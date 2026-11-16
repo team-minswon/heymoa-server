@@ -24,7 +24,7 @@ import java.time.Instant
  *
  * 제어면이 멈추기로 해도 ALB 가 나를 뺄 때까지 기다린다. 제어면 `STOPPED` 뒤 ALB 가 대상을 draining 으로
  * 돌리기까지 운영에서 11~32초였고, 그 전에 옮기면 새 소켓이 아직 이 태스크로 와서 튕긴다. draining 부터 해제 지연 60초 뒤에
- * ALB 가 끊고 그 뒤 SIGTERM·stopTimeout 30초라, draining 을 보고 옮겨도 55초가 남는다. draining 을 [ALB_WAIT] 안에 못 보거나
+ * ALB 가 끊고 그 뒤 SIGTERM·stopTimeout 60초라, draining 을 보고 옮겨도 55초가 남는다. draining 을 [ALB_WAIT] 안에 못 보거나
  * 못 물으면 기다리지 않고 옮긴다 — 32초보다 늦게 빠졌다면 옮긴 뒤 한 번 더 튕길 뿐이고, 못 옮기면 녹음이 잘린다.
  */
 @Component
@@ -135,9 +135,9 @@ class TranscriptionDrainScheduler(
         val CONTROL_PLANE_NOTICE: Duration = Duration.ofSeconds(55)
 
         /**
-         * SIGTERM 에서 SIGKILL 까지(ECS stopTimeout·compose stop_grace_period 30초)에서 옮긴 뒤 행·발화를 쓸 몫(5초)을 뺐다. 드레인 뒤
-         * graceful shutdown(열린 SSE 가 있으면 20초)까지 합치면 30초를 넘어 SIGKILL 이 남은 SSE·요청을 끊는다. graceful 도 SSE 는
-         * 끊으므로, 겹침을 5초로 줄이는 쪽보다 낫다고 봤다. ECS 에서는 제어면 신호가 먼저 온다.
+         * 처음 compose stop_grace_period 30초에서 옮긴 뒤 행·발화를 쓸 몫(5초)을 뺀 값이다. ECS stopTimeout 은 60초다(APP-1627). 드레인 뒤
+         * 종료 단계(단계마다 최대 40초, `spring.lifecycle.timeout-per-shutdown-phase`)가 다 차면 60초를 넘어 SIGKILL 이 남은 SSE·요청을 끊을 수
+         * 있다. 평소 SIGTERM 에서 종료까지는 몇 초이고, ECS 에서는 제어면 신호가 먼저 온다.
          */
         val STOP_NOTICE: Duration = Duration.ofSeconds(25)
     }

@@ -706,10 +706,13 @@ spring:
     activate:
       on-profile: prod
   lifecycle:
-    # SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 여기서 끊고 남은 세션은
+    # 종료 단계(실행 중인 @Scheduled 작업 → 웹 요청 graceful)마다 기다리는 상한. 나이스페이 호출 한 번(연결 5초 + 읽기 30초,
+    # NicepayProperties)과 결과 TX 를 덮도록 40초다(APP-1627). 넘기면 결제 tick 은 shutdownNow() 로 인터럽트되고 리스 2분 뒤
+    # 복구가 이어받는다. SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 컨텍스트 종료 때 각 스트림이 먼저 닫고, 남은 세션은
     # 조각이 끊긴 채로 남아 CloseStaleTranscriptionSessions 워치독이 정리한다.
-    # compose의 stop_grace_period(30s)보다 짧아야 Docker의 SIGKILL 전에 끝난다.
-    timeout-per-shutdown-phase: 20s
+    # ECS stopTimeout(60초, deploy/ecs/taskdef.json)은 이 40초에 결과 기록과 여유를 더한 값이다. 결제 호출은 SIGTERM 전에 시작해 드레인 폴백(25초)과
+    # 같은 시간에 돌므로 합에 더하지 않는다. 결제와 무관하게 멈춘 작업은 60초에 SIGKILL 로 끊기고 리스 만료 뒤 복구가 이어받는다.
+    timeout-per-shutdown-phase: 40s
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
