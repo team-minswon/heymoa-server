@@ -157,7 +157,7 @@ class NicepayBillingProviderIT {
         server.enqueue(json(failure("3095")))
         listOf("P015", "U112", "A127").forEach { server.enqueue(json(failure(it))) }
 
-        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("3095"))
+        assertThat(provider.charge(charge())).isEqualTo(ChargeDeclined("3095", retryable = true))
         repeat(3) { assertThat(provider.charge(charge())).isInstanceOf(ChargeUnknown::class.java) }
     }
 

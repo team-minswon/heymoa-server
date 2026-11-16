@@ -90,6 +90,8 @@ data class PaymentDeclinedEmail(
     val testPayment: Boolean,
     val billingUrl: String,
     override val language: Language = Language.KO,
+    /** 보낼 때 등록된 카드로 자동 재시도가 예약돼 있는가(APP-1629). 문구 한 줄을 바꾼다. */
+    val autoRetry: Boolean = false,
 ) : EmailMessage {
     override val kind get() = MailKind.PAYMENT_DECLINED
     override val referenceId get() = cycleId

@@ -30,6 +30,8 @@ class Subscription private constructor(
     val createdAt: Instant?,
     val updatedAt: Instant?,
     pastDueEndsAt: Instant? = null,
+    autoRetryAt: Instant? = null,
+    autoRetries: Int = 0,
 ) {
     var activeContractId: String? = activeContractId
         private set
@@ -64,11 +66,24 @@ class Subscription private constructor(
     var pastDueEndsAt: Instant? = pastDueEndsAt
         private set
 
+    /**
+     * 미납 유예 중 같은 갱신 회차를 같은 카드로 다시 청구할 시각(APP-1629). PAST_DUE 일 때만 있다. 시도는 미리 만들지 않는다 — 갱신 tick 이 이
+     * 시각에 root 를 잠근 채 다시 보고 그때 만든다(미리 만든 PENDING 시도는 미정산이라 카드 재등록·해지·유예 종료를 막는다).
+     */
+    var autoRetryAt: Instant? = autoRetryAt
+        private set
+
+    /** 이번 미납에서 예약한 자동 재시도 수. 미납이 새로 시작될 때 0 이다. */
+    var autoRetries: Int = autoRetries
+        private set
+
     init {
         require(workspaceNameSnapshot.length <= MAX_WORKSPACE_NAME_LENGTH) { "공간 이름 스냅샷이 너무 깁니다" }
         require(nextCycleNumber >= 1 && chargeGeneration >= 0 && version >= 0)
         require((status == SubscriptionStatus.ENDED) == (closedReason != null)) { "ENDED 와 종료 사유는 함께입니다" }
         require((status == SubscriptionStatus.PAST_DUE) == (pastDueEndsAt != null)) { "PAST_DUE 와 유예 끝은 함께입니다" }
+        require(autoRetryAt == null || status == SubscriptionStatus.PAST_DUE) { "자동 재시도 예약은 미납 유예 중에만 있습니다" }
+        require(autoRetries >= 0)
     }
 
     /**
@@ -140,6 +155,7 @@ class Subscription private constructor(
         if (status == SubscriptionStatus.PAST_DUE) {
             moveTo(SubscriptionStatus.ACTIVE)
             pastDueEndsAt = null
+            clearAutoRetry()
         } else {
             version++
         }
@@ -151,7 +167,28 @@ class Subscription private constructor(
     fun markPastDue(endsAt: Instant) {
         moveTo(SubscriptionStatus.PAST_DUE)
         pastDueEndsAt = endsAt
+        autoRetryAt = null
+        autoRetries = 0
     }
+
+    /** 미납 유예 중 [at] 에 같은 갱신 회차를 다시 청구하도록 예약한다. 예약할 때마다 횟수가 하나 는다. */
+    fun scheduleAutoRetry(at: Instant) {
+        check(status == SubscriptionStatus.PAST_DUE) { "미납 유예 중에만 자동 재시도를 예약합니다: subscriptionId=$id" }
+        autoRetryAt = at
+        autoRetries++
+        version++
+    }
+
+    /** 자동 재시도 예약을 지운다(시도를 만들었거나, 더 할 수 없거나, 새 카드 청구가 이어받았다). 예약이 없으면 그대로다. */
+    fun clearAutoRetry() {
+        if (autoRetryAt == null) return
+        autoRetryAt = null
+        version++
+    }
+
+    /** 자동 재시도 시각이 [now] 에 됐고 유예가 아직 끝나지 않았는가. */
+    fun autoRetryDueAt(now: Instant): Boolean =
+        status == SubscriptionStatus.PAST_DUE && autoRetryAt?.let { now >= it } == true && !pastDueExpiredAt(now)
 
     /** 미납 유예가 [now] 에 끝났는가. */
     fun pastDueExpiredAt(now: Instant): Boolean =
@@ -175,6 +212,7 @@ class Subscription private constructor(
         moveTo(SubscriptionStatus.ENDED)
         closedReason = reason
         pastDueEndsAt = null
+        autoRetryAt = null
     }
 
     /**
@@ -185,6 +223,8 @@ class Subscription private constructor(
         chargeGeneration++
         cancelAtPeriodEnd = true
         if (denyNewGrants) acceptNewGrants = false
+        // 중단된 청구를 다시 시도한다고 안내하지 않게 예약도 지운다(실행 가드는 세대로 따로 막는다)
+        autoRetryAt = null
         version++
     }
 
@@ -242,10 +282,12 @@ class Subscription private constructor(
             createdAt: Instant,
             updatedAt: Instant,
             pastDueEndsAt: Instant? = null,
+            autoRetryAt: Instant? = null,
+            autoRetries: Int = 0,
         ): Subscription = Subscription(
             id, workspaceId, workspaceNameSnapshot, activeContractId, status, closedReason, planCode, policyVersion,
             nextCycleNumber, anchor, currentPeriod, currentPaidCycleId, cancelAtPeriodEnd, acceptNewGrants,
-            chargeGeneration, version, createdAt, updatedAt, pastDueEndsAt,
+            chargeGeneration, version, createdAt, updatedAt, pastDueEndsAt, autoRetryAt, autoRetries,
         )
     }
 }

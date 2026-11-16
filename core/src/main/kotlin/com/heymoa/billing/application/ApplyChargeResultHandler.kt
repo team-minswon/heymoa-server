@@ -289,7 +289,7 @@ class ApplyChargeResultHandler(
                         )
                     }
                 }
-                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, now)
+                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, result, now)
             }
         }
     }
@@ -311,19 +311,40 @@ class ApplyChargeResultHandler(
      * - 첫 구매(또는 이어지지 않는 갱신)는 그 회차의 끝이다 — cycle 을 닫고 다시 쓰려면 카드 등록부터 새로 시작한다
      * 결과를 **모르는** 시도는 여기 오지 않는다 — 조회 복구가 확정할 때까지 cycle 이 열려 있고 결과 대기 지급이 권한을 잇는다.
      */
-    private fun closeDeclined(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant) {
+    private fun closeDeclined(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeDeclined,
+        now: Instant,
+    ) {
         val subscriptionId = requireNotNull(root.id)
         val cycleId = requireNotNull(cycle.id)
         val renewal = cycle.kind == CycleKind.RENEWAL
         val pastDue = renewal && continuesInto(root, requireNotNull(cycle.scheduledPeriod))
+        var retrying = false
         if (!pastDue) {
             cycles.save(cycle.apply { abandon() })
             if (renewal) grants.revokeRenewalPending(subscriptionId, cycleId, now)
-        } else if (root.status == SubscriptionStatus.ACTIVE) {
-            subscriptions.save(root.apply { markPastDue(now + properties.pastDueGrace) })
-            notifyDeclined(root, cycleId)
+        } else {
+            val firstDecline = root.status == SubscriptionStatus.ACTIVE
+            if (firstDecline) root.markPastDue(now + properties.pastDueGrace)
+            // 이 시도가 나가 있는 동안 새 카드가 발급됐으면 그 카드 청구는 slot_taken 으로 건너뛰었다. 여기서 새 카드로 이어 청구한다
+            val handedOver = chargeNewerCard(root, cycle, attempt, now)
+            retrying = !handedOver && scheduleAutoRetry(root, attempt, result, now)
+            if (!retrying) root.clearAutoRetry()
+            subscriptions.save(root)
+            if (firstDecline) notifyDeclined(root, cycleId, autoRetry = retrying)
         }
-        keyDeletion.request(subscriptionId, "declined", now)
+        // 다시 청구할 카드는 남긴다. 그 밖에는 그 카드를 지운다 — 그 사이 새 카드가 등록돼 ACTIVE 면 거절된 카드만 지운다
+        if (!retrying) {
+            val active = methods.findActiveBySubscriptionId(subscriptionId)
+            if (active != null && active.id != attempt.paymentMethodId) {
+                keyDeletion.requestFor(subscriptionId, attempt.paymentMethodId, "declined", now)
+            } else {
+                keyDeletion.request(subscriptionId, "declined", now)
+            }
+        }
         log.info(
             "결제 거절 회차 반영 완료: workspaceId={}, subscriptionId={}, cycleId={}, kind={}, attemptId={}, pastDueEndsAt={}",
             root.workspaceId,
@@ -333,13 +354,77 @@ class ApplyChargeResultHandler(
             attempt.id,
             root.pastDueEndsAt,
         )
+        if (retrying) {
+            log.info(
+                "결제 갱신 자동 재시도 예약 완료: workspaceId={}, subscriptionId={}, cycleId={}, attempt={}, runAt={}",
+                root.workspaceId,
+                subscriptionId,
+                cycleId,
+                root.autoRetries,
+                root.autoRetryAt,
+            )
+        }
+    }
+
+    /**
+     * 미납 유예 중인 갱신 거절을 같은 카드로 다시 청구할지 정하고 예약한다(APP-1629). 어댑터가 다시 청구해 볼 만하다고 표시한 거절이고, 청구를
+     * 연 뒤 중단되지 않았고(세대), 횟수가 남았고, 다음 시각이 유예 끝 전일 때만이다. 예약만 하고 시도는 갱신 tick 이 그 시각에 만든다.
+     */
+    private fun scheduleAutoRetry(
+        root: Subscription,
+        attempt: PaymentAttempt,
+        result: ChargeDeclined,
+        now: Instant,
+    ): Boolean {
+        if (!result.retryable || root.haltedSince(attempt.chargeGenerationSnapshot)) return false
+        // 갱신 tick 이 실행할 때와 같은 판정이다 — 해지 예약이면 실행하지 않을 재시도를 예약하거나 안내하지 않는다
+        if (root.cancelAtPeriodEnd) return false
+        if (root.autoRetries >= properties.renewalRetries) return false
+        val at = now + properties.renewalRetryInterval
+        val endsAt = root.pastDueEndsAt ?: return false
+        if (at >= endsAt) return false
+        root.scheduleAutoRetry(at)
+        return true
+    }
+
+    /**
+     * 거절된 시도가 나가 있는 동안 미납 회차에 새 카드가 ACTIVE 가 됐으면(발급 결과 반영은 슬롯이 차 청구를 건너뛰었다) 그 카드로 같은 회차의
+     * 새 시도를 만든다(APP-1629). 이미 보낸 시도를 다시 보내지 않는다. 청구가 중단됐거나, 해지 예약이거나, 수동 확인이 걸렸거나, 다른 시도가
+     * 슬롯을 쥐고 있으면 만들지 않는다. 실행 tick 이 집는다.
+     */
+    private fun chargeNewerCard(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant): Boolean {
+        val newer = methods.findActiveBySubscriptionId(requireNotNull(root.id))
+            ?.takeIf { it.id != attempt.paymentMethodId && it.contractId == root.activeContractId }
+            ?: return false
+        if (root.cancelAtPeriodEnd || !root.acceptNewGrants) return false
+        val tried = attempts.findAllByCycleId(requireNotNull(cycle.id))
+        if (tried.any { it.requiresManualReview || (it.id != attempt.id && it.status.holdsEffectSlot) }) return false
+        val next = attempts.save(
+            PaymentAttempt.prepare(
+                cycle = cycle,
+                method = newer,
+                attemptNumber = (tried.maxOfOrNull { it.attemptNumber } ?: 0) + 1,
+                orderId = newOrderId(),
+                orderName = properties.plan.orderName,
+                chargeGeneration = root.chargeGeneration,
+                runAt = now,
+            ),
+        )
+        log.info(
+            "결제 갱신 새 카드 청구 예약 완료: workspaceId={}, cycleId={}, attemptId={}, declinedAttemptId={}",
+            root.workspaceId,
+            cycle.id,
+            next.id,
+            attempt.id,
+        )
+        return true
     }
 
     /**
      * 그 시점의 ADMIN 마다 앱 안 알림 하나와 메일 의도 하나(APP-1623). 알림 디스패처가 동기 리스너라 이 결과 TX 안에서 행이 생기고, 던지면 거절
      * 반영 전체가 롤백돼 복구 tick 이 다시 반영한다. 미납이 처음 될 때만 지나므로 갱신 cycle 하나에 수신자마다 한 번이다(중복 방지 키도 cycle id).
      */
-    private fun notifyDeclined(root: Subscription, cycleId: String) {
+    private fun notifyDeclined(root: Subscription, cycleId: String, autoRetry: Boolean) {
         val workspaceName = workspaces.findById(root.workspaceId)?.name
         members.findAllByWorkspaceId(root.workspaceId).filter { it.role == WorkspaceMemberRole.ADMIN }.forEach {
             eventPublisher.publishEvent(
@@ -347,7 +432,11 @@ class ApplyChargeResultHandler(
                     kind = PAYMENT_DECLINED_NOTIFICATION,
                     recipientUserId = it.userId,
                     resourceId = cycleId,
-                    payload = mapOf("workspaceId" to root.workspaceId, "workspaceName" to workspaceName),
+                    payload = mapOf(
+                        "workspaceId" to root.workspaceId,
+                        "workspaceName" to workspaceName,
+                        "autoRetry" to autoRetry,
+                    ),
                     workspaceId = root.workspaceId,
                 ),
             )
@@ -401,6 +490,8 @@ class ApplyChargeResultHandler(
     private fun contradiction(root: Subscription, attempt: PaymentAttempt, code: String) {
         attempt.flagManualReview(code)
         attempts.save(attempt)
+        // 사람이 볼 때까지 같은 회차를 더 청구하지 않는다 — 예약된 자동 재시도를 지운다(아직 안 보낸 시도는 전송 기록 TX 가 막는다)
+        if (root.autoRetryAt != null) subscriptions.save(root.apply { clearAutoRetry() })
         log.warn(
             "결제 결과 모순 격리: workspaceId={}, attemptId={}, orderId={}, reason={}",
             root.workspaceId,

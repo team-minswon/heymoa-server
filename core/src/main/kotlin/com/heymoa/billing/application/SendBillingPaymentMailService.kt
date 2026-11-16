@@ -152,6 +152,7 @@ class SendBillingPaymentMailService(
                     MailKind.PAYMENT_DECLINED,
                 ),
                 language = language,
+                autoRetry = root.autoRetryAt != null,
             ) to root.workspaceId
         }
 

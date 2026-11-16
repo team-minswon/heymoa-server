@@ -61,7 +61,10 @@ object BillingMailText {
         val amount: (Long) -> String,
     )
 
-    /** 갱신 미승인 문구 한 벌(APP-1623). 본문 [paragraphs] 는 카드 재등록 기한(KST 로 적은 시각)을 받아 문장을 만든다. */
+    /**
+     * 갱신 미승인 문구 한 벌(APP-1623). 본문 [paragraphs] 는 카드 재등록 기한(KST 로 적은 시각)과 등록된 카드로 자동 재시도가 예약됐는지
+     * (APP-1629)를 받아 문장을 만든다.
+     */
     class Declined(
         val title: String,
         val heading: String,
@@ -70,7 +73,7 @@ object BillingMailText {
         val amountLabel: String,
         val deadlineLabel: String,
         val testNotice: String,
-        val paragraphs: (String) -> List<String>,
+        val paragraphs: (String, Boolean) -> List<String>,
         val actionLabel: String,
         val amount: (Long) -> String,
     )
@@ -263,10 +266,14 @@ object BillingMailText {
         amountLabel = "금액",
         deadlineLabel = "등록 기한",
         testNotice = KO_TEST_NOTICE,
-        paragraphs = { deadline ->
+        paragraphs = { deadline, autoRetry ->
             listOf(
                 "이번 기간의 구독 결제가 승인되지 않았습니다.",
-                "${deadline}까지 요금제 화면에서 카드를 다시 등록하시면 구독이 그대로 이어집니다.",
+                if (autoRetry) {
+                    "$deadline 전까지 등록된 카드로 결제를 자동으로 다시 시도합니다. 요금제 화면에서 카드를 다시 등록하시면 바로 결제됩니다."
+                } else {
+                    "${deadline}까지 요금제 화면에서 카드를 다시 등록하시면 구독이 그대로 이어집니다."
+                },
                 "그때까지는 Pro를 계속 이용하실 수 있고, 기한이 지나면 구독이 종료됩니다.",
             )
         },
@@ -282,10 +289,15 @@ object BillingMailText {
         amountLabel = EN_COMPLETED.amountLabel,
         deadlineLabel = "Register by",
         testNotice = EN_TEST_NOTICE,
-        paragraphs = { deadline ->
+        paragraphs = { deadline, autoRetry ->
             listOf(
                 "The payment for your next subscription period was not approved.",
-                "Register your card again on the plans page by $deadline to keep your subscription.",
+                if (autoRetry) {
+                    "We will retry the payment with your registered card before $deadline. " +
+                        "If you register a card again on the plans page, we charge it right away."
+                } else {
+                    "Register your card again on the plans page by $deadline to keep your subscription."
+                },
                 "You can keep using Pro until then. After that, your subscription ends.",
             )
         },

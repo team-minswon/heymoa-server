@@ -52,7 +52,9 @@ class RenewSubscriptionHandler(
     /** 갱신을 열었거나 구독을 닫았으면 true. */
     fun renew(subscriptionId: String, now: Instant): Boolean = transactionTemplate.execute {
         val root = subscriptions.findByIdForUpdate(subscriptionId) ?: return@execute false
-        if (root.status == SubscriptionStatus.PAST_DUE) return@execute closeUnpaid(root, now)
+        if (root.status == SubscriptionStatus.PAST_DUE) {
+            return@execute if (root.autoRetryDueAt(now)) retryPastDue(root, now) else closeUnpaid(root, now)
+        }
         if (!root.renewalDueAt(now)) return@execute false
         // 갱신이 이미 열렸다(다른 작업자가 먼저 잠갔다). 결과는 그 cycle 의 시도가 정한다
         cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)?.let { return@execute closeHalted(root, it, now) }
@@ -136,6 +138,60 @@ class RenewSubscriptionHandler(
         cycles.save(open.apply { abandon() })
         grants.revokeRenewalPending(requireNotNull(root.id), cycleId, now)
         return expire(root, "canceled", now)
+    }
+
+    /**
+     * 미납 유예 중 예약된 자동 재시도(APP-1629)의 시각이 됐다. root 를 잠근 채 다시 보고 같은 갱신 회차에 새 승인 시도를 만든다(청구는 실행
+     * tick). 열린 갱신 회차가 없거나, 청구가 중단됐거나, 수동 확인이 걸렸거나, 같은 계약의 ACTIVE 수단이 없으면 보내지 않고 예약을 지운다.
+     * 결과를 모르거나 처리 중인 시도가 있으면(새 카드 청구가 먼저 나갔다) 새로 얹지 않고 예약을 지운다 — 그 결과가 거절이면 거절 반영이 다시
+     * 예약한다. 늦게 깨어 유예가 끝났으면 여기 오지 않고 미납 종료로 간다([Subscription.autoRetryDueAt]).
+     */
+    private fun retryPastDue(root: Subscription, now: Instant): Boolean {
+        val subscriptionId = requireNotNull(root.id)
+        val open = cycles.findOpenBySubscriptionIdForUpdate(subscriptionId)
+        val tried = open?.let { attempts.findAllByCycleId(requireNotNull(it.id)) }.orEmpty()
+        val method = methods.findActiveBySubscriptionId(subscriptionId)?.takeIf {
+            it.contractId == root.activeContractId
+        }
+        val skip = when {
+            open == null -> "cycle_closed"
+            root.cancelAtPeriodEnd || !root.acceptNewGrants -> "charges_halted"
+            tried.any { it.requiresManualReview } -> "manual_review"
+            tried.any { it.status != AttemptStatus.FAILED } -> "slot_taken"
+            method == null -> "no_method"
+            else -> null
+        }
+        root.clearAutoRetry()
+        subscriptions.save(root)
+        if (skip != null || open == null || method == null) {
+            log.info(
+                "결제 갱신 자동 재시도 건너뜀: workspaceId={}, subscriptionId={}, reason={}",
+                root.workspaceId,
+                subscriptionId,
+                skip,
+            )
+            return true
+        }
+        val attempt = attempts.save(
+            PaymentAttempt.prepare(
+                cycle = open,
+                method = method,
+                attemptNumber = (tried.maxOfOrNull { it.attemptNumber } ?: 0) + 1,
+                orderId = newOrderId(),
+                orderName = properties.plan.orderName,
+                chargeGeneration = root.chargeGeneration,
+                runAt = now,
+            ),
+        )
+        log.info(
+            "결제 갱신 자동 재시도 예약 실행 완료: workspaceId={}, subscriptionId={}, cycleId={}, attemptId={}, attempt={}",
+            root.workspaceId,
+            subscriptionId,
+            open.id,
+            attempt.id,
+            root.autoRetries,
+        )
+        return true
     }
 
     /** 유예가 끝났고 열린 갱신 cycle 에 결과를 모르는 시도·수동 확인이 없으면 미납 종료로 닫는다. */

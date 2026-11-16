@@ -69,6 +69,9 @@ class ScriptedBillingProvider : BillingProviderPort {
         APPROVE,
         DECLINE,
 
+        /** 다시 청구하면 승인될 수 있는 카드사 거절(나이스페이 3095). 조회는 원래 코드를 모르는 거절로 확정한다. */
+        DECLINE_RETRYABLE,
+
         /** 효과는 남기고 응답을 잃는다(Unknown). 조회는 승인을 본다. */
         LOSE_RESPONSE,
 
@@ -325,6 +328,8 @@ class ScriptedBillingProvider : BillingProviderPort {
 
             Charge.DECLINE -> ChargeDeclined("REJECT_CARD_PAYMENT")
 
+            Charge.DECLINE_RETRYABLE -> ChargeDeclined("3095", retryable = true)
+
             Charge.LOSE_RESPONSE -> effect(request).let { ChargeUnknown(ProviderUnknownReason.CONNECTION) }
 
             Charge.UNKNOWN_NO_EFFECT, Charge.UNKNOWN_THEN_DECLINED -> ChargeUnknown(ProviderUnknownReason.TIMEOUT)
@@ -352,7 +357,9 @@ class ScriptedBillingProvider : BillingProviderPort {
                     payDateOf(it.value.approvedAt) in setOf(sentOn, sentOn.plusDays(1), sentOn.minusDays(1))
             }?.let { return it.value.copy(canceled = canceled) }
         }
-        return if (chargeByOrder[request.orderId] in setOf(Charge.DECLINE, Charge.UNKNOWN_THEN_DECLINED)) {
+        return if (chargeByOrder[request.orderId] in
+            setOf(Charge.DECLINE, Charge.DECLINE_RETRYABLE, Charge.UNKNOWN_THEN_DECLINED)
+        ) {
             ChargeDeclined("REJECT_CARD_PAYMENT")
         } else {
             ChargeLookupResult.NotFound

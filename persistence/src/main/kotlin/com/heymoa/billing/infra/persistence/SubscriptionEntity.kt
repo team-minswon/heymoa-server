@@ -101,6 +101,14 @@ class SubscriptionEntity private constructor(
     var pastDueEndsAt: Instant? = null
         protected set
 
+    @Column
+    var autoRetryAt: Instant? = null
+        protected set
+
+    @Column(nullable = false)
+    var autoRetries: Int = 0
+        protected set
+
     fun reflect(model: Subscription) {
         activeContractId = model.activeContractId
         status = model.status
@@ -119,6 +127,8 @@ class SubscriptionEntity private constructor(
         chargeGeneration = model.chargeGeneration
         version = model.version
         pastDueEndsAt = model.pastDueEndsAt
+        autoRetryAt = model.autoRetryAt
+        autoRetries = model.autoRetries
     }
 
     fun toDomain(): Subscription {
@@ -157,6 +167,9 @@ class SubscriptionEntity private constructor(
             createdAt = createdAt,
             updatedAt = updatedAt,
             pastDueEndsAt = pastDueEndsAt,
+            // 롤링 배포 중 이 열을 모르는 옛 작업자가 상태만 바꾼 행에는 낡은 예약이 남을 수 있다. 미납이 아니면 읽지 않는다
+            autoRetryAt = autoRetryAt?.takeIf { status == SubscriptionStatus.PAST_DUE },
+            autoRetries = autoRetries,
         )
     }
 
