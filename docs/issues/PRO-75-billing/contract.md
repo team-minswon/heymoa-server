@@ -398,16 +398,16 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 
 ## 거래 대사 (APP-1561)
 
-대사는 타임아웃 등으로 놓친 결제를 맞추는 **마지막 안전망**이다 — 응답도 조회도 놓친 결제를 하루 안에 찾으면 된다. (가) 하루 한 번 최근 며칠의 PG 거래 목록을 통째로 읽어 staging 에 쌓고 (나) 우리 기록과 맞대 분류한 뒤 (다) 우리가 모르는 승인·전액 취소 두 경우만 PG 단건 조회로 확정해 기존 결과 handler 로 반영한다. 깊게 만들지 않는다 — 나머지는 격리해 사람이 본다.
+대사는 타임아웃 등으로 놓친 결제를 맞추는 **마지막 안전망**이다 — 응답도 조회도 놓친 결제를 하루 안에 찾으면 된다. (가) 하루 한 번 최근 며칠의 PG 거래 목록을 통째로 읽어 staging 에 쌓고 (나) 우리 기록과 맞대 분류한 뒤 (다) 우리가 모르는 승인·전액 취소 두 경우만 PG 단건 조회로 확정해 기존 결과 handler 로 반영한다. (라) 반대 방향으로, 우리 SUCCEEDED 승인·환불인데 목록에 짝이 없는 것도 단건 조회로 확인해 일치로 닫거나 수동 확인으로 격리한다(APP-1658, 아래 「반대 방향」). 깊게 만들지 않는다 — 나머지는 격리해 사람이 본다.
 
 - 표(`V20261112_2219`): `billing_remote_transactions`(상점 안 원격 거래 키 UNIQUE, 결제 키·주문·PG 상태 원문·시각·금액·통화·금융 내용 지문·정제 payload, 분류 RECEIVED/MATCHED/PENDING_APPLY/QUARANTINED·reason·연결한 시도/root/계약/환불). 연결한 시도는 같은 root·계약·scope 임을 복합 FK 로 강제한다. 이어 읽기 상태(scan·cursor)는 없다. 같은 파일의 `billing_transaction_collection_days`(상점·날짜마다 `read_at` = 처음 다 읽은 시각, NULL = 아직 덜 읽음)는 이어 읽기용이 아니라 「한 번도 다 읽지 못한 날이 창 밖으로 밀려남」을 알아보려는 기록이다(APP-1585).
 - 포트: 결제 포트와 따로 `BillingTransactionListPort`(`listTransactions(scope, day)`·`merchantScope`). **닫힌 날짜(KST) 하나 → 그날 거래 전부**다(APP-1585, D04 7번). 결과는 `Complete(transactions)` / `Incomplete(reason, transactions)`(읽은 데까지) 둘이고, 순서는 약속하지 않는다. 페이지를 넘기고 원결제 묶음을 펼치는 것은 어댑터의 일이다. fake 어댑터 `FakePgTransactionLister`(`hasMore=false` 까지 넘김, 한 날 100쪽이 상한 → `PAGE_LIMIT`)와 나이스페이 어댑터 `NicepayTransactionLister`(설정으로 켬, 아래 「나이스페이 거래 목록」)가 구현한다. 시험 대역은 `support/billing/ScriptedTransactionSource`(그날 전부를 최신순으로, 날짜마다 한 번 결과를 갈아 끼울 수 있다).
-- 수집(`CollectTransactionsService`, `BillingCollectionScheduler.collect` 전용 풀 `billingCollectScheduler`): 매일 `billing.collection.cron`(기본 `0 0 4 * * *`, `Asia/Seoul` — 04:00 한국 시간)에만(기동 직후 회차는 없다. 놓친 날은 다음 날 회차가 어제부터 다시 읽어 메운다), 결제 시도 행이 있는 상점(provider·mode·merchant)마다 **어제부터 `days`(3)일을 날마다 통째로 읽어** staging 에 upsert(`ON CONFLICT DO NOTHING`)한다. **오늘은 읽지 않는다**(닫히지 않은 날은 PG 목록 순서가 읽는 중에 바뀔 수 있다). 「어제」는 한국 날짜이고 정하는 곳은 `TransactionDays.closed` 하나다. 읽기는 TX·잠금 밖, 저장은 날마다 짧은 TX(staging upsert + 날짜 기록)이고 root 잠금·PG 상세 조회·금전 반영을 하지 않는다. 그 상점의 거래 목록 포트가 없거나 어댑터의 상점과 다르면 읽지 않고 상점마다 WARN `거래 수집 건너뜀: provider, mode, reason`(`NO_LIST_PORT`·`SCOPE_MISMATCH`) 한 줄을 남긴다(APP-1626). 날짜 기록·지표 `billing.collection.day.results` 에는 넣지 않는다 — 옛 상점이 날마다 `날짜 놓침` ERROR 를 내지 않게 한다. 인스턴스가 여럿이면 같은 시각에 각자 한 번씩 읽는다(upsert 가 멱등이라 잠금·실행 기록이 없다).
+- 수집(`CollectTransactionsService`, `BillingCollectionScheduler.collect` 전용 풀 `billingCollectScheduler`): 매일 `billing.collection.cron`(기본 `0 0 4 * * *`, `Asia/Seoul` — 04:00 한국 시간)에만(기동 직후 회차는 없다. 놓친 날은 다음 날 회차가 어제부터 다시 읽어 메운다), 결제 시도 행이 있는 상점(provider·mode·merchant)마다 **어제부터 `days`(3)일을 날마다 통째로 읽어** staging 에 upsert(`ON CONFLICT DO NOTHING`)한다. **오늘은 읽지 않는다**(닫히지 않은 날은 PG 목록 순서가 읽는 중에 바뀔 수 있다). 「어제」는 한국 날짜이고 정하는 곳은 `TransactionDays.closed` 하나다. 읽기는 TX·잠금 밖, 저장은 날마다 짧은 TX(staging upsert + 날짜 기록)이고 root 잠금·PG 상세 조회·금전 반영을 하지 않는다(모든 날을 저장한 뒤 끝까지 읽은 날마다 도는 반대 방향 확인만 예외다 — 후보마다 단건 조회를 TX 밖에서 하고 격리할 때 root 를 잠근다, 「반대 방향」). 그 상점의 거래 목록 포트가 없거나 어댑터의 상점과 다르면 읽지 않고 상점마다 WARN `거래 수집 건너뜀: provider, mode, reason`(`NO_LIST_PORT`·`SCOPE_MISMATCH`) 한 줄을 남긴다(APP-1626). 날짜 기록·지표 `billing.collection.day.results` 에는 넣지 않는다 — 옛 상점이 날마다 `날짜 놓침` ERROR 를 내지 않게 한다. 인스턴스가 여럿이면 같은 시각에 각자 한 번씩 읽는다(upsert 가 멱등이라 잠금·실행 기록이 없다).
 - 다 읽음 / 덜 읽음: 날마다 결과를 지표 `billing.collection.day.results{outcome=complete|incomplete}` 와 로그(INFO `거래 수집 완료` / WARN `거래 수집 덜 읽음`, `day`·`reason`·`count`·`insertedCount`)로 가른다. 덜 읽은 날(어댑터의 못 읽음·거절·다음 키 없음·페이지 상한, 다른 상점 거래가 섞인 날)도 읽은 데까지는 저장하고(다른 상점이 섞이면 저장하지 않는다) 다음 회차가 그날을 처음부터 다시 읽는다. 같은 거래는 원격 키 UNIQUE 라 한 번만 저장·적용된다. 앞서 다 읽은 날이 뒤에 덜 읽혀도 `read_at` 은 남는다.
 - 창 밖으로 밀려난 날: 회차 첫머리에 창(어제부터 `days` 일)보다 앞선 날의 기록을 지우고(`DELETE … RETURNING`, 인스턴스가 여럿이어도 한 곳만 받는다), 그 가운데 **한 번도 다 읽지 못한 날**마다 `billing.collection.day.results{outcome=expired}` 하나와 ERROR `거래 수집 날짜 놓침: provider, mode, day` 한 줄을 낸다(알림 규칙 `heymoa error logs` 가 받는다). 그날은 더 읽지 않는다 — 사람이 PG 관리 화면과 맞춘다.
 - 같은 키를 다시 읽으면: 같은 금융 지문이면 아무것도 하지 않는다 — 이미 분류·적용·격리한 행의 상태를 되돌리지 않는다(`CollectTransactionsServiceIT`). 지문이 다르면(PG 가 준 값이 바뀜) 원 행을 덮지 않고 `conflicting_fingerprint` 만 적어 RECEIVED 로 되돌리고, 분류가 `FINGERPRINT_CONFLICT` 로 격리한다(같은 다른 지문은 한 번만, 수집 TX 가 시도를 잠그지 않게). fake 목록은 승인과 취소가 서로 다른 거래 키라 「승인이 취소로 바뀜」은 새 키(취소 행)로 온다.
 - 분류(`ClassifyRemoteTransactionsHandler`, 행마다 TX): 같은 상점의 **주문 번호**로만 시도를 찾는다(APP-1585 — 조회·취소와 같은 열쇠, PG 목록 행에 결제 키가 없을 수 있다). 결제 키가 있으면 그것이 다른 시도를 가리키거나 시도의 결제 키와 다를 때 `KEY_MISMATCH` 다. 주문 번호가 없는 행은 `UNMATCHED`. 승인(DONE)+우리 SUCCEEDED 같은 결제 키 → MATCHED. 승인+우리 결과 불명·진행 중·실패 → PENDING_APPLY `UNKNOWN_APPROVAL`. 전액 취소(CANCELED)+그 취소 키의 SUCCEEDED 환불 → MATCHED. 전액 취소+그 밖(PG 화면 직접 취소, 진행 중 환불의 결과) → PENDING_APPLY `UNKNOWN_CANCEL`(진행 중 환불이 있으면 `matched_refund_id` 로 이어 둔다). 미매칭(`UNMATCHED`)·키 어긋남·금액/통화 모순·부분 취소·지문 충돌 → QUARANTINED, 연결한 시도에는 `requires_manual_review`(root → 시도 순서로 잠금, 시도의 errorCode 는 덮지 않음). 그 밖의 상태 → QUARANTINED `UNSUPPORTED_STATUS`(시도는 건드리지 않음). 목록에 없다는 이유로 우리 기록을 실패·재청구·회수하지 않는다.
-- SQL: 분류 전 행·적용할 행이 없으면 분류·적용 tick 은 `hasWork` 한 번(EXISTS 셋, 부분 인덱스)으로 끝난다. 수집 회차는 지난 날짜 기록 삭제 1개 + 결제 시도의 상점 목록 조회 1개 + 상점마다 날짜 수(3)만큼의 저장 TX 다.
+- SQL: 분류 전 행·적용할 행이 없으면 분류·적용 tick 은 `hasWork` 한 번(EXISTS 셋, 부분 인덱스)으로 끝난다. 수집 회차는 지난 날짜 기록 삭제 1개 + 결제 시도의 상점 목록 조회 1개 + 상점마다 날짜 수(3)만큼의 저장 TX 다. 반대 방향 확인은 거기에 끝까지 읽은 날마다 후보 질의 1개(후보가 없으면 거기서 끝)를 더한다.
 
 ### 적용 (APP-1561 적용 절반)
 
@@ -420,6 +420,34 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 - 로그: 행마다 `거래 대사 적용 완료: remoteTransactionId, attemptId, reason, status, applyCode, attempt`(APPLIED 는 INFO, 그 밖은 WARN). 결제 키·카드·PG 오류 원문은 남기지 않는다. 고객 ADMIN 에게 상점 거래를 보여 주는 REST 는 없다.
 - 운영 기본(집행 목록 빈 값·결제 행 없음)에서 수집·분류·적용 tick 은 존재 확인 쿼리 한 번으로 끝난다.
 - 하네스 R1·R2(`harness/harness.py`, 증거 `evidence/R1-*`·`R2-*`): 앱이 매초 수집(`billing.collection.cron=* * * * * *`)으로 **스스로** 수집한다. 수집이 오늘을 읽지 않아 하네스가 그 주문의 목록 거래 날짜만 어제로 옮긴다(fake `/_admin/backdate`, 결제일자는 그대로). R1 승인 응답 유실 → 조회 2회 500 → 시도 수동 확인 → 대사가 확정(승인 요청 1·승인 효과 1·PAID 지급 1, 행 `EFFECT_APPLIED`). 수동 확인 전에 대사가 먼저 확정하지 않게 그때까지 fake 의 거래 목록을 500 으로 막아 두고 푼다(막힌 동안 `거래 수집 덜 읽음`, 푼 뒤 어제 다 읽음). R2 fake 목록 한 쪽 1건으로 두고 fake 관리 경로로 직접 전액 취소 → 어제를 두 쪽으로 다 읽어 대사가 권한 회수(우리 서버 취소 요청 0·취소 효과 1·활성 PAID 지급 0·ENDED/REFUNDED).
+
+### 반대 방향 — 목록에 없는 우리 승인·환불 (APP-1658)
+
+목록 → 우리 기록은 위 분류·적용이 보고, 이 절은 **우리 기록 → 목록**이다. 우리 SUCCEEDED 승인·환불인데 PG 거래 목록에 짝이 없는 것(PG 가 거래를 빼먹었거나 우리 기록이 틀렸다)을 찾는다. **목록은 발견용이고 확정은 단건 조회로 하며, 목록에 없다는 이유로 우리 기록을 실패·재청구·환불·회수하지 않는다**는 원칙은 그대로다 — 이 절이 하는 일은 확인한 결과를 적고 수동 확인을 세우는 것뿐이다.
+
+- 표(`V20261116_2032`): `billing_list_gap_checks` — 대상(승인 또는 환불) 하나에 한 행(`payment_attempt_id`·`refund_id` 중 하나, 각각 부분 유니크), 근거 날짜(`day`), `outcome`(`FOUND`·`QUARANTINED`)·`reason`·`checked_at`. FK 는 다른 billing 표처럼 RESTRICT 다. **롤링 배포 안전**: 새 표만 더하고 기존 표·열은 건드리지 않는다. 구버전 작업자는 이 표를 모르고 읽지도 않으니 새·구가 함께 돌아도 깨지지 않고, 새 버전이 세운 `requires_manual_review`(기존 열)는 구버전도 이미 같은 가드로 읽는다. 확인은 새 버전의 수집만 한다.
+- 언제: 수집(`CollectTransactionsService`)이 한 상점의 날을 모두 읽고 저장한 직후, **이번 회차에 끝까지 읽은 날마다** `CheckListGapsHandler.check` 를 부른다. 덜 읽은 날과 창 밖으로 밀려난(`expired`) 날은 읽지 못했으니 「목록에 없다」를 말할 수 없어 대상이 아니다. 수집의 성공 시각·`day.results` 에는 영향이 없고, 이 단계가 통째로 실패해도 WARN `거래 목록 누락 확인 건너뜀` 으로 삼켜 수집을 막지 않는다(후보 하나의 실패는 WARN `거래 목록 누락 확인 실패`).
+- 후보(`findListGapCandidates`): 그 상점의 SUCCEEDED 승인(`approved_at` 이 그 한국 날짜)과 SUCCEEDED 환불(`completed_at` 이 그 한국 날짜) 가운데 ① `billing.collection.list-lag-grace`(기본 6시간)보다 오래됐고 ② 짝인 목록 거래가 저장돼 있지 않고 ③ 아직 확인하지 않은 것. 짝은 날짜가 아니라 **저장된 전체 staging** 에서 찾는다 — 승인은 같은 상점·같은 주문번호의 승인(`DONE`) 행, 환불은 같은 상점에서 `remote_record_key` 가 그 환불의 취소 거래 키인 행이다. 한 날에 안 보이고 이웃 날에 올라온 거래(날 경계, 환불 취소 행이 PG 가 정하는 날 — 나이스페이는 승인일일 수 있다 — 에 오는 경우)는 짝이 있어 후보가 아니거나, 후보가 돼도 조회가 일치로 닫는다. 목록 지연 기준보다 가까운 건은 후보가 아니고 다음 수집이 같은 날을 다시 읽을 때(창 안) 본다.
+- 확인(후보마다 TX 밖): 승인은 `findCharge`(첫 전송 시각으로), 환불은 `findCancel`(원 승인의 주문번호·승인 시각·환불 금액으로). 결과 TX 는 root → 대상 순서로 잠근 뒤 확인 기록을 `ON CONFLICT DO NOTHING` 으로 적고, **적었을 때만**(다른 인스턴스가 먼저 적었으면 그쪽이 이미 했다) 격리면 수동 확인을 세운다.
+
+| 조회 결과 | 기록 `outcome` / `reason` |
+|---|---|
+| 같은 결제 키·같은 금액의 승인 | `FOUND` (목록 누락, 효과 없음) |
+| 그 승인이 PG 에서 취소됨 + 우리 환불(진행 중 포함)이 있음 | `FOUND` (그 환불의 결과) |
+| 같은 취소 키의 취소 완료 | `FOUND` |
+| 못 찾음 | `QUARANTINED` / `LOOKUP_NOT_FOUND` |
+| 거절(승인 아님·취소 거절) | `QUARANTINED` / `LOOKUP_REJECTED` |
+| 다른 결제 키·취소 키 | `QUARANTINED` / `KEY_MISMATCH` |
+| 다른 금액 | `QUARANTINED` / `AMOUNT_MISMATCH` |
+| PG 에서 취소됐는데 우리 환불이 없음 | `QUARANTINED` / `CANCELED` |
+| 결과 불명(PG 에 닿지 못함) | 적지 않는다 — WARN `거래 목록 누락 확인 보류` 뒤 다음 수집이 다시 본다 |
+
+  통화는 조회 응답이 KRW 금액만 싣고 우리 시도도 KRW 뿐이라 금액 비교로 갈음한다.
+- **격리는 그 승인·환불에 `requires_manual_review` 만 세운다**(시도의 errorCode 는 덮지 않는다 — 까닭은 확인 기록이 갖는다). 상태·권한·구독은 그대로이고 PG 로 승인·취소 요청도 보내지 않는다. 그래서 알림은 기존 결제 이상 감시가 그대로 낸다 — 수동 확인 게이지(`billing.manual_review.count`), ERROR `결제 이상 감지: reviewAttemptsCount·reviewRefundsCount`, 운영자 목록의 `ATTEMPT`·`REFUND` 줄. 그 root 의 새 구매·갱신·재개·카드 교체는 기존 수동 확인 가드(`existsUnsettledBySubscriptionId`)가 막는다(해지 예약은 받는다) — 운영자가 PG 관리 화면을 보고 「운영 절차」의 시도·환불 확정 명령(`…/attempts/{id}/resolution`·`…/refunds/{id}/resolution`, 이미 확정된 것은 같은 결과면 수동 확인만 내린다)으로 풀 때까지.
+- 지표 `billing.collection.gap.results{outcome=found|quarantined}`(결과 불명은 세지 않는다), 로그 INFO(`FOUND`)·WARN(`QUARANTINED`) `거래 목록 누락 확인 완료: kind, subjectId, workspaceId, day, outcome, reason`.
+- **멱등**: 확인 기록이 대상마다 하나이고 후보 질의가 확인한 대상을 뺀다. 같은 날을 다시 읽어도(수집은 매 회차 창 전체를 다시 읽는다) 다시 조회하거나 다시 격리하지 않고, 운영자가 수동 확인을 풀어도 다시 세우지 않는다.
+- 한계: 결과 불명은 기록하지 않아 창(어제부터 3일) 안의 다음 수집이 다시 본다. 창 안에서 한 번도 확인하지 못하면 그 대상은 더 보지 않는다 — 수집도 같은 PG 를 읽지 못하는 때라 `덜 읽음`·`날짜 놓침` 이 먼저 알린다. 거래 목록 포트가 없는 상점(꺼진 나이스페이 목록, 목록 어댑터가 없는 PG)은 수집이 건너뛰므로 이 확인도 돌지 않는다.
+- 시험: `CheckListGapsHandlerIT`(목록에서 뺀 승인의 일치·`LOOKUP_NOT_FOUND`·`AMOUNT_MISMATCH`·`CANCELED` 격리, 우리 환불이 있는 승인·환불의 일치와 환불 격리, 짝이 있으면 조회하지 않음, 목록 지연 기준, 덜 읽은 날·창 밖의 날, 결과 불명, 재실행 멱등).
 
 ### 나이스페이 거래 목록 (2026-11-12)
 
@@ -435,11 +463,11 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 ### 남은 한계
 
 - **나이스페이 거래 대사는 운영에서만 기본으로 켜져 있다**(위 「나이스페이 거래 목록」 — 문서에 없는 주소, 운영 미확인). 로컬·시험·dev 에서는 꺼져 있어 대사는 fake PG 에서만 돈다. 샌드박스 목록으로는 수집 → 분류 → 반영을 한 번 끝까지 돌렸다(`evidence/nicepay-reconciliation-sandbox-2026-11-12.md`) — 날을 넘긴 취소의 `transactionAt`, 부분 취소 등 다른 상태의 실제 줄, 하루 500건 넘는 쪽 넘기기는 보지 못했다.
-- **거래가 난 날이 창(어제부터 3일)을 지난 뒤에 PG 목록에 오면 못 본다.** 어떤 날을 3일 동안 한 번도 다 읽지 못하면 그날은 `expired`·`거래 수집 날짜 놓침` ERROR 로 알리고 더 읽지 않는다 — 그날 거래는 사람이 PG 관리 화면과 맞춘다. 수집이 아예 돌지 않은 날(인스턴스가 사흘 넘게 없거나 그 상점의 목록 포트가 없음)은 기록이 없어 이 알림에 들지 않는다 — tick 하트비트(`billing.tick.runs{tick=collect}`)로 본다. 수집이 오늘을 읽지 않으므로 응답·조회를 모두 놓친 결제는 빨라야 다음 날 수집에서 찾는다. PG 가 거래를 빼먹으면 탐지하지 못하고, 목록에 아예 없는 거래는 적용 대상이 되지 않는다.
+- **거래가 난 날이 창(어제부터 3일)을 지난 뒤에 PG 목록에 오면 못 본다.** 어떤 날을 3일 동안 한 번도 다 읽지 못하면 그날은 `expired`·`거래 수집 날짜 놓침` ERROR 로 알리고 더 읽지 않는다 — 그날 거래는 사람이 PG 관리 화면과 맞춘다. 수집이 아예 돌지 않은 날(인스턴스가 사흘 넘게 없거나 그 상점의 목록 포트가 없음)은 기록이 없어 이 알림에 들지 않는다 — tick 하트비트(`billing.tick.runs{tick=collect}`)로 본다. 수집이 오늘을 읽지 않으므로 응답·조회를 모두 놓친 결제는 빨라야 다음 날 수집에서 찾는다. PG 가 거래를 빼먹은 것은 반대 방향 확인(「반대 방향」)이 우리 SUCCEEDED 승인·환불에 한해 찾는다. 우리 기록에도 목록에도 없는 거래는 어느 쪽도 알지 못한다.
 - 「하루 한 번」은 인스턴스마다 기동 시각 기준이다(정확히 맞추려는 잠금·실행 기록이 없다). 인스턴스가 N 이면 하루 N 번 읽는다.
 - 일반 복구는 수동 확인을 세운 뒤에도 backoff 로 조회를 계속한다. 대사와 복구가 같은 시도를 함께 확정하려 하면 root 잠금이 줄을 세우고 뒤에 온 쪽은 무효과다(효과 하나).
 - 대사(또는 일반 복구)가 승인을 확정하면 복구 한도가 세운 시도의 `requires_manual_review` 를 내린다(APP-1582, 「PG 포트」의 재전송 판정 참고). 모순으로 격리된 원격 거래가 이어진 시도는 사람이 풀 때까지 남는다.
-- 부분 취소·금액 모순·미매칭은 자동 적용하지 않는다. 사람이 PG 관리 화면과 맞춰 본다. 「목록에 없는 내부 완료 건」의 불일치 후보 만들기도 없다.
+- 부분 취소·금액 모순·미매칭은 자동 적용하지 않는다. 사람이 PG 관리 화면과 맞춰 본다. 목록에 없다는 이유로 우리 기록의 상태를 바꾸지는 않는다 — 「목록에 없는 내부 완료 건」은 반대 방향 확인(APP-1658)이 단건 조회로 확인해 수동 확인만 세운다.
 - 수집 중 SIGKILL 하네스 시나리오는 없다(다음 회차가 처음부터 다시 읽으므로 잃을 진행 상태가 없다).
 
 ## 기동 검사 (2026-11-12)
@@ -495,6 +523,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 | `billing.unknown.oldest_age_seconds` | 게이지 | 없음 | UNKNOWN 승인·환불 중 가장 이른 첫 전송(`first_dispatched_at`, 없으면 `created_at`) 뒤 경과 초. 없으면 0 |
 | `billing.manual_review.count` | 게이지 | `kind` = `attempt`·`refund`·`key_deletion` | 수동 확인 플래그가 선 승인·환불, 삭제 수동 확인 수단 |
 | `billing.collection.day.results` | 카운터 | `outcome` = `complete`·`incomplete`·`expired` | 거래 수집이 날 하나를 읽을 때마다 `complete`(그날 전부) 또는 `incomplete`(덜 읽음 — 다음 수집이 다시 읽는다) 하나. `expired` 는 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려나 더 읽지 않게 된 것(같은 날 ERROR `거래 수집 날짜 놓침`) |
+| `billing.collection.gap.results` | 카운터 | `outcome` = `found`·`quarantined` | (APP-1658) 반대 방향 확인이 후보(목록에 짝이 없는 우리 SUCCEEDED 승인·환불) 하나를 닫을 때마다 하나. `found` 는 목록에는 없지만 단건 조회가 같은 사실을 확인한 것(목록 누락), `quarantined` 는 수동 확인을 세운 것(같은 때 수동 확인 게이지가 오른다). 결과 불명으로 적지 못한 후보는 세지 않는다 |
 | `billing.tick.runs` | 카운터 | `tick` = `execute`·`recover`·`renew`·`collect`·`apply`·`watch`, `outcome` = `success`·`failure` | tick 이 한 번 돌 때마다 하나. 건수 0 인 tick 은 로그가 없으니 이것이 하트비트다 |
 | `billing.watch.last_success_seconds` | 게이지 | 없음(인스턴스별 계열) | (2026-11-13) 결제 이상 감시가 **끝까지 성공한** 마지막 시각(epoch 초). 중간에 실패하면 옮기지 않고, 0 건이어도 성공이면 옮긴다. 기동 뒤 한 번도 성공하지 않았으면 NaN |
 | `billing.collection.last_success_seconds` | 게이지 | 없음(인스턴스별 계열) | (2026-11-13) 거래 수집이 읽은 상점의 모든 날을 다 읽고 끝난 마지막 시각(epoch 초). 덜 읽은 날이 하나라도 있거나 **읽은 날이 하나도 없으면**(결제 행이 없거나 모든 상점이 건너뜀, APP-1626) 옮기지 않는다. 처음엔 NaN |
