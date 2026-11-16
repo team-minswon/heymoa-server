@@ -41,7 +41,7 @@ if (order.status != READY) throw OrderNotReadyException()
 가르는 질문은 하나입니다. **이게 터졌을 때 고쳐야 하는 것이 코드인가, 사용자의 요청인가.**
 코드면 `require`·`check`, 요청이면 커스텀 예외입니다.
 
-**사용자 입력은 DTO가 막습니다.** `IllegalArgumentException` 핸들러는 없앴습니다(APP-665) —
+**사용자 입력은 DTO가 막습니다.** `IllegalArgumentException` 핸들러는 두지 않습니다 —
 `require` 실패는 500 + ERROR입니다. 그래서 공개 엔드포인트의 값은 도메인 가드에 닿기 전에
 DTO에서 걸러야 하고, 안 그러면 사용자가 보낸 값이 우리 알람을 울립니다.
 
@@ -51,7 +51,7 @@ DTO 제약은 **도메인과 같은 기준으로** 써야 합니다. 표준 `@No
 상한 숫자는 도메인 상수를 가리켜 두 층이 갈리지 않게 합니다.
 
 **컨테이너 요소 검증은 타입 인자에 답니다** — `List<@Valid X>`. 필드에 `@field:Valid val xs: List<X>` 로
-달면 요청마다 `HV000271` WARN 이 납니다(APP-1391). `ContainerValidAnnotationTest` 가 막습니다.
+달면 요청마다 `HV000271` WARN 이 납니다. `ContainerValidAnnotationTest` 가 막습니다.
 
 내부 콜백(ai → server)은 다릅니다. 거기 값이 도메인 가드에 걸리면 **부르는 쪽 버그**라
 500 + ERROR가 맞습니다.
@@ -66,12 +66,12 @@ DTO 제약은 **도메인과 같은 기준으로** 써야 합니다. 표준 `@No
 다음 동작을 하면 하나로 묶고, 갈라 처리해야 하면 나눕니다. 서버 안의 원인이 다르다는 것은
 가르는 이유가 되지 않습니다.
 
-**필요하면 반드시 나눕니다.** 뭉뚱그려서 사고가 난 적이 있습니다 — 재발급 실패가
-`BAD_REQUEST`로 낙하하던 동안 web이 "죽은 토큰"과 "잘못된 요청"을 못 가려, 회전 경쟁에서 진
-정상 재발급까지 쿠키를 지웠습니다(APP-347). 지금 `INVALID_REFRESH_TOKEN`이 따로 있는 이유입니다.
+**필요하면 반드시 나눕니다.** 뭉뚱그리면 사고가 납니다 — 재발급 실패가 `BAD_REQUEST`로
+묶이면 web이 "죽은 토큰"과 "잘못된 요청"을 못 가려, 회전 경쟁에서 진 정상 재발급까지 쿠키를
+지웁니다. `INVALID_REFRESH_TOKEN`이 따로 있는 이유입니다.
 
-`when`에 분기가 없는 `BaseException`은 **500으로 나가고 ERROR로 남습니다.** 예전엔
-`BAD_REQUEST`로 조용히 떨어졌는데, 그래서 빠진 예외를 아무도 못 알아챘습니다(APP-662).
+`when`에 분기가 없는 `BaseException`은 **500으로 나가고 ERROR로 남습니다.** `BAD_REQUEST`로
+조용히 떨어뜨리면 분기가 빠진 예외를 아무도 알아채지 못하기 때문입니다.
 `BaseExceptionMappingTest`가 하위 클래스 전부가 `when`에 명시돼 있는지 소스를 훑어 확인하므로,
 예외를 새로 만들면 400이라도 분기를 넣어야 초록입니다.
 

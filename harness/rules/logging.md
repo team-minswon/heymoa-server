@@ -26,7 +26,7 @@ log.info("전사 세션 생성 완료: userId={}, noteId={}, sessionId={}", user
 ## MDC 대상 식별자 — `userId`·`noteId`·`workspaceId`
 
 OTel 에이전트가 MDC 를 통째로 Loki structured metadata 로 싣습니다(`trace_id`·`span_id` 는 에이전트가 따로 붙입니다). 그래서
-MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 `| noteId="…"` 로 한 노트의 타임라인에 들어옵니다(APP-1362).
+MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 `| noteId="…"` 로 한 노트의 타임라인에 들어옵니다.
 
 | 경로 | 누가 싣나 |
 |---|---|
@@ -182,7 +182,6 @@ MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 
 
 MDC는 OTel 로그 내보내기를 거쳐 Loki structured metadata로 그대로 나갑니다. 그래서 MDC에 넣는 것이 곧 운영 로그에 남기는 것입니다.
 
-- **클라이언트 IP는 로그에 남기지 않습니다.** MDC에도, 메시지에도 넣지 않습니다. 로그와 PostHog를 잇는 키는 `userId`입니다(PostHog `distinct_id`, web identify, MDC `userId`). IP를 읽던 곳은 인증 거절 DEBUG 한 줄뿐이라 수집을 최소화했습니다(APP-1365).
+- **클라이언트 IP는 로그에 남기지 않습니다.** MDC에도, 메시지에도 넣지 않습니다. 로그와 PostHog를 잇는 키는 `userId`입니다(PostHog `distinct_id`, web identify, MDC `userId`).
 - **IP가 필요한 곳은 요청에서 직접 읽습니다.** 로그인 세션 DB 저장과 레이트 리밋은 `clientIpOf(request)`를 씁니다. MDC를 거치지 않습니다.
 - **User-Agent는 MDC에 둡니다**(`userAgent`, 200자로 자름). 데스크톱 앱 버전·브라우저별 문제 추적에 씁니다. 로그 패턴에는 넣지 않습니다.
-- 이 정책 전에 쌓인 Loki의 `clientIp` 줄은 보존 기간(약 14일)이 지나면 사라집니다. 따로 지우지 않습니다.

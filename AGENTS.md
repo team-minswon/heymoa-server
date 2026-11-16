@@ -33,9 +33,8 @@ server는 **유일한 public edge**입니다 — web이 부르고, ai를 부르�
 npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 ```
 
-**CI가 2026-09-01에 되살아났습니다**(APP-532). PR과 `dev`·`main` push에서
-`spotlessCheck build`가 돕니다 — **단, 2026-09-27부터 저장소 변수 `CI_TESTS=true`일 때만 테스트를 돌고 평소엔 `bootJar`만 합니다**(APP-718). 그래서 **로컬에서 먼저 돌리는 것이 유일한 테스트입니다** — CI는 그물이지
-게이트가 아닙니다. asyncapi 검증은 여전히 수동입니다.
+CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌고, **테스트는 저장소 변수 `CI_TESTS=true`일 때만 돕니다**(평소엔 `bootJar`, 정본은 `.github/workflows/ci.yml`). 그래서 **로컬에서 먼저 돌리는 것이 유일한 테스트입니다** — CI는 그물이지
+게이트가 아닙니다. asyncapi 검증은 수동입니다.
 
 `ci.yml`의 `image` 잡이 `dev`·`main` push에서 이미지를 구워 ECR에 올립니다. 배포는 `deploy.yml`을 사람이 누릅니다.
 
@@ -84,7 +83,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 
 `PackageLayoutTest`가 애너테이션으로 이 배치를 지킵니다. 테스트 패키지도 같은 자리를 씁니다.
 
-도메인은 `note` `analysis` `transcription` `diarization` `outbox` `auth` `notification` `integration` `agentchat`
+도메인은 `note` `analysis` `transcription` `diarization` `outbox` `auth` `notification` `integration` `feedback` `onboardingmail` `billing` `agentchat`
 `agentcontext` `agentdelegation` `proposal` `workspace` `user` `project` `eventstream`(사용자 단위 이벤트 스트림)이고, 가로지르는 것은 `common`과 `shared`입니다(`shared`는 여러 도메인이 쓰는 예외·열거형·값 객체·이벤트 타입의 자리 — rule `architecture`).
 
 ### 도메인은 어느 모듈에 있나
@@ -95,7 +94,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 | 도메인 | core | persistence | api | realtime | infra |
 |---|:-:|:-:|:-:|:-:|:-:|
 | `note` `transcription` | ● | ● | ● | ● | `transcription` 만 |
-| `agentchat` `agentcontext` `agentdelegation` `analysis` `auth` `diarization` `feedback` `integration` `notification` `outbox` `project` `proposal` `user` `workspace` | ● | ● | ● | | |
+| `agentchat` `agentcontext` `agentdelegation` `analysis` `auth` `billing` `diarization` `feedback` `integration` `notification` `onboardingmail` `outbox` `project` `proposal` `user` `workspace` | ● | ● | ● | | |
 | `eventstream` | ● | | ● | | ● |
 | `shared` | ● | | ● | | ● |
 | `common`(해체 대상, 새 코드 금지) | ● | ● | ● | | 루트 `src/` 에 `infra` |
@@ -148,7 +147,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 |---|---|
 | REST 문서화 테스트·지원 코드 | [`api/src/test/.../support/docs/AGENTS.md`](api/src/test/kotlin/com/heymoa/support/docs/AGENTS.md) |
 | WebSocket 계약·DTO | [`realtime/src/test/.../support/docs/asyncapi/AGENTS.md`](realtime/src/test/kotlin/com/heymoa/support/docs/asyncapi/AGENTS.md) |
-| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `contracts/README.md` (`INDEX.md`는 폐기됐습니다) |
+| 공용 계약이 어디가 원본인가 | docs repo(`../docs`) `main`의 `contracts/README.md` (`INDEX.md`는 두지 않습니다) |
 | 하네스 자체 | [`harness/README.md`](harness/README.md) |
 
 ## 코드 리뷰
@@ -157,8 +156,8 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 심각도 라벨, 먼저 보는 렌즈, 지적 형식, 그림을 쓸 자리까지 거기서 정합니다.
 **리뷰를 시작하기 전에 그 파일을 여세요.**
 
-여기 사본을 두지 않습니다. 예전에 렌즈 표가 양쪽에 있었고 한쪽에만 항목이 추가되어,
-codex와 리뷰 subagent가 같은 diff를 다르게 봤습니다.
+여기 사본을 두지 않습니다. 렌즈 표가 두 곳에 있으면 한쪽만 고쳐져
+codex와 리뷰 subagent가 같은 diff를 다르게 봅니다.
 
 ## 한국어
 
