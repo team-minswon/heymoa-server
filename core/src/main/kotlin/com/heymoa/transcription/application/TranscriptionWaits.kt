@@ -26,7 +26,7 @@ data class TranscriptionWaits(
      *
      * 드레인이 부착을 기다리는 시한은 [drainSpread] + max(이것, [handoverAttach] + [handoverCap]) + [flush] +
      * [providerFinish] 이고, `drainAll` 이 받은 남은 시간을 넘지 않는다. ECS 제어면 신호로 시작하면 SIGTERM 보다 약 55초
-     * 앞이라 다 들어가지만, 컨텍스트 종료로만 알면 graceful shutdown(최대 20초)과 더해 stopTimeout 30초를 넘을 수 있다.
+     * 앞이라 다 들어가지만, 컨텍스트 종료로만 알면 종료 단계(단계마다 최대 40초)와 더해 stopTimeout 60초를 넘을 수 있다.
      */
     val drainEndpoint: Duration = Duration.ofSeconds(6),
     /** 브라우저는 소켓이 받는 대로 밀린 조각을 곧바로 민다. 드는 동안은 업체로 안 가므로 짧게 둔다. */
