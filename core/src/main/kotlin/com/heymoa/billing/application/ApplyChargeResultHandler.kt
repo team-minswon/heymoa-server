@@ -329,7 +329,9 @@ class ApplyChargeResultHandler(
         } else {
             val firstDecline = root.status == SubscriptionStatus.ACTIVE
             if (firstDecline) root.markPastDue(now + properties.pastDueGrace)
-            retrying = scheduleAutoRetry(root, attempt, result, now)
+            // 이 시도가 나가 있는 동안 새 카드가 발급됐으면 그 카드 청구는 slot_taken 으로 건너뛰었다. 여기서 새 카드로 이어 청구한다
+            val handedOver = chargeNewerCard(root, cycle, attempt, now)
+            retrying = !handedOver && scheduleAutoRetry(root, attempt, result, now)
             if (!retrying) root.clearAutoRetry()
             subscriptions.save(root)
             if (firstDecline) notifyDeclined(root, cycleId, autoRetry = retrying)
@@ -375,11 +377,46 @@ class ApplyChargeResultHandler(
         now: Instant,
     ): Boolean {
         if (!result.retryable || root.haltedSince(attempt.chargeGenerationSnapshot)) return false
+        // 갱신 tick 이 실행할 때와 같은 판정이다 — 해지 예약이면 실행하지 않을 재시도를 예약하거나 안내하지 않는다
+        if (root.cancelAtPeriodEnd) return false
         if (root.autoRetries >= properties.renewalRetries) return false
         val at = now + properties.renewalRetryInterval
         val endsAt = root.pastDueEndsAt ?: return false
         if (at >= endsAt) return false
         root.scheduleAutoRetry(at)
+        return true
+    }
+
+    /**
+     * 거절된 시도가 나가 있는 동안 미납 회차에 새 카드가 ACTIVE 가 됐으면(발급 결과 반영은 슬롯이 차 청구를 건너뛰었다) 그 카드로 같은 회차의
+     * 새 시도를 만든다(APP-1629). 이미 보낸 시도를 다시 보내지 않는다. 청구가 중단됐거나, 해지 예약이거나, 수동 확인이 걸렸거나, 다른 시도가
+     * 슬롯을 쥐고 있으면 만들지 않는다. 실행 tick 이 집는다.
+     */
+    private fun chargeNewerCard(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant): Boolean {
+        val newer = methods.findActiveBySubscriptionId(requireNotNull(root.id))
+            ?.takeIf { it.id != attempt.paymentMethodId && it.contractId == root.activeContractId }
+            ?: return false
+        if (root.cancelAtPeriodEnd || !root.acceptNewGrants) return false
+        val tried = attempts.findAllByCycleId(requireNotNull(cycle.id))
+        if (tried.any { it.requiresManualReview || (it.id != attempt.id && it.status.holdsEffectSlot) }) return false
+        val next = attempts.save(
+            PaymentAttempt.prepare(
+                cycle = cycle,
+                method = newer,
+                attemptNumber = (tried.maxOfOrNull { it.attemptNumber } ?: 0) + 1,
+                orderId = newOrderId(),
+                orderName = properties.plan.orderName,
+                chargeGeneration = root.chargeGeneration,
+                runAt = now,
+            ),
+        )
+        log.info(
+            "결제 갱신 새 카드 청구 예약 완료: workspaceId={}, cycleId={}, attemptId={}, declinedAttemptId={}",
+            root.workspaceId,
+            cycle.id,
+            next.id,
+            attempt.id,
+        )
         return true
     }
 
@@ -453,6 +490,8 @@ class ApplyChargeResultHandler(
     private fun contradiction(root: Subscription, attempt: PaymentAttempt, code: String) {
         attempt.flagManualReview(code)
         attempts.save(attempt)
+        // 사람이 볼 때까지 같은 회차를 더 청구하지 않는다 — 예약된 자동 재시도를 지운다(아직 안 보낸 시도는 전송 기록 TX 가 막는다)
+        if (root.autoRetryAt != null) subscriptions.save(root.apply { clearAutoRetry() })
         log.warn(
             "결제 결과 모순 격리: workspaceId={}, attemptId={}, orderId={}, reason={}",
             root.workspaceId,

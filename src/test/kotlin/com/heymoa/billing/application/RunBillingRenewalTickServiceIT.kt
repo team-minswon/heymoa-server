@@ -1062,6 +1062,60 @@ class RunBillingRenewalTickServiceIT(
         ).isEqualTo(SubscriptionClosedReason.UNPAID)
     }
 
+    /**
+     * 자동 재시도가 나가 결과를 모르는 동안 새 카드가 발급되면 새 카드 청구는 슬롯이 차 건너뛴다. 그 재시도가 조회로 거절 확정되면 새 카드로
+     * 같은 회차를 이어 청구한다. 이미 보낸 재시도는 다시 보내지 않는다.
+     */
+    @Test
+    fun `자동 재시도가 결과 불명인 동안 등록한 새 카드는 그 재시도가 거절로 확정되면 이어서 청구한다`() {
+        val team = scenario.team(admins = 2)
+        val pastDue = retryablePastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val retryAt = requireNotNull(pastDue.root.autoRetryAt)
+        val newPayer = team.adminIds.last()
+        val setupId = scenario.create(team, newPayer, purpose = SetupPurpose.REPLACE).setupId
+        pg.nextIssue(ScriptedBillingProvider.Issue.HOLD)
+        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, setupId, newPayer) }
+        pg.awaitHeld()
+
+        // 발급 응답을 기다리는 동안 자동 재시도가 옛 카드로 나가 결과를 모른다
+        pg.nextCharge(ScriptedBillingProvider.Charge.UNKNOWN_THEN_DECLINED)
+        runBillingRenewalTickService(retryAt)
+        runBillingTickService(retryAt + TICK)
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).last().status).isEqualTo(AttemptStatus.UNKNOWN)
+        pg.release()
+        submitted.get(10, TimeUnit.SECONDS)
+        // 슬롯이 차 있어 새 카드 청구를 건너뛰었다
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId)).hasSize(2)
+        recoverBillingTickService(retryAt + Duration.ofMinutes(5))
+        runBillingTickService(retryAt + Duration.ofMinutes(6))
+
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.currentPeriod).isEqualTo(pastDue.root.nextPeriod())
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).map { it.status })
+            .containsExactly(AttemptStatus.FAILED, AttemptStatus.FAILED, AttemptStatus.SUCCEEDED)
+        assertThat(requireNotNull(methods.findActiveBySubscriptionId(subscriptionId)).payerUserId).isEqualTo(newPayer)
+        assertThat(pg.chargeRequests.get()).isEqualTo(4)
+    }
+
+    /** 재시도를 만든 뒤 같은 회차의 앞선 시도가 모순(늦은 승인 등)으로 격리되면 보내지 않는다. 사람이 볼 때까지 그 회차로 돈을 더 받지 않는다. */
+    @Test
+    fun `같은 회차의 앞선 시도가 수동 확인으로 격리되면 만들어 둔 자동 재시도를 보내지 않는다`() {
+        val team = scenario.team()
+        val pastDue = retryablePastDue(team)
+        val retryAt = requireNotNull(pastDue.root.autoRetryAt)
+        runBillingRenewalTickService(retryAt)
+        val first = attempts.findAllByCycleId(pastDue.renewalId).first()
+        jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?", first.id)
+
+        runBillingTickService(retryAt + TICK)
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(attempts.findAllByCycleId(pastDue.renewalId).last().errorCode)
+            .isEqualTo(ChargeAttemptHandler.CYCLE_UNDER_REVIEW)
+    }
+
     /** 다시 청구해 볼 만한 카드사 거절(3095)로 미납 유예에 둔다. 갱신 청구부터 [declines] 번을 그 거절로 답한다. */
     private fun retryablePastDue(team: BillingScenario.Team, declines: Int = 1): PastDue {
         val purchased = purchased(team)

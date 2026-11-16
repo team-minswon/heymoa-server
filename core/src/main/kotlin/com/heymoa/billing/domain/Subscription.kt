@@ -223,6 +223,8 @@ class Subscription private constructor(
         chargeGeneration++
         cancelAtPeriodEnd = true
         if (denyNewGrants) acceptNewGrants = false
+        // 중단된 청구를 다시 시도한다고 안내하지 않게 예약도 지운다(실행 가드는 세대로 따로 막는다)
+        autoRetryAt = null
         version++
     }
 
