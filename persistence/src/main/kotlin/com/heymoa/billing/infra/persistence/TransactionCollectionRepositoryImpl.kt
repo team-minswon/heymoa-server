@@ -4,14 +4,19 @@ import com.heymoa.billing.application.ApplyClaim
 import com.heymoa.billing.application.ApplyOutcome
 import com.heymoa.billing.application.AttemptLink
 import com.heymoa.billing.application.Classification
+import com.heymoa.billing.application.ListGapCandidate
 import com.heymoa.billing.application.StagedTransaction
 import com.heymoa.billing.application.TransactionCollectionRepository
+import com.heymoa.billing.domain.ListGapKind
+import com.heymoa.billing.domain.ListGapOutcome
+import com.heymoa.billing.domain.ListGapReason
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteTransaction
 import com.heymoa.billing.domain.RemoteTransactionReason
 import com.heymoa.billing.domain.RemoteTransactionStatus
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.domain.SERVICE_ZONE
 import io.hypersistence.tsid.TSID
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
@@ -179,6 +184,40 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         ),
     )
 
+    override fun findListGapCandidates(
+        scope: ProviderScope,
+        day: LocalDate,
+        notAfter: Instant,
+    ): List<ListGapCandidate> = jdbc.query(
+        LIST_GAP_CANDIDATES,
+        params(scope)
+            .addValue("from", ts(day.atStartOfDay(SERVICE_ZONE).toInstant()))
+            .addValue("to", ts(day.plusDays(1).atStartOfDay(SERVICE_ZONE).toInstant()))
+            .addValue("notAfter", ts(notAfter)),
+    ) { rs, _ -> ListGapCandidate(ListGapKind.valueOf(rs.getString("kind")), rs.getString("id")) }
+
+    override fun recordListGapCheck(
+        candidate: ListGapCandidate,
+        day: LocalDate,
+        outcome: ListGapOutcome,
+        reason: ListGapReason?,
+        now: Instant,
+    ): Boolean = jdbc.update(
+        """
+        INSERT INTO billing_list_gap_checks (id, payment_attempt_id, refund_id, day, outcome, reason, checked_at)
+        VALUES (:id, :attemptId, :refundId, :day, :outcome, :reason, :now)
+        ON CONFLICT DO NOTHING
+        """,
+        MapSqlParameterSource()
+            .addValue("id", TSID.Factory.getTsid().toString())
+            .addValue("attemptId", candidate.id.takeIf { candidate.kind == ListGapKind.ATTEMPT })
+            .addValue("refundId", candidate.id.takeIf { candidate.kind == ListGapKind.REFUND })
+            .addValue("day", day)
+            .addValue("outcome", outcome.name)
+            .addValue("reason", reason?.name)
+            .addValue("now", ts(now)),
+    ) > 0
+
     /** `SKIP LOCKED` 라 두 작업자가 같은 행을 동시에 집지 않는다. 결과 TX 가 쥐고 있는 행도 건너뛴다. */
     @Transactional
     override fun claimApplicable(now: Instant, leaseUntil: Instant, limit: Int): List<ApplyClaim> = jdbc.query(
@@ -256,6 +295,28 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         .addValue("fingerprint", tx.financialFingerprint())
 
     private companion object {
+        // 짝은 승인이면 같은 주문번호의 승인(DONE) 행, 환불이면 같은 취소 거래 키의 행이다(같은 상점 안). 취소 행의 날짜는 PG 가 정하는 날이라 날짜로 묻지 않는다
+        val LIST_GAP_CANDIDATES = """
+            SELECT 'ATTEMPT' AS kind, a.id
+              FROM billing_payment_attempts a
+             WHERE a.provider = :provider AND a.mode = :mode AND a.merchant_id = :merchantId
+               AND a.status = 'SUCCEEDED' AND a.approved_at >= :from AND a.approved_at < :to AND a.approved_at <= :notAfter
+               AND NOT EXISTS (SELECT 1 FROM billing_remote_transactions t
+                                WHERE t.provider = a.provider AND t.mode = a.mode AND t.merchant_id = a.merchant_id
+                                  AND t.order_id = a.order_id AND t.remote_status = 'DONE')
+               AND NOT EXISTS (SELECT 1 FROM billing_list_gap_checks c WHERE c.payment_attempt_id = a.id)
+            UNION ALL
+            SELECT 'REFUND', r.id
+              FROM billing_refunds r
+             WHERE r.provider = :provider AND r.mode = :mode AND r.merchant_id = :merchantId
+               AND r.status = 'SUCCEEDED' AND r.completed_at >= :from AND r.completed_at < :to AND r.completed_at <= :notAfter
+               AND NOT EXISTS (SELECT 1 FROM billing_remote_transactions t
+                                WHERE t.provider = r.provider AND t.mode = r.mode AND t.merchant_id = r.merchant_id
+                                  AND t.remote_record_key = r.remote_transaction_key)
+               AND NOT EXISTS (SELECT 1 FROM billing_list_gap_checks c WHERE c.refund_id = r.id)
+            ORDER BY 1, 2
+        """.trimIndent()
+
         fun ts(instant: Instant): Timestamp = Timestamp.from(instant)
 
         fun scopeOf(rs: ResultSet) = ProviderScope(

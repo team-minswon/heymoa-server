@@ -19,6 +19,9 @@ import java.time.LocalDate
  * 다음 수집이 그날을 다시 읽는다(원격 키 UNIQUE 라 같은 거래는 한 번만 저장된다). 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려나면 더 읽지 않고
  * `expired` 와 ERROR 로 알린다(그날의 거래는 사람이 PG 관리 화면과 맞춘다).
  *
+ * 한 상점의 날을 모두 읽은 뒤 끝까지 읽은 날마다 반대 방향 대사([CheckListGapsHandler], APP-1658)를 부른다 — 우리 승인·환불인데 목록에
+ * 짝이 없는 것을 단건 조회로 확인한다. 수집의 성공 시각에는 영향이 없다.
+ *
  * 읽기(PG HTTP)는 TX 밖, 저장은 날마다 짧은 TX 다. 거래 목록 포트를 구현하지 않은 PG 나 자격증명이 다른 상점은 읽지 않고 WARN
  * `거래 수집 건너뜀` 으로 남긴다(APP-1626). 읽은 날이 하나도 없으면 성공 시각을 옮기지 않는다.
  * 인스턴스마다 같은 시각에 한 번씩 따로 읽어도 upsert 가 멱등이다. **트랜잭션 밖에서만 부른다.** 새로 저장한 거래 수를 돌려준다.
@@ -27,6 +30,7 @@ import java.time.LocalDate
 class CollectTransactionsService(
     private val ports: List<BillingTransactionListPort>,
     private val repository: TransactionCollectionRepository,
+    private val listGaps: CheckListGapsHandler,
     private val properties: BillingCollectionProperties,
     private val gate: BillingWorkerGate,
     private val metrics: BillingMetrics,
@@ -48,7 +52,20 @@ class CollectTransactionsService(
                 log.warn("거래 수집 건너뜀: provider={}, mode={}, reason={}", scope.provider, scope.mode, reason)
                 return@flatMap emptyList()
             }
-            days.map { collect(port, scope, it, clock) }
+            val results = days.map { collect(port, scope, it, clock) }
+            // 반대 방향(APP-1658): 이번에 끝까지 읽은 날만 본다. 모든 날을 저장한 뒤라 날 경계에 걸친 거래도 짝을 찾는다
+            runCatching {
+                days.zip(results).forEach { (day, result) -> if (result.second) listGaps.check(scope, day, clock) }
+            }
+                .onFailure {
+                    log.warn(
+                        "거래 목록 누락 확인 건너뜀: provider={}, mode={}, exception={}",
+                        scope.provider,
+                        scope.mode,
+                        it.javaClass.simpleName,
+                    )
+                }
+            results
         }
         // 한 날 이상 읽고 모두 다 읽었을 때만 성공 시각을 옮긴다 — 덜 읽은 날이나 읽을 수 없는 상점만 이어지면 게이지가 낡아 경보가 난다
         // (contract.md 「배포 때 만들 Grafana 알림 규칙」). 빈 목록의 all 은 참이라 읽은 날이 없는 수집을 성공으로 세던 것을 막는다(APP-1626)

@@ -60,6 +60,39 @@ enum class RemoteTransactionReason {
     FINGERPRINT_CONFLICT,
 }
 
+/** 반대 방향 대사(APP-1658)의 대상 종류. */
+enum class ListGapKind {
+    ATTEMPT,
+    REFUND,
+}
+
+/** 목록에 짝이 없는 우리 승인·환불을 단건 조회로 확인한 결과(`billing_list_gap_checks.outcome`). */
+enum class ListGapOutcome {
+    /** 목록에는 없지만 조회가 같은 사실을 확인했다. 목록 누락이라 효과 없이 일치로 닫는다. */
+    FOUND,
+
+    /** 조회가 없다고 했거나 다른 사실을 줬다. 자동으로 고치지 않고 수동 확인을 세운다. */
+    QUARANTINED,
+}
+
+/** [ListGapOutcome.QUARANTINED] 의 까닭. 로그·보고서의 `reason` 이다. */
+enum class ListGapReason {
+    /** 조회가 그런 승인·취소를 못 찾았다. */
+    LOOKUP_NOT_FOUND,
+
+    /** 조회가 거절(승인 아님·취소 거절)을 줬다. */
+    LOOKUP_REJECTED,
+
+    /** 조회가 다른 결제 키·취소 키를 줬다. */
+    KEY_MISMATCH,
+
+    /** 조회한 승인 금액이 우리 기록과 다르다. */
+    AMOUNT_MISMATCH,
+
+    /** PG 에서 취소된 승인인데 우리에게 그 취소(환불)가 없다. */
+    CANCELED,
+}
+
 /**
  * 거래 목록의 날짜(APP-1585, D04 7번). 날짜는 한국 날짜이고, 수집이 「어제」를 정하는 곳은 여기 하나다.
  */
