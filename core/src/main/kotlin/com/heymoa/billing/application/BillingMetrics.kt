@@ -39,6 +39,7 @@ class BillingMetrics(private val clock: Clock) {
         CHARGE_OUTCOMES.forEach { registry.counter(CHARGE_RESULTS, "outcome", it).increment(0.0) }
         REFUND_OUTCOMES.forEach { registry.counter(REFUND_RESULTS, "outcome", it).increment(0.0) }
         COLLECTION_DAY_OUTCOMES.forEach { registry.counter(COLLECTION_DAY_RESULTS, "outcome", it).increment(0.0) }
+        COLLECTION_GAP_OUTCOMES.forEach { registry.counter(COLLECTION_GAP_RESULTS, "outcome", it).increment(0.0) }
         TICKS.forEach { tick ->
             TICK_OUTCOMES.forEach { registry.counter(TICK_RUNS, "tick", tick, "outcome", it).increment(0.0) }
         }
@@ -55,6 +56,9 @@ class BillingMetrics(private val clock: Clock) {
 
     /** 거래 수집이 한 날을 다 읽었는가·덜 읽었는가, 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려났는가(APP-1585). */
     fun collectionDay(outcome: String) = registry.counter(COLLECTION_DAY_RESULTS, "outcome", outcome).increment()
+
+    /** 목록에 짝이 없던 우리 승인·환불을 단건 조회로 확인한 결과: 목록 누락([GAP_FOUND])인가 격리([GAP_QUARANTINED])인가(APP-1658). */
+    fun collectionGap(outcome: String) = registry.counter(COLLECTION_GAP_RESULTS, "outcome", outcome).increment()
 
     fun watched(counts: BillingWatchCounts) = BillingMetrics.counts.set(counts)
 
@@ -88,6 +92,7 @@ class BillingMetrics(private val clock: Clock) {
         const val MANUAL_REVIEW_COUNT = "billing.manual_review.count"
         const val TICK_RUNS = "billing.tick.runs"
         const val COLLECTION_DAY_RESULTS = "billing.collection.day.results"
+        const val COLLECTION_GAP_RESULTS = "billing.collection.gap.results"
         const val WATCH_LAST_SUCCESS = "billing.watch.last_success_seconds"
         const val COLLECTION_LAST_SUCCESS = "billing.collection.last_success_seconds"
 
@@ -100,6 +105,9 @@ class BillingMetrics(private val clock: Clock) {
         const val DAY_COMPLETE = "complete"
         const val DAY_INCOMPLETE = "incomplete"
         const val DAY_EXPIRED = "expired"
+
+        const val GAP_FOUND = "found"
+        const val GAP_QUARANTINED = "quarantined"
 
         const val KIND_ATTEMPT = "attempt"
         const val KIND_REFUND = "refund"
@@ -116,6 +124,7 @@ class BillingMetrics(private val clock: Clock) {
         private val REFUND_OUTCOMES = listOf(SUCCEEDED, REJECTED, UNKNOWN)
         private val TICKS = listOf(TICK_EXECUTE, TICK_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY, TICK_WATCH)
         private val COLLECTION_DAY_OUTCOMES = listOf(DAY_COMPLETE, DAY_INCOMPLETE, DAY_EXPIRED)
+        private val COLLECTION_GAP_OUTCOMES = listOf(GAP_FOUND, GAP_QUARANTINED)
         private val TICK_OUTCOMES = listOf("success", "failure")
     }
 }

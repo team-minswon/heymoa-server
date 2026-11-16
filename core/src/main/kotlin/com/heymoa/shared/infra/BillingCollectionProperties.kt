@@ -27,13 +27,18 @@ data class BillingCollectionProperties(
     val applyLookupLimit: Long = 5,
     /** 조회가 확정하지 못했을 때 다시 보기까지. 집은 횟수만큼 늘린다. */
     val applyRetryAfter: Duration = Duration.ofMinutes(5),
+    /**
+     * 반대 방향 대사(우리 승인·환불의 짝이 목록에 없는지 보기)가 제외하는 최근 시간. 이보다 가까운 건은 PG 목록에 아직 안 올랐을 수 있어
+     * 후보로 삼지 않는다. 다음 수집이 같은 날을 다시 읽을 때(창 안) 본다.
+     */
+    val listLagGrace: Duration = Duration.ofHours(6),
 ) {
     init {
         require(days > 0 && classifyBatchSize > 0 && applyBatchSize > 0 && applyLookupLimit > 0) {
             "billing.collection 의 개수 설정은 양수여야 합니다"
         }
         require(
-            !lease.isNegative && !lease.isZero && !applyRetryAfter.isNegative,
+            !lease.isNegative && !lease.isZero && !applyRetryAfter.isNegative && !listLagGrace.isNegative,
         )
     }
 }

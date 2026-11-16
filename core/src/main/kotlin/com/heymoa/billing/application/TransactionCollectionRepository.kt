@@ -1,5 +1,8 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.ListGapKind
+import com.heymoa.billing.domain.ListGapOutcome
+import com.heymoa.billing.domain.ListGapReason
 import com.heymoa.billing.domain.ProviderScope
 import com.heymoa.billing.domain.RemoteApplyCode
 import com.heymoa.billing.domain.RemoteTransaction
@@ -51,6 +54,22 @@ interface TransactionCollectionRepository {
      */
     fun existsContradictionFor(attemptId: String): Boolean
 
+    /**
+     * 반대 방향 대사(APP-1658). [scope] 의 우리 SUCCEEDED 승인·환불 중 [day](한국 날짜)에 승인·완료됐고 [notAfter] 이전이며, 짝인 목록 거래가
+     * 저장돼 있지 않고(승인은 같은 주문번호의 승인 `DONE` 행, 환불은 같은 취소 거래 키의 행), 아직 [recordListGapCheck] 로 확인한 적 없는 것.
+     * 잠그지 않는다.
+     */
+    fun findListGapCandidates(scope: ProviderScope, day: LocalDate, notAfter: Instant): List<ListGapCandidate>
+
+    /** 확인 결과를 대상마다 한 번만 적는다. 이미 적혀 있으면(다른 인스턴스가 먼저) 적지 않고 false. 대상 행을 잠근 TX 안에서 부른다. */
+    fun recordListGapCheck(
+        candidate: ListGapCandidate,
+        day: LocalDate,
+        outcome: ListGapOutcome,
+        reason: ListGapReason?,
+        now: Instant,
+    ): Boolean
+
     /** 다시 볼 때가 된 PENDING_APPLY·리스가 지난 APPLYING 을 `SKIP LOCKED` 로 집어 APPLYING·세대+1·리스로 바꾼다(자기 TX). */
     fun claimApplicable(now: Instant, leaseUntil: Instant, limit: Int): List<ApplyClaim>
 
@@ -94,3 +113,6 @@ data class Classification(
 )
 
 data class AttemptLink(val attemptId: String, val subscriptionId: String, val contractId: String)
+
+/** 목록에 짝이 없는 우리 승인([ListGapKind.ATTEMPT]) 또는 환불([ListGapKind.REFUND]) 하나. [id] 는 그 행의 id. */
+data class ListGapCandidate(val kind: ListGapKind, val id: String)
