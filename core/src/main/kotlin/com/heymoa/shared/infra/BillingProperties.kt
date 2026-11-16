@@ -73,6 +73,13 @@ data class BillingProperties(
      * 구독을 ENDED/UNPAID 로 닫는다(결과를 모르는 시도가 있으면 확정을 기다린다).
      */
     val pastDueGrace: Duration = Duration.ofDays(3),
+    /**
+     * 미납 유예 중 같은 갱신 회차를 같은 카드로 다시 청구하는 횟수(APP-1629). 다시 청구해 볼 만한 카드사 거절(어댑터가 retryable 로 표시)에만
+     * 쓴다. 0 이면 자동 재시도가 없다(새 카드 등록만 다시 청구한다).
+     */
+    val renewalRetries: Int = 2,
+    /** 거절이 확정된 때부터 다음 자동 재시도까지. 재시도마다 다시 잰다. 다음 재시도가 유예 끝을 넘으면 예약하지 않는다. */
+    val renewalRetryInterval: Duration = Duration.ofDays(1),
     val watch: Watch = Watch(),
     val cardAttempt: CardAttempt = CardAttempt(),
 ) {
@@ -96,6 +103,12 @@ data class BillingProperties(
             "billing.net-cancel-after 는 양수이고 billing.net-cancel-window 보다 짧아야 합니다"
         }
         require(!pastDueGrace.isNegative && !pastDueGrace.isZero) { "billing.past-due-grace 는 양수여야 합니다" }
+        require(renewalRetries >= 0 && !renewalRetryInterval.isNegative && !renewalRetryInterval.isZero) {
+            "billing.renewal-retries 는 0 이상, billing.renewal-retry-interval 은 양수여야 합니다"
+        }
+        require(renewalRetryInterval.multipliedBy(renewalRetries.toLong()) < pastDueGrace) {
+            "자동 재시도(billing.renewal-retry-interval × billing.renewal-retries)는 billing.past-due-grace 안에 끝나야 합니다"
+        }
         require(renewalGap >= tick.renewInterval) { "billing.renewal-gap 은 갱신 tick 간격 이상이어야 합니다" }
         require(renewalOverdueAfter >= renewalGap) { "billing.renewal-overdue-after 는 billing.renewal-gap 이상이어야 합니다" }
         require(ALL_WORKSPACES !in enforcedWorkspaceIds || enforcedWorkspaceIds.size == 1) {

@@ -184,6 +184,8 @@ class ApplyIssueResultHandler(
             attempt.id,
             cycle.kind,
         )
+        // 새 카드 청구가 같은 회차를 이어받는다. 예약된 자동 재시도는 지운다 — 이 청구가 다시 거절되면 거절 반영이 다시 예약한다
+        if (root.autoRetryAt != null) subscriptions.save(root.apply { clearAutoRetry() })
         // 커밋 전에 깨우면 tick 이 이 시도를 못 본다
         afterCommit(executeWake::wake)
     }

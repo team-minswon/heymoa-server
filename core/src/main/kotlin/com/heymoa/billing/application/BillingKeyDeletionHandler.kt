@@ -51,6 +51,20 @@ class BillingKeyDeletionHandler(
         return requested
     }
 
+    /** root 를 잠근 TX 안에서 부른다. 수단 하나([methodId])에만 삭제 의도를 남긴다(그 사이 등록된 새 카드는 두고 거절된 카드만 지울 때). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    fun requestFor(subscriptionId: String, methodId: String, reason: String, now: Instant): Int {
+        val method = methods.findById(methodId)
+            ?.takeIf {
+                it.subscriptionId == subscriptionId && it.keyDeletionRequestedAt == null &&
+                    it.billingKeyCiphertext != null
+            }
+            ?: return 0
+        methods.save(method.apply { requestKeyDeletion(now) })
+        log.info("결제 빌링키 삭제 예약 완료: subscriptionId={}, count={}, reason={}", subscriptionId, 1, reason)
+        return 1
+    }
+
     /** 삭제 대기 수단을 지운다. **TX 밖에서 부른다.** 지운 수를 돌려준다. */
     fun deleteDue(clock: Clock): Int = methods.findKeyDeletionDueIds(clock.instant(), properties.claimBatchSize)
         .count { id ->

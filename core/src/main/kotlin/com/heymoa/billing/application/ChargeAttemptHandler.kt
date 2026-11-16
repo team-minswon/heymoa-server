@@ -77,6 +77,12 @@ class ChargeAttemptHandler(
                 log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, CHARGE_HALTED)
                 return@execute null
             }
+            if (root.pastDueExpiredAt(now)) {
+                // 미납 유예가 끝난 뒤에 깨어난 시도(자동 재시도·새 카드 청구)는 보내지 않는다. 한 번도 안 보냈으니 PG 효과가 없고, 다음 갱신 tick 이 닫는다
+                attempts.save(attempt.apply { fail(PAST_DUE_EXPIRED, now) })
+                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, PAST_DUE_EXPIRED)
+                return@execute null
+            }
             // 한 번도 안 보냈으니 PG 효과가 없다. 그 사이 카드가 바뀌었으면 지금 ACTIVE 수단(결제자)으로 다시 묶는다
             val active = methods.findActiveBySubscriptionId(attempt.subscriptionId)
                 ?.takeIf { it.contractId == attempt.contractId }
@@ -209,6 +215,9 @@ class ChargeAttemptHandler(
 
         /** 보내기 전에 묶을 ACTIVE 수단이 없어 보내지 않고 확정 거절로 닫은 시도의 정제 코드. */
         const val NO_ACTIVE_METHOD = "NO_ACTIVE_METHOD"
+
+        /** 미납 유예가 끝난 뒤라 보내지 않고 닫은 시도(APP-1629). */
+        const val PAST_DUE_EXPIRED = "PAST_DUE_EXPIRED"
 
         /** 첫 구매의 망취소가 「지금 승인된 것이 없다」고 답해 확정 거절로 닫은 시도의 정제 코드. */
         const val NET_CANCEL_NOT_FOUND = "NET_CANCEL_NOT_FOUND"

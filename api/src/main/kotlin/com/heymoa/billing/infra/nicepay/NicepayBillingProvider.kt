@@ -207,7 +207,11 @@ class NicepayBillingProvider(
 
                 // 주문번호 중복(A127 등)은 앞선 전송이 닿았다는 뜻일 수 있다 — 결과 불명으로 두고 조회로 확정한다
                 it.status == OK && it.resultCode in CHARGE_DECLINES && it.orderIdIs(request.orderId) ->
-                    ChargeDeclined(it.resultCode!!, keyMissing = it.resultCode in KEY_MISSING)
+                    ChargeDeclined(
+                        it.resultCode!!,
+                        keyMissing = it.resultCode in KEY_MISSING,
+                        retryable = it.resultCode in RETRYABLE_DECLINES,
+                    )
 
                 else -> null
             }
@@ -585,6 +589,12 @@ class NicepayBillingProvider(
          * 실패한 승인은 주문번호 조회에 나오지 않아(404 U107, 2026-11-13 샌드박스) 결과 불명으로 두면 조회가 끝내 확정하지 못한다.
          */
         val KEY_MISSING = setOf("U309", "U115", "A124", "A125", "A126", "A223")
+
+        /**
+         * 같은 카드로 다시 청구하면 승인될 수 있는 거절(APP-1629). 포스타트는 한도 초과·잔액 부족 전용 코드가 없고 카드사 거절을 3095(카드사 실패
+         * 응답) 하나로 준다. 카드번호·유효기간·인증 불가 카드·빌키 없음은 다시 보내도 같다.
+         */
+        val RETRYABLE_DECLINES = setOf("3095")
 
         /** 빌키 승인의 확정 거절. 주문번호 중복(P015·U112·A127)은 여기 없다 — 앞선 전송이 닿았다는 뜻일 수 있다. */
         val CHARGE_DECLINES = CARD_DECLINES + KEY_MISSING

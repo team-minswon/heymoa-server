@@ -137,8 +137,12 @@ data class ChargeApproved(
 ) : ChargeResult,
     ChargeLookupResult
 
-/** [keyMissing] 는 PG 가 빌링키가 없거나 지워졌다고 답한 거절이다(카드사 거절과 가른다). 어댑터가 자기 코드표로 정한다. */
-data class ChargeDeclined(val code: String, val keyMissing: Boolean = false) :
+/**
+ * [keyMissing] 는 PG 가 빌링키가 없거나 지워졌다고 답한 거절이다(카드사 거절과 가른다). [retryable] 은 같은 카드로 며칠 뒤 다시 청구하면
+ * 승인될 수 있는 거절이다(한도 초과처럼 일시적일 수 있는 카드사 거절, APP-1629). 둘 다 어댑터가 자기 코드표로 정한다. 조회·운영자 확인으로
+ * 확정된 거절은 원래 코드를 모르니 false 다.
+ */
+data class ChargeDeclined(val code: String, val keyMissing: Boolean = false, val retryable: Boolean = false) :
     ChargeResult,
     ChargeLookupResult
 

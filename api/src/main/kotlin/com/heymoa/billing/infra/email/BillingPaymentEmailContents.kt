@@ -238,7 +238,7 @@ class PaymentDeclinedEmailContent(private val templateEngine: SpringTemplateEngi
             setVariable("workspaceName", email.workspaceName)
             setVariable("amount", t.amount(email.amountKrw))
             setVariable("deadline", deadline)
-            setVariable("paragraphs", t.paragraphs(deadline))
+            setVariable("paragraphs", t.paragraphs(deadline, email.autoRetry))
             setVariable("seller", BillingMailText.seller(email.language))
         }
         return templateEngine.process(TEMPLATE, context).trim()
@@ -256,7 +256,7 @@ class PaymentDeclinedEmailContent(private val templateEngine: SpringTemplateEngi
                 "${t.amountLabel}: ${t.amount(email.amountKrw)}",
                 "${t.deadlineLabel}: $deadline",
                 "",
-            ) + t.paragraphs(deadline) +
+            ) + t.paragraphs(deadline, email.autoRetry) +
                 listOf("", "${t.actionLabel}: ${email.billingUrl}", BillingMailText.sellerText(email.language))
             ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
     }
