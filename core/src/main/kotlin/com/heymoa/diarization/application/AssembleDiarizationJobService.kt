@@ -43,7 +43,9 @@ class AssembleDiarizationJobService(
                 AssemblyFailure.Interrupted -> return settleInterruption(claimed)
 
                 AssemblyFailure.Other ->
-                    if (state.isDeletedWithNote(claimed.jobId)) {
+                    if (failure is Error) {
+                        throw failure
+                    } else if (state.isDeletedWithNote(claimed.jobId)) {
                         discardMergedOfDeletedNote(claimed)
                     } else {
                         concludeFailed(claimed, failure)

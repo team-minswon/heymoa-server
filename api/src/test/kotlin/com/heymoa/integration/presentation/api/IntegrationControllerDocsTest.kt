@@ -409,7 +409,7 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
             delete("/v1/workspaces/{workspaceId}/integrations/{provider}", DocsFixtures.WORKSPACE_ID, "GITHUB"),
         )
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("INTEGRATION_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "disconnectWorkspaceIntegration_IntegrationNotFoundException",

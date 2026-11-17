@@ -214,7 +214,7 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
 
         performWrite(SEGMENT_PATH, participantBody, note, DocsFixtures.SEGMENT_ID)
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("TRANSCRIPT_SEGMENT_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 errorDocument(
                     "assignAgentSegmentSpeaker_TranscriptSegmentNotFoundException",

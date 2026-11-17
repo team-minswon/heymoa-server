@@ -7,6 +7,7 @@ import com.heymoa.shared.application.ProductEvent
 import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
@@ -91,6 +92,11 @@ class InvitationEmailConsumer(
                     language = language,
                 ),
             )
+        } catch (e: EmailRejectedException) {
+            mailMetrics.failed(MailKind.INVITATION)
+            if (!e.byRecipient) throw e
+            log.info("초대 이메일 발송 건너뜀: invitationId={}, reason=recipient_invalid", invitationId)
+            return
         } catch (e: Exception) {
             mailMetrics.failed(MailKind.INVITATION)
             throw e

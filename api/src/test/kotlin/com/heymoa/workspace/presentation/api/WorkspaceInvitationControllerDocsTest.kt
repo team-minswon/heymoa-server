@@ -269,7 +269,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isTooManyRequests)
-            .andExpect(jsonPath("$.error.code").value("INVITATION_RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
             .andDo(
                 document(
                     identifier = "createWorkspaceInvitation_InvitationRateLimitedException",
@@ -540,7 +540,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isForbidden)
-            .andExpect(jsonPath("$.error.code").value("INVITATION_ACCESS_DENIED"))
+            .andExpect(jsonPath("$.error.code").value("FORBIDDEN"))
             .andDo(
                 document(
                     identifier = "acceptWorkspaceInvitation_InvitationAccessDeniedException",
@@ -849,7 +849,7 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
                 .accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isForbidden)
-            .andExpect(jsonPath("$.error.code").value("INVITATION_ACCESS_DENIED"))
+            .andExpect(jsonPath("$.error.code").value("FORBIDDEN"))
             .andDo(
                 errorDocument(
                     "declineWorkspaceInvitation_InvitationAccessDeniedException",

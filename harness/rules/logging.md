@@ -131,7 +131,7 @@ MDC 에 대상 식별자가 있으면 메시지에 그 키를 안 적은 줄도 
 표준 예는 `SesEmailSender.logFailure`입니다. `AwsServiceException`은 `statusCode`·`errorCode`·`awsRequestId`,
 `SdkException`은 `exception`·`causeException`만 `WARN`으로 남깁니다. SES 거부 메시지에 수신자 이메일이 들어갈 수 있어 예외를
 통째로 넘기지 않는 것입니다. 메일 발송 실패는 sender 한 곳만 남기고(`referenceId`·`recipientId`로 도메인 행을 찾습니다), 소비자는
-지표만 세고 다시 던집니다.
+지표만 세고 다시 던집니다. 큐 처리 실패 줄은 `SqsMessageListener` 한 곳이 남깁니다 — 메일 거절은 안 남기고, SDK·DB 예외는 `WARN`(`exception`), 그 밖은 `ERROR` + 스택입니다. spring-cloud-aws 의 `Error processing message` 는 `application.yml` 에서 끕니다.
 
 ## 폴링·스케줄러
 

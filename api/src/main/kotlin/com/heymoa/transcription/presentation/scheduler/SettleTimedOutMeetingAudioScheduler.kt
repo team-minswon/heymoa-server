@@ -29,6 +29,7 @@ class SettleTimedOutMeetingAudioScheduler(
             runCatching {
                 withLogContext(LogContext.NOTE_ID to ref.noteId) { settle.settle(ref.noteId, ref.sessionId, deadline) }
             }
+                .onFailure { if (it is Error) throw it }
                 .onFailure {
                     failed = true
                     val type = it.javaClass.simpleName

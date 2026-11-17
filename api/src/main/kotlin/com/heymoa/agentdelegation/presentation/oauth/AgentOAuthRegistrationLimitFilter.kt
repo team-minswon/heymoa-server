@@ -30,7 +30,7 @@ class AgentOAuthRegistrationLimitFilter(
             val retryAfter = limitHandler.tryAcquire(clientIpOf(request), clock.instant())
             if (retryAfter != null) {
                 response.setHeader(HttpHeaders.RETRY_AFTER, ((retryAfter.toMillis() + 999) / 1000).toString())
-                responseWriter.writeError(request, response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
+                responseWriter.writeError(request, response, AppErrorType.RATE_LIMITED)
                 return
             }
         }

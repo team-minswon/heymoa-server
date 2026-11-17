@@ -481,8 +481,8 @@ class NotificationControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isNotFound)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.success").value(false))
-            .andExpect(jsonPath("$.error.code").value("NOTIFICATION_NOT_FOUND"))
-            .andExpect(jsonPath("$.error.message").value("알림을 찾을 수 없습니다."))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+            .andExpect(jsonPath("$.error.message").value("요청한 내용을 찾을 수 없습니다."))
             .andDo(
                 document(
                     identifier = "markNotificationRead_NotificationNotFoundException",

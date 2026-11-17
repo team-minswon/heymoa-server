@@ -222,7 +222,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(delete("/v1/agent-delegations/{delegationId}", DELEGATION_ID))
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("AGENT_DELEGATION_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "revokeAgentDelegation_AgentDelegationNotFoundException",
@@ -335,7 +335,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(get("/v1/agent-delegations/{delegationId}/usages", DELEGATION_ID))
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("AGENT_DELEGATION_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "getAgentDelegationUsages_AgentDelegationNotFoundException",

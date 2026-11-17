@@ -163,7 +163,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
     fun `다른 워크스페이스의 임시 참여자는 넣을 수 없다`() {
         every { replaceNoteGuestParticipantsService(any()) } throws WorkspaceGuestNotFoundException()
 
-        performReplace().andDocumentReplaceError(404, "WORKSPACE_GUEST_NOT_FOUND", "WorkspaceGuestNotFoundException")
+        performReplace().andDocumentReplaceError(404, "NOT_FOUND", "WorkspaceGuestNotFoundException")
     }
 
     @Test

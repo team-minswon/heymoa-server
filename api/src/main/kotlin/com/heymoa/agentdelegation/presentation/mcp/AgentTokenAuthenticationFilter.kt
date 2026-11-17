@@ -10,16 +10,19 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.slf4j.LoggerFactory
+import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository
+import org.springframework.transaction.TransactionException
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.util.ContentCachingResponseWrapper
 import tools.jackson.databind.ObjectMapper
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /** 스프링 빈이 아닙니다. Boot 는 빈 Filter 를 모든 요청의 서블릿 필터로도 등록해서 [McpSecurityConfig] 가 `/mcp` 체인에만 끼웁니다. */
 class AgentTokenAuthenticationFilter(
@@ -44,27 +47,15 @@ class AgentTokenAuthenticationFilter(
             return
         }
         val now = clock.instant()
-        val delegation = bearerToken(request)?.let { resolveHandler.resolve(it, now) }
-        if (delegation == null) {
-            rejectUnauthorized(request, response)
-            return
-        }
-        val retryAfter = usageHandler.retryAfter(delegation.delegationId, now)
-        if (retryAfter != null) {
-            log.warn(
-                "외부 에이전트 요청 거절: delegationId={}, reason=rate_limited, retryAfterSeconds={}",
-                delegation.delegationId,
-                ceilSeconds(retryAfter),
-            )
-            response.setHeader(HttpHeaders.RETRY_AFTER, ceilSeconds(retryAfter).toString())
-            responseWriter.writeError(request, response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
-            return
-        }
-
-        if (!resolveHandler.markUsed(delegation.delegationId, now)) {
-            rejectUnauthorized(request, response)
-            return
-        }
+        val delegation = try {
+            admit(request, response, now)
+        } catch (e: DataAccessException) {
+            rejectUnavailable(request, response, e)
+            null
+        } catch (e: TransactionException) {
+            rejectUnavailable(request, response, e)
+            null
+        } ?: return
         authenticate(request, response, delegation)
         val usage = McpRequestUsage()
         request.setAttribute(McpRequestUsage.ACTIVE_DELEGATION_ATTRIBUTE, delegation)
@@ -72,10 +63,12 @@ class AgentTokenAuthenticationFilter(
         // MCP 는 없는 메서드·없는 도구를 HTTP 200 에 JSON-RPC 오류로 답해서 본문도 봅니다
         val cached = ContentCachingResponseWrapper(response)
         val startedAt = System.nanoTime()
+        var completed = false
         try {
             filterChain.doFilter(request, cached)
+            completed = true
         } finally {
-            val failed = usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
+            val failed = !completed || usage.toolFailed || cached.status >= 400 || hasJsonRpcError(cached)
             try {
                 usageHandler.record(
                     delegationId = delegation.delegationId,
@@ -90,6 +83,39 @@ class AgentTokenAuthenticationFilter(
             }
             cached.copyBodyToResponse()
         }
+    }
+
+    private fun admit(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        now: Instant,
+    ): ActiveAgentDelegation? {
+        val delegation = bearerToken(request)?.let { resolveHandler.resolve(it, now) }
+        if (delegation == null) {
+            rejectUnauthorized(request, response)
+            return null
+        }
+        val retryAfter = usageHandler.retryAfter(delegation.delegationId, now)
+        if (retryAfter != null) {
+            log.warn(
+                "외부 에이전트 요청 거절: delegationId={}, reason=rate_limited, retryAfterSeconds={}",
+                delegation.delegationId,
+                ceilSeconds(retryAfter),
+            )
+            response.setHeader(HttpHeaders.RETRY_AFTER, ceilSeconds(retryAfter).toString())
+            responseWriter.writeError(request, response, AppErrorType.RATE_LIMITED)
+            return null
+        }
+        if (!resolveHandler.markUsed(delegation.delegationId, now)) {
+            rejectUnauthorized(request, response)
+            return null
+        }
+        return delegation
+    }
+
+    private fun rejectUnavailable(request: HttpServletRequest, response: HttpServletResponse, e: RuntimeException) {
+        log.warn("외부 에이전트 요청 거절: uri={}, reason=unavailable, exception={}", request.requestURI, e.javaClass.simpleName)
+        responseWriter.writeError(request, response, AppErrorType.SERVICE_UNAVAILABLE)
     }
 
     private fun rejectUnauthorized(request: HttpServletRequest, response: HttpServletResponse) {

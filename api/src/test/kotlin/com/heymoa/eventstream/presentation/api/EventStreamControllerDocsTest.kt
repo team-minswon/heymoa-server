@@ -104,7 +104,7 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(get("/v1/events").accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON))
             .andExpect(status().isServiceUnavailable)
             .andExpect(header().string(HttpHeaders.RETRY_AFTER, "30"))
-            .andExpect(jsonPath("$.error.code").value("EVENT_STREAM_CAPACITY_EXCEEDED"))
+            .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"))
             .andDo(
                 document(
                     identifier = "subscribeUserEvents_EventStreamCapacityExceededException",
@@ -124,7 +124,7 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(get("/v1/events").accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON))
             .andExpect(status().isTooManyRequests)
-            .andExpect(jsonPath("$.error.code").value("EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
             .andDo(
                 document(
                     identifier = "subscribeUserEvents_EventStreamConnectionLimitExceededException",

@@ -19,6 +19,7 @@ class OnboardingMailScheduler(private val dispatch: DispatchOnboardingMailsServi
                 lastFailure = null
                 if (it > 0) log.info("첫 가입 안내 메일 접수 완료: count={}", it)
             }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("첫 가입 안내 메일 틱 실패: exception={}", type)

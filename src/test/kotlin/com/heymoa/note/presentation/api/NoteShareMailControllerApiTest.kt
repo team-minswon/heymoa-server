@@ -65,10 +65,10 @@ class NoteShareMailControllerApiTest(
     }
 
     @Test
-    fun `받는 사람이 11명이면 SHARE_MAIL_TOO_MANY_RECIPIENTS 다`() {
+    fun `받는 사람이 11명이면 SHARE_MAIL_INVALID_RECIPIENT 다`() {
         val recipients = List(NoteShareMail.MAX_RECIPIENTS + 1) { "r$it@example.com" }
 
-        rejected(send(fixtures.memberWithNote(), recipients = recipients), 400, "SHARE_MAIL_TOO_MANY_RECIPIENTS")
+        rejected(send(fixtures.memberWithNote(), recipients = recipients), 400, "SHARE_MAIL_INVALID_RECIPIENT")
     }
 
     @Test
@@ -94,7 +94,7 @@ class NoteShareMailControllerApiTest(
     }
 
     @Test
-    fun `한 시간 칸에 상한을 넘긴 발송은 SHARE_MAIL_RATE_LIMITED 다`() {
+    fun `한 시간 칸에 상한을 넘긴 발송은 RATE_LIMITED 다`() {
         val f = fixtures.memberWithNote()
         repeat(NoteShareMail.MAX_SENDS_PER_WINDOW) {
             sendNoteShareMail(
@@ -102,7 +102,7 @@ class NoteShareMailControllerApiTest(
             )
         }
 
-        send(f).statusCode(429).body("error.code", equalTo("SHARE_MAIL_RATE_LIMITED"))
+        send(f).statusCode(429).body("error.code", equalTo("RATE_LIMITED"))
 
         assertThat(mails.count()).isEqualTo(NoteShareMail.MAX_SENDS_PER_WINDOW.toLong())
     }
@@ -131,7 +131,7 @@ class NoteShareMailControllerApiTest(
     }
 
     @Test
-    fun `같은 노트의 다른 멤버가 보낸 메일은 SHARE_MAIL_NOT_FOUND 다`() {
+    fun `같은 노트의 다른 멤버가 보낸 메일은 NOT_FOUND 다`() {
         val f = fixtures.memberWithNote()
         val mailId = send(f).extract().path<String>("data.mailId")
         val colleague = fixtures.addMember(f.workspace)
@@ -139,11 +139,11 @@ class NoteShareMailControllerApiTest(
         given().cookie(cookieName(), accessToken(colleague))
             .get("/v1/notes/{noteId}/share-mails/{mailId}", f.noteId, mailId)
             .then().statusCode(404)
-            .body("error.code", equalTo("SHARE_MAIL_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
     }
 
     @Test
-    fun `다른 노트 경로로 부르면 SHARE_MAIL_NOT_FOUND 다`() {
+    fun `다른 노트 경로로 부르면 NOT_FOUND 다`() {
         val f = fixtures.memberWithNote()
         val mailId = send(f).extract().path<String>("data.mailId")
         val otherNote = requireNotNull(fixtures.note(f.project).id)
@@ -151,7 +151,7 @@ class NoteShareMailControllerApiTest(
         given().cookie(cookieName(), accessToken(f.user))
             .get("/v1/notes/{noteId}/share-mails/{mailId}", otherNote, mailId)
             .then().statusCode(404)
-            .body("error.code", equalTo("SHARE_MAIL_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
     }
 
     private fun rejected(response: ValidatableResponse, status: Int, code: String) {

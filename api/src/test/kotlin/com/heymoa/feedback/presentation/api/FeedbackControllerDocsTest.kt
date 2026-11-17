@@ -137,7 +137,7 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
                 .content("""{"kind":"OTHER","message":"안녕하세요"}"""),
         )
             .andExpect(status().isTooManyRequests)
-            .andExpect(jsonPath("$.error.code").value("FEEDBACK_RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
             .andDo(createError("createFeedback_FeedbackRateLimitedException"))
     }
 
@@ -208,7 +208,7 @@ class FeedbackControllerDocsTest : AbstractDocsTest() {
 
     private fun createResource(responseSchema: String) = resourceDetails().tag("Feedbacks").summary("문의·피드백 접수")
         .description(
-            "문의를 저장하고 운영 알림을 보낸다. 사용자당 시간당 5건까지이고, 넘기면 429(FEEDBACK_RATE_LIMITED)다. " +
+            "문의를 저장하고 운영 알림을 보낸다. 사용자당 시간당 5건까지이고, 넘기면 429(RATE_LIMITED)다. " +
                 "message 가 비었거나 1500자를 넘는 등 본문이 검증을 통과하지 못하면 400(BAD_REQUEST)이다.",
         )
         .requestSchema(Schema("CreateFeedbackRequest"))

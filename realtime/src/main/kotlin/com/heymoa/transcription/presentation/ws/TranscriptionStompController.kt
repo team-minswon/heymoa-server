@@ -13,8 +13,10 @@ import com.heymoa.transcription.application.exception.TranscriptionSessionNotAct
 import com.heymoa.transcription.presentation.ws.dto.TranscriptionServerMessage
 import org.slf4j.LoggerFactory
 import org.springframework.context.event.EventListener
+import org.springframework.messaging.converter.MessageConversionException
 import org.springframework.messaging.handler.annotation.DestinationVariable
 import org.springframework.messaging.handler.annotation.Header
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler
 import org.springframework.messaging.handler.annotation.MessageMapping
 import org.springframework.messaging.handler.annotation.Payload
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor
@@ -41,7 +43,7 @@ class TranscriptionStompController(
     fun connect(
         @DestinationVariable sessionId: String,
         @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
-        @Header("reply-id") replyId: String,
+        @Header("reply-id", required = false) replyId: String?,
         @Header(CLIENT_INSTANCE_ID_HEADER, required = false) clientInstanceId: String?,
         @Header(RESEND_FROM_SEQ_HEADER, required = false) resendFromSeq: String?,
         principal: Principal,
@@ -49,7 +51,16 @@ class TranscriptionStompController(
         @Header(DISCONNECTED_MS_HEADER, required = false) disconnectedMs: String? = null,
         @Header(PENDING_CHUNKS_HEADER, required = false) pendingChunks: String? = null,
     ) {
-        val normalizedReplyId = UUID.fromString(replyId).toString()
+        val normalizedReplyId = replyId?.let { runCatching { UUID.fromString(it).toString() }.getOrNull() }
+        if (normalizedReplyId == null) {
+            log.info(
+                "전사 STOMP 접속 거절: userId={}, sessionId={}, stompSessionId={}, reason=invalid_reply_id",
+                principal.name,
+                sessionId,
+                stompSessionId,
+            )
+            return
+        }
         val connection = Connection(sessionId, stompSessionId, normalizedReplyId)
         val existing = connections.putIfAbsent(stompSessionId, connection)
         if (existing != null) {
@@ -187,6 +198,28 @@ class TranscriptionStompController(
         withBoundConnection(stompSessionId, sessionId) {
             streamHandler.stop(sessionId, stompSessionId, command?.finalChunkSeq ?: NO_CHUNK_SENT)
         }
+    }
+
+    @MessageExceptionHandler(MessageConversionException::class)
+    fun unreadableCommand(
+        @Header(SimpMessageHeaderAccessor.SESSION_ID_HEADER) stompSessionId: String,
+        exception: MessageConversionException,
+    ) {
+        val connection = connections[stompSessionId]
+        log.info(
+            "전사 STOMP 명령 거절: sessionId={}, stompSessionId={}, exception={}, reason=unreadable_body",
+            connection?.transcriptionSessionId,
+            stompSessionId,
+            exception.javaClass.simpleName,
+        )
+        connection ?: return
+        send(
+            connection,
+            TranscriptionStreamEvent.Error(
+                TranscriptionStreamEvent.Code.INVALID_CLIENT_MESSAGE,
+                "읽을 수 없는 STOMP message입니다.",
+            ),
+        )
     }
 
     private fun parsePosition(chunkSeq: String?, captureSamples: String?): Pair<Int, Long>? {

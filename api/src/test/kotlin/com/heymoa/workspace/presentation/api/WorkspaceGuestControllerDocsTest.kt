@@ -257,7 +257,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performDelete()
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_GUEST_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(deleteErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
@@ -410,7 +410,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performRename(renameBody(DocsFixtures.GUEST_NAME))
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_GUEST_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(renameErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
@@ -651,7 +651,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performLink("link")
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(linkErrorDocument("WorkspaceMemberNotFoundException"))
     }
 
@@ -662,7 +662,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performLink("link")
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_GUEST_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(linkErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
@@ -673,7 +673,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performLink("link")
             .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("CONCURRENT_GUEST_LINK"))
+            .andExpect(jsonPath("$.error.code").value("CONFLICT"))
             .andDo(linkErrorDocument("ConcurrentGuestLinkException"))
     }
 
@@ -695,7 +695,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performLink("link-preview")
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_GUEST_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(previewErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
@@ -708,7 +708,7 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
 
         performLink("link-preview")
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(previewErrorDocument("WorkspaceMemberNotFoundException"))
     }
 

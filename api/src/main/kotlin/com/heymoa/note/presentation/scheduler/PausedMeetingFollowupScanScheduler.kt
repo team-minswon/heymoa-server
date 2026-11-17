@@ -16,6 +16,7 @@ class PausedMeetingFollowupScanScheduler(private val scan: ScanPausedMeetingFoll
     fun run() {
         runCatching { scan() }
             .onSuccess { lastFailure = null }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("중지 회의 후속 행 스캔 실패: exception={}", type)

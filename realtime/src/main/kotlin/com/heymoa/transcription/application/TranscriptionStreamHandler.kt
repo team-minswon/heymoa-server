@@ -604,7 +604,15 @@ class TranscriptionStreamHandler(
         attachment.startLogged("transcription-fold-${attachment.sessionId}") {
             attachment.durable?.finish(waits.flush)
             windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
-            val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }.getOrNull()
+            val endReason = runCatching { lifecycleHandler.closedReason(attachment.sessionId) }
+                .onFailure {
+                    log.warn(
+                        "전사 세션 종료 사유 조회 실패: sessionId={}, epoch={}, exception={}",
+                        attachment.sessionId,
+                        attachment.epoch,
+                        it.javaClass.simpleName,
+                    )
+                }.getOrNull()
             seal(attachment, finalChunkSeq = null, "fold", SealCause.closedBy(endReason))
             providerSentThrough.remove(attachment.sessionId)
             val chunks = attachment.chunks
@@ -678,7 +686,7 @@ class TranscriptionStreamHandler(
         message: String,
         detail: String,
     ) {
-        if (attachment.renewLeaseOrHeld() == LeaseState.SUPERSEDED) {
+        if (attachment.renewLeaseOrHeld { logLeaseFailure(attachment, it) } == LeaseState.SUPERSEDED) {
             log.info(
                 "전사 프로토콜 오류 무시: sessionId={}, epoch={}, errorCode={}, detail={}, reason=superseded",
                 attachment.sessionId,

@@ -7,6 +7,7 @@ import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
 import org.slf4j.LoggerFactory
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.withLock
 
 internal class HandoverReceiver(
@@ -38,6 +39,8 @@ internal class HandoverReceiver(
     @Volatile
     private var heardMs: Long? = null
 
+    private val lastFailures = ConcurrentHashMap<String, String>()
+
     private val pendingGaps = ArrayList<Triple<TranscriptGap.Kind, Long, Long>>()
 
     @Volatile
@@ -49,16 +52,18 @@ internal class HandoverReceiver(
         var reportedHeardMs: Long? = null
         while (true) {
             if (lock.withLock { cut == null }) {
-                runCatching { handoverHandler.handoverCut(sessionId, fromEpoch) }.getOrNull()?.let(::cutKnown)
+                polled("handover_cut") {
+                    handoverHandler.handoverCut(sessionId, fromEpoch)
+                }.getOrNull()?.let(::cutKnown)
             }
             val heardMs = heardMs
             if (heardMs != null && heardMs != reportedHeardMs && !attachment.isClaimed) {
-                runCatching { handoverHandler.recordHandoverHeard(sessionId, fromEpoch, epoch, heardMs) }
+                polled("record_heard") { handoverHandler.recordHandoverHeard(sessionId, fromEpoch, epoch, heardMs) }
                     .onSuccess { reportedHeardMs = heardMs }
             }
             val uncut = lock.withLock { cut == null }
             val fromStalledMs = if (uncut) {
-                runCatching { handoverHandler.handoverFromStalledMs(sessionId, fromEpoch) }.getOrNull()
+                polled("from_stalled") { handoverHandler.handoverFromStalledMs(sessionId, fromEpoch) }.getOrNull()
             } else {
                 null
             }
@@ -82,7 +87,7 @@ internal class HandoverReceiver(
                 release(force = forceRelease(cut != null, expired, streamOver, overdue))
                 released
             }
-            if (expired) runCatching { handoverHandler.abandonHandover(sessionId, fromEpoch) }
+            if (expired) polled("abandon") { handoverHandler.abandonHandover(sessionId, fromEpoch) }
             if (released) return@startLogged
             Thread.sleep(waits.poll.toMillis())
         }
@@ -100,7 +105,7 @@ internal class HandoverReceiver(
     fun awaitCut(until: Long) {
         while (System.nanoTime() < until) {
             if (lock.withLock { cut != null || released }) return
-            runCatching { handoverHandler.handoverCut(sessionId, fromEpoch) }.getOrNull()?.let {
+            polled("handover_cut") { handoverHandler.handoverCut(sessionId, fromEpoch) }.getOrNull()?.let {
                 cutKnown(it)
                 return
             }
@@ -108,7 +113,7 @@ internal class HandoverReceiver(
         }
     }
 
-    private fun lastTranscribed(): HandoverCut? = runCatching {
+    private fun lastTranscribed(): HandoverCut? = polled("last_transcribed") {
         handoverHandler.lastTranscribed(sessionId, lock.withLock { held.lastOrNull { !it.isMarker }?.endMs })
     }.getOrNull()
 
@@ -165,6 +170,22 @@ internal class HandoverReceiver(
         cut.atEnd,
         attachment.chunks.providerFromSamples?.let(attachment.chunks::meetingMsOf) ?: Long.MIN_VALUE,
     )
+
+    private fun <T> polled(step: String, call: () -> T): Result<T> = runCatching(call)
+        .onSuccess { lastFailures.remove(step) }
+        .onFailure {
+            val type = it.javaClass.simpleName
+            if (lastFailures.put(step, type) != type) {
+                log.warn(
+                    "넘겨받기 폴링 실패: sessionId={}, epoch={}, fromEpoch={}, step={}, exception={}",
+                    sessionId,
+                    epoch,
+                    fromEpoch,
+                    step,
+                    type,
+                )
+            }
+        }
 
     private fun cutKnown(cut: HandoverCut) {
         lock.withLock {

@@ -388,6 +388,9 @@ internal-api:
 logging:
   pattern:
     level: "%5p [%X{requestId:-}]"
+  level:
+    # spring-cloud-aws 가 리스너 실패마다 ERROR + 스택을 남긴다. 실패 줄은 SqsMessageListener 가 한 번 남긴다
+    io.awspring.cloud.sqs.listener.sink.AbstractMessageProcessingPipelineSink: OFF
 
 aws:
   sqs:

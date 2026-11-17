@@ -280,7 +280,7 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
     fun `회의 종료의 핵심 예외를 구분해 응답한다`() {
         val cases = listOf(
             ErrorCase(MeetingAlreadyEndedException(), 409, "MEETING_ALREADY_ENDED", "MeetingAlreadyEndedException"),
-            ErrorCase(MeetingNotStartedException(), 409, "MEETING_NOT_STARTED", "MeetingNotStartedException"),
+            ErrorCase(MeetingNotStartedException(), 409, "CONFLICT", "MeetingNotStartedException"),
             ErrorCase(MeetingRecordingException(), 409, "MEETING_RECORDING", "MeetingRecordingException"),
             ErrorCase(NoteNotFoundException(), 404, "NOTE_NOT_FOUND", "NoteNotFoundException"),
             ErrorCase(ProjectNotFoundException(), 404, "PROJECT_NOT_FOUND", "ProjectNotFoundException"),

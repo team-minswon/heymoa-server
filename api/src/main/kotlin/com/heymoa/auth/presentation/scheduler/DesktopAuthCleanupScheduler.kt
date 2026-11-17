@@ -9,5 +9,6 @@ class DesktopAuthCleanupScheduler(private val cleanupService: CleanupDesktopAuth
     @Scheduled(fixedDelayString = "\${auth.desktop.cleanup-delay:PT1M}")
     fun cleanup() {
         runCatching { cleanupService() }
+            .onFailure { if (it is Error) throw it }
     }
 }

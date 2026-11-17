@@ -187,7 +187,7 @@ internal class TranscriptionAttachment(
         return wanted
     }
 
-    fun renewLeaseOrHeld(onFailure: (Exception) -> Unit = {}): LeaseState = try {
+    fun renewLeaseOrHeld(onFailure: (Exception) -> Unit): LeaseState = try {
         lifecycleHandler.renewLease(sessionId, epoch)
     } catch (exception: Exception) {
         onFailure(exception)

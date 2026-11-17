@@ -11,6 +11,7 @@ import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.shared.application.WebLinks
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.shared.application.email.EmailSendPort
 import com.heymoa.shared.application.email.mailLanguage
 import com.heymoa.shared.domain.MailKind
@@ -120,6 +121,14 @@ class NoteResultMailConsumer(
             val failure = sendError
             if (failure != null) {
                 mailMetrics.failed(MailKind.NOTE_RESULT)
+                if (failure is EmailRejectedException && failure.byRecipient) {
+                    log.info(
+                        "회의 결과 메일 발송 건너뜀: mailId={}, targetUserId={}, reason=recipient_invalid",
+                        mailId,
+                        recipient.userId,
+                    )
+                    return Delivery.Skipped
+                }
             } else {
                 log.error("회의 결과 메일 기록 실패: mailId={}, reason=persist_failed", mailId, e)
             }

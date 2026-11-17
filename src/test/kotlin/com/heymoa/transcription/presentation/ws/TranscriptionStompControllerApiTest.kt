@@ -1,5 +1,6 @@
 package com.heymoa.transcription.presentation.ws
 
+import ch.qos.logback.classic.Level
 import com.heymoa.auth.application.UserAccessRevocationPort
 import com.heymoa.auth.infra.jwt.RealtimeTicketCodec
 import com.heymoa.note.domain.Note
@@ -8,6 +9,7 @@ import com.heymoa.support.AbstractApiTest
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.fixture.TranscriptSegmentStore
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.log.StackLogCapture
 import com.heymoa.support.soniox.MockSoniox
 import com.heymoa.support.stomp.TranscriptionSocket
 import com.heymoa.support.stomp.TranscriptionSocketClient
@@ -18,6 +20,9 @@ import io.restassured.RestAssured.given
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
+import org.springframework.http.MediaType
+import org.springframework.messaging.simp.stomp.StompHeaders
+import org.springframework.web.socket.messaging.WebSocketAnnotationMethodMessageHandler
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -180,6 +185,47 @@ class TranscriptionStompControllerApiTest(
                 awaitStatus(sessionId, token, "INTERRUPTED", "CLIENT_PROTOCOL_ERROR")
             }
         }
+    }
+
+    @Test
+    fun `reply-id 가 없거나 깨진 connect 와 읽을 수 없는 stop 은 처리되지 않은 예외 없이 거절한다`() {
+        val fixture = fixtures.memberWithNote()
+        val token = accessToken(fixture.user)
+        val sessionId = createSession(fixture.note, token)
+
+        StackLogCapture(WebSocketAnnotationMethodMessageHandler::class).use { spring ->
+            LogCapture(TranscriptionStompController::class).use { logs ->
+                connect(sessionId, token, ALLOWED_ORIGIN).use { socket ->
+                    socket.await("connected")
+                    val connect = "/app/transcription-sessions/$sessionId/connect"
+                    socket.sendRaw(StompHeaders().apply { destination = connect }, byteArrayOf())
+                    socket.sendRaw(
+                        StompHeaders().apply {
+                            destination = connect
+                            set("reply-id", "not-a-uuid")
+                        },
+                        byteArrayOf(),
+                    )
+                    socket.sendRaw(
+                        StompHeaders().apply {
+                            destination = "/app/transcription-sessions/$sessionId/stop"
+                            contentType = MediaType.APPLICATION_JSON
+                        },
+                        "{",
+                    )
+
+                    assertThat(socket.await("error")["code"].asString()).isEqualTo("INVALID_CLIENT_MESSAGE")
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                    while (logs.lines("전사 STOMP 접속 거절", Level.INFO).size < 2) {
+                        check(System.nanoTime() < deadline) { "깨진 reply-id 거절 줄이 남지 않았습니다." }
+                        Thread.sleep(20)
+                    }
+                    assertThat(logs.lines("전사 STOMP 명령 거절", Level.INFO)).hasSize(1)
+                }
+            }
+            assertThat(spring.events.filter { it.level == Level.ERROR }).isEmpty()
+        }
+        awaitStatus(sessionId, token, "ACTIVE", null)
     }
 
     @Test

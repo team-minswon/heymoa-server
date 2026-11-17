@@ -5,6 +5,7 @@ import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.domain.TranscriptToken
 import org.slf4j.LoggerFactory
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.withLock
@@ -42,6 +43,8 @@ internal class HandoverSender(
 
     private var lastFinalEndMs: Long? = null
 
+    private val lastFailures = ConcurrentHashMap<String, String>()
+
     fun open(): Boolean = try {
         handoverHandler.openHandover(sessionId, epoch)
     } catch (exception: Exception) {
@@ -58,7 +61,7 @@ internal class HandoverSender(
         // 인터럽트로 멈추지 않습니다 — 가상 스레드는 소켓 입출력 중 인터럽트되면 그 JDBC 연결을 닫습니다
         attachment.startLogged("transcription-handover-alive-$sessionId") {
             do {
-                runCatching { handoverHandler.markHandoverAlive(sessionId, epoch) }
+                polled("mark_alive") { handoverHandler.markHandoverAlive(sessionId, epoch) }
             } while (!done.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS))
         }
         return try {
@@ -72,13 +75,13 @@ internal class HandoverSender(
         val deadlines = cutDeadlines(reattachedAt, stopAt, waits)
         val succeeded = awaitSuccessor(deadlines.successorBy)
         val accepted = succeeded &&
-            runCatching { handoverHandler.handoverAccepted(sessionId, epoch) }.getOrDefault(false)
+            polled("accepted") { handoverHandler.handoverAccepted(sessionId, epoch) }.getOrDefault(false)
         val overlapStartedAt = System.nanoTime()
         if (accepted) {
             beginOverlap()
             val capAt = deadlines.capAt(overlapStartedAt)
             while (!socketClosed && System.nanoTime() < capAt) {
-                successorHeardMs = runCatching { handoverHandler.handoverHeard(sessionId, epoch) }.getOrNull()
+                successorHeardMs = polled("heard") { handoverHandler.handoverHeard(sessionId, epoch) }.getOrNull()
                 if (cutLatch.await(waits.poll.toMillis(), TimeUnit.MILLISECONDS)) break
             }
         }
@@ -115,12 +118,34 @@ internal class HandoverSender(
 
     private fun awaitSuccessor(deadline: Long): Boolean {
         while (!socketClosed && System.nanoTime() < deadline) {
-            val lease = attachment.renewLeaseOrHeld()
+            var failed = false
+            val lease = attachment.renewLeaseOrHeld {
+                failed = true
+                warnPollFailure("renew_lease", it)
+            }
+            if (!failed) lastFailures.remove("renew_lease")
             if (lease == LeaseState.SUPERSEDED) return true
             if (lease == LeaseState.CLOSED) return false
             Thread.sleep(waits.poll.toMillis())
         }
         return false
+    }
+
+    private fun <T> polled(step: String, call: () -> T): Result<T> = runCatching(call)
+        .onSuccess { lastFailures.remove(step) }
+        .onFailure { warnPollFailure(step, it) }
+
+    private fun warnPollFailure(step: String, exception: Throwable) {
+        val type = exception.javaClass.simpleName
+        if (lastFailures.put(step, type) != type) {
+            log.warn(
+                "겹쳐 넘기기 폴링 실패: sessionId={}, epoch={}, step={}, exception={}",
+                sessionId,
+                epoch,
+                step,
+                type,
+            )
+        }
     }
 
     private fun publish(cutMs: Long, atEnd: Boolean): Boolean {

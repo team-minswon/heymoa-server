@@ -235,7 +235,7 @@ class DesktopAuthControllerDocsTest : AbstractDocsTest() {
         every { admission.admit(any()) } throws DesktopLoginRateLimitedException(30)
         mockMvc.perform(post("/v1/auth/desktop/start").contentType(MediaType.APPLICATION_JSON).content(startBody()))
             .andExpect(status().isTooManyRequests)
-            .andExpect(jsonPath("$.error.code").value("DESKTOP_LOGIN_RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
             .andExpect { assertThat(it.response.getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("30") }
             .andDo(
                 document(
