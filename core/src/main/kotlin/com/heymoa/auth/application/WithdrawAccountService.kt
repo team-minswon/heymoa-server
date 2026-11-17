@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.interceptor.TransactionAspectSupport
 import java.time.Clock
+import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 @Service
@@ -57,24 +58,7 @@ class WithdrawAccountService(
         val user = users.findById(userId) ?: throw UserNotFoundException()
         if (user.isDeleted) return
 
-        val locked = plans.plan(userId).map { it.workspaceId }.sorted().associateWith { memberChange.lock(it) }
-        if (!users.isActive(userId)) return
-        val current = plans.plan(userId).associateBy { it.workspaceId }
-        if (!locked.keys.containsAll(current.keys)) throw DeletionPlanChangedException()
-        if (command.decisions.keys.any { it !in current && locked[it]?.isDeleting != true }) {
-            throw DeletionPlanChangedException()
-        }
-        val outcomes = current.values.map { item ->
-            val decision = command.decisions[item.workspaceId]
-            withdraw.apply(
-                locked.getValue(item.workspaceId),
-                userId,
-                item,
-                decision?.decision,
-                decision?.successorUserId,
-            )
-        }
-        members.flush()
+        val outcomes = settleWorkspaces(userId, command.decisions) ?: return
         if (store.hasOpenRecordingBy(userId)) throw RecordingInProgressException()
 
         val now = clock.instant()
@@ -82,13 +66,8 @@ class WithdrawAccountService(
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
             return
         }
-        invitations.expireAndForgetInvitee(userId, user.email, now)
-        sessions.revokeAllByUserId(userId, now)
-        desktopFlows.deleteByUserId(userId)
-        accounts.deleteByUserId(userId)
-        val days = user.createdAt
-            ?.let { ChronoUnit.DAYS.between(it.atZone(SERVICE_ZONE), now.atZone(SERVICE_ZONE)).toInt() }
-            ?.coerceAtLeast(0) ?: 0
+        revokeAccess(userId, user.email, now)
+        val days = accountAgeDays(user.createdAt, now)
         val reason = command.reasonCode
         reasons.record(
             reason,
@@ -128,6 +107,39 @@ class WithdrawAccountService(
             !command.reasonDetail.isNullOrBlank(),
         )
     }
+
+    private fun settleWorkspaces(userId: String, decisions: Map<String, Decision>): List<AccountDeletionAction>? {
+        val locked = plans.plan(userId).map { it.workspaceId }.sorted().associateWith { memberChange.lock(it) }
+        if (!users.isActive(userId)) return null
+        val current = plans.plan(userId).associateBy { it.workspaceId }
+        if (!locked.keys.containsAll(current.keys)) throw DeletionPlanChangedException()
+        if (decisions.keys.any { it !in current && locked[it]?.isDeleting != true }) {
+            throw DeletionPlanChangedException()
+        }
+        val outcomes = current.values.map { item ->
+            val decision = decisions[item.workspaceId]
+            withdraw.apply(
+                locked.getValue(item.workspaceId),
+                userId,
+                item,
+                decision?.decision,
+                decision?.successorUserId,
+            )
+        }
+        members.flush()
+        return outcomes
+    }
+
+    private fun revokeAccess(userId: String, email: String, now: Instant) {
+        invitations.expireAndForgetInvitee(userId, email, now)
+        sessions.revokeAllByUserId(userId, now)
+        desktopFlows.deleteByUserId(userId)
+        accounts.deleteByUserId(userId)
+    }
+
+    private fun accountAgeDays(createdAt: Instant?, now: Instant): Int = createdAt
+        ?.let { ChronoUnit.DAYS.between(it.atZone(SERVICE_ZONE), now.atZone(SERVICE_ZONE)).toInt() }
+        ?.coerceAtLeast(0) ?: 0
 
     data class Decision(val decision: WorkspaceWithdrawalDecision, val successorUserId: String?)
 
