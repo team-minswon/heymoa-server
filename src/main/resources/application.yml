@@ -31,7 +31,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      timeout: 2s
+      timeout: 10s
       # 켜 두면 Spring Data 가 JPA 저장소마다 「store assignment」 INFO 를 한 줄씩 찍는다
       repositories:
         enabled: false

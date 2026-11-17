@@ -349,6 +349,7 @@ com/heymoa/shared/infra/ai/HeymoaAiJson.kt 4 외부
 com/heymoa/shared/infra/email/SesEmailSender.kt 11 외부
 com/heymoa/shared/infra/posthog/PostHogProductEventSender.kt 1 외부
 com/heymoa/shared/infra/posthog/PostHogProperties.kt 1 외부
+com/heymoa/shared/infra/valkey/ValkeyClientConfig.kt 1 외부
 com/heymoa/transcription/application/AudioIngestHandler.kt 3 외부
 com/heymoa/transcription/application/AudioObjectRepository.kt 1 계약
 com/heymoa/transcription/application/DurableAudioWriter.kt 1 외부
