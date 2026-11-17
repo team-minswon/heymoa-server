@@ -1,13 +1,14 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizationApiResult
+import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.withLogContext
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
-import org.slf4j.MDC
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -35,54 +36,53 @@ class ReceiveDiarizationResultHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
-    fun receive(result: DiarizationApiResult, raw: String, origin: String): Boolean {
-        // **잠그는 순서는 `회의 → 잡` 이다.** 노트 삭제가 회의를 잠근 뒤 잡을 cascade 로 지우는데,
-        // 여기서 잡을 먼저 잠그고 turn 을 넣으면(FK 가 회의 행을 잡는다) 둘이 서로 물린다.
-        val job = jobRepository.findNoteIdByProviderJobId(result.jobId)
+    fun receive(result: DiarizationApiResult, raw: String, origin: String) {
+        val job = lockNoteThenJob(result.jobId) ?: run {
+            // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
+            log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
+            return
+        }
+        withLogContext(LogContext.NOTE_ID to job.noteId) { apply(job, result, raw, origin) }
+    }
+
+    private fun lockNoteThenJob(providerJobId: String): DiarizationJob? =
+        jobRepository.findNoteIdByProviderJobId(providerJobId)
             ?.let { noteRepository.findByIdForUpdate(it) }
-            ?.let { jobRepository.findByProviderJobIdForUpdate(result.jobId) }
-            ?: run {
-                // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
-                log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
-                return false
-            }
-        // 콜백 줄은 jobId 만 적는다. 노트 타임라인에 묶이게 noteId 를 싣는다(APP-1362). 지우는 것은 부르는 쪽이다 —
-        // webhook 은 요청 필터가, 워치독은 잡마다 감싼 withLogContext 가 되돌린다
-        MDC.put(LogContext.NOTE_ID, job.noteId)
+            ?.let { jobRepository.findByProviderJobIdForUpdate(providerJobId) }
+
+    private fun apply(job: DiarizationJob, result: DiarizationApiResult, raw: String, origin: String) {
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.isConcluded()) {
             log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)
-            return true
+            return
         }
-        if (!result.isTerminal()) return false
+        if (!result.isTerminal()) return
         // 상태만 받은 응답은 실제 빈 결과의 증거가 아닙니다. 워치독이 결과를 다시 조회합니다.
         val turns = result.output?.diarization
-        if (result.succeeded() && turns == null) return false
+        if (result.succeeded() && turns == null) return
 
-        // 여기부터는 이 결과로 잡을 종결합니다. 중복·미완 도착은 위에서 걸렀습니다
         metrics.resultReceived(origin)
         if (!job.keepRawResult(raw, origin, clock.instant())) {
             log.warn("화자 분리 원문 저장 건너뜀: jobId={}, bytes={}, reason=too_large", job.id, raw.toByteArray().size)
         }
 
         if (!result.succeeded()) {
-            // **화자가 없어도 확인 대기까지 간다.** 안 그러면 그 회의가 영영 멈춘다
             concludeJob.fail(job, "업체가 ${result.status} 로 끝냈습니다.", productEventReason = "vendor_failed")
             log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
-            return true
+            return
         }
 
         if (turns.isNullOrEmpty()) {
-            val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
+            val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId, emptyList())
             concludeJob.complete(job, mapped.segments, clock.instant())
             log.info("화자 분리 완료: jobId={}, turnCount=0", job.id)
-            return true
+            return
         }
 
         val plan = planFactory.of(job.noteId) ?: run {
             concludeJob.fail(job, "합본 계획을 다시 만들 수 없습니다.", productEventReason = "no_audio_plan")
             log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
-            return true
+            return
         }
 
         var ignoredTurns = 0
@@ -104,8 +104,7 @@ class ReceiveDiarizationResultHandler(
         )
         // turn 마다 남기면 업체가 어긋난 결과를 줄 때 줄이 turn 수만큼 는다. 개수만 한 줄로 남긴다
         if (ignoredTurns > 0) log.warn("합본 밖을 가리키는 turn 무시: jobId={}, count={}", job.id, ignoredTurns)
-        // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
-        val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
+        val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId, saved)
         concludeJob.complete(job, mapped.segments, clock.instant())
         log.info(
             "화자 분리 완료: jobId={}, savedTurnCount={}, turnCount={}, mappedCount={}",
@@ -114,7 +113,6 @@ class ReceiveDiarizationResultHandler(
             turns.size,
             mapped.mappedCount,
         )
-        return true
     }
 
     /** 업체는 초 단위 실수로 준다. */

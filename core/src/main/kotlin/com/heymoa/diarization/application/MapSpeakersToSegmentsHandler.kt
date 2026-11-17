@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.DiarizationSegmentMapping
+import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerOverlap
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import org.slf4j.LoggerFactory
@@ -17,20 +18,15 @@ import org.springframework.transaction.annotation.Transactional
  * 같은 매핑을 한다 (rule `architecture`).
  */
 @Component
-class MapSpeakersToSegmentsHandler(
-    private val turnRepository: DiarizationTurnRepository,
-    private val segmentRepository: TranscriptSegmentRepository,
-) {
+class MapSpeakersToSegmentsHandler(private val segmentRepository: TranscriptSegmentRepository) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     /**
      * @return 실제 읽은 전사 전체의 검사 결과와 화자가 붙은 발화 수입니다.
      */
     @Transactional
-    fun map(diarizationJobId: String, noteId: String): Result {
-        val turns = turnRepository.findAllByJobId(diarizationJobId).map {
-            SpeakerOverlap.Turn(it.speakerLabel, it.startedAtMs, it.endedAtMs)
-        }
+    fun map(diarizationJobId: String, noteId: String, savedTurns: List<DiarizationTurn>): Result {
+        val turns = savedTurns.map { SpeakerOverlap.Turn(it.speakerLabel, it.startedAtMs, it.endedAtMs) }
         val segments = segmentRepository.findAllByNoteIdOrderByStartedAtMs(noteId)
         val results = mutableListOf<DiarizationSegmentMapping>()
         var mapped = 0

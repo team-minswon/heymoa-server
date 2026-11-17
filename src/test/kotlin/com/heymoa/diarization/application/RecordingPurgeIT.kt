@@ -115,7 +115,7 @@ class RecordingPurgeIT(
     fun `웹훅으로 성공을 받으면 녹음만 지우고 공유 PDF 는 남긴다`() {
         val job = submitted("p-ok")
 
-        assertThat(receive.receive(succeeded("p-ok"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isTrue()
+        receive.receive(succeeded("p-ok"), "{}", DiarizationJob.ORIGIN_WEBHOOK)
 
         assertConcludedOnce(job)
         assertDispatchLeavesOnlyNonRecording(job.noteId)
@@ -232,7 +232,7 @@ class RecordingPurgeIT(
             { receive.receive(succeeded("p-dup"), "{}", DiarizationJob.ORIGIN_POLL) },
         )
 
-        assertThat(results).allSatisfy { assertThat(it.getOrThrow()).isTrue() }
+        assertThat(results).allSatisfy { it.getOrThrow() }
         assertConcludedOnce(job)
     }
 
@@ -260,7 +260,7 @@ class RecordingPurgeIT(
                 entityManager.flush()
             },
             blocked = {
-                assertThat(receive.receive(succeeded("p-deleted"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isFalse()
+                receive.receive(succeeded("p-deleted"), "{}", DiarizationJob.ORIGIN_WEBHOOK)
             },
         )
 
@@ -281,7 +281,7 @@ class RecordingPurgeIT(
 
         commitBehind(
             transactionManager,
-            held = { assertThat(receive.receive(succeeded("p-first"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isTrue() },
+            held = { receive.receive(succeeded("p-first"), "{}", DiarizationJob.ORIGIN_WEBHOOK) },
             blocked = { deleteNote(f.userId, f.noteId) },
         )
 
