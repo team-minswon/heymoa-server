@@ -124,17 +124,7 @@ class AgentChatStreamPump(
                 return
             }
             for (frame in frames) {
-                if (frame.name in AgentChatEventNames.SETTLING) {
-                    runCatching { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) }
-                        .onFailure {
-                            log.warn(
-                                "턴 정산 실패: chatId={}, turnId={}, exception={}",
-                                chatId,
-                                turnId,
-                                it.javaClass.simpleName,
-                            )
-                        }
-                }
+                if (frame.name in AgentChatEventNames.SETTLING) settleOrLog(chatId, turnId)
                 if (!send(emitter, frameOf(frame))) return
                 cursor = frame.id
                 lastSentAt = System.nanoTime()
@@ -156,6 +146,13 @@ class AgentChatStreamPump(
                 return
             }
         }
+    }
+
+    private fun settleOrLog(chatId: String, turnId: String) {
+        runCatching { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) }
+            .onFailure {
+                log.warn("턴 정산 실패: chatId={}, turnId={}, exception={}", chatId, turnId, it.javaClass.simpleName)
+            }
     }
 
     private fun closeIfSettled(chatId: String, turnId: String, emitter: SseEmitter): Boolean {
