@@ -23,7 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-/** 화자 분리 묶음의 모델 ↔ 엔티티 저장 규약(APP-948)을 지킨다. 새 Spring 컨텍스트를 띄우지 않는다. */
+/** 화자 분리 묶음의 모델 ↔ 엔티티 저장 규약을 지킨다. 새 Spring 컨텍스트를 띄우지 않는다. */
 class DiarizationRepositoryIT(
     private val jobs: DiarizationJobRepository,
     private val turns: DiarizationTurnRepository,

@@ -4,7 +4,6 @@
   <title th:text="${t.title}">HeyMoa 회의록</title>
 </head>
 <body>
-<!--/* 회의록 PDF 를 붙인 공유. 보낸 사람의 메시지는 th:text 가 이스케이프하고 pre-wrap 이 줄바꿈을 살린다. 버튼은 없다 */-->
 <div th:fragment="mailBody">
   <div th:if="${message != null}" class="mail-ink" style="white-space:pre-wrap;margin:0 0 24px;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.75;color:#0c0a09"
        th:text="${message}">메시지</div>

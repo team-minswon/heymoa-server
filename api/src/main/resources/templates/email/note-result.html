@@ -4,7 +4,6 @@
   <title th:text="${t.title}">HeyMoa 회의 결과</title>
 </head>
 <body>
-<!--/* 사람이 요청해 에이전트가 쓴 회의 결과. 본문은 평문이라 th:text 가 이스케이프하고 pre-wrap 이 줄바꿈을 살린다 */-->
 <div th:fragment="mailBody">
   <div class="mail-ink" style="white-space:pre-wrap;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.75;color:#0c0a09"
        th:text="${message}">본문</div>

@@ -63,7 +63,7 @@ class DiarizationJobStateHandlerIT(
 
     /**
      * 삭제가 노트를 지워 CASCADE 가 잡 행을 쥔 채 커밋 전이다. 제출 시작은 그 뒤에 줄 서고, 커밋 뒤에는 「노트 삭제됨」을 받아야
-     * 삭제된 회의 녹음을 업체에 안 낸다(APP-1390).
+     * 삭제된 회의 녹음을 업체에 안 낸다.
      */
     @Test
     fun `노트 삭제 뒤에 줄 선 제출 시작은 노트 삭제됨을 받는다`() {
@@ -110,7 +110,7 @@ class DiarizationJobStateHandlerIT(
         assertThat(jobRepository.findById(claimed.jobId)?.stage).isEqualTo(DiarizationStage.ASSEMBLING)
     }
 
-    /** 업체 호출 도중 작업자가 죽은 잡. 다시 집으면 두 번 내므로 집지 않고, 워치독이 실패로 마감한다(APP-757 과 같은 판정). */
+    /** 업체 호출 도중 작업자가 죽은 잡. 다시 집으면 두 번 내므로 집지 않고, 워치독이 실패로 마감한다. */
     @Test
     fun `제출 중에 죽은 잡은 다시 집히지 않고 실패로 마감된다`() {
         val (_, claimed) = mergedJobOfMemberNote()

@@ -29,7 +29,7 @@ import java.time.Duration
 
 /**
  * 화자 분리가 결과(성공·실패)를 받는 종결 전이마다 그 회의의 녹음 삭제 의도가 같은 트랜잭션에 **한 번** 쓰이고, 디스패처가 녹음 접두어만
- * 지우는지 본다 (APP-1374). 녹음 삭제는 웹훅 본문이 아니라 잡 행의 종결에 묶여 있어 중복 웹훅·늦은 실패·노트 삭제와 겹쳐도 한 번이다.
+ * 지우는지 본다. 녹음 삭제는 웹훅 본문이 아니라 잡 행의 종결에 묶여 있어 중복 웹훅·늦은 실패·노트 삭제와 겹쳐도 한 번이다.
  */
 class RecordingPurgeIT(
     private val receive: ReceiveDiarizationResultHandler,

@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test
 
 /**
  * 화자 패널을 만드는 자리. **사람이 보는 값이 무엇에서 나오는지**와, 그것을 만드느라
- * 얼마나 읽는지를 같이 본다 (APP-680). 대표 발화·상태 접기 같은 규칙은 [DiarizationViewHandlerTest] 가 본다.
+ * 얼마나 읽는지를 같이 본다. 대표 발화·상태 접기 같은 규칙은 [DiarizationViewHandlerTest] 가 본다.
  */
 class DiarizationViewHandlerIT(
     private val view: DiarizationViewHandler,
@@ -60,7 +60,7 @@ class DiarizationViewHandlerIT(
 
     /**
      * **화자 패널이 쓰는 값은 넷뿐이다** — 식별자·화자 딱지·시작·종료. 그런데 발화를 엔티티로
-     * 읽으면 `text` 와 `tokens`(jsonb) 까지 딸려 온다 (APP-680).
+     * 읽으면 `text` 와 `tokens`(jsonb) 까지 딸려 온다.
      *
      * **이 검사가 지키는 것은 「엔티티로 안 만든다」 하나다.** projection 에 열을 다시 더해도
      * 적재 수는 0 이라 안 빨개진다 — 열 수를 지키려면 생성 SQL 을 되읽어야 하고 그건 거울이다
@@ -84,7 +84,7 @@ class DiarizationViewHandlerIT(
             fun loaded(type: Class<*>) = statistics.getEntityStatistics(type.name).loadCount
             assertThat(loaded(TranscriptSegmentEntity::class.java)).isEqualTo(0L)
             assertThat(loaded(DiarizationTurnEntity::class.java)).isEqualTo(0L)
-            // 잡을 엔티티로 읽으면 화면이 안 쓰는 `raw_result`(최대 2MB)까지 딸려 온다 (APP-682)
+            // 잡을 엔티티로 읽으면 화면이 안 쓰는 `raw_result`(최대 2MB)까지 딸려 온다
             assertThat(loaded(DiarizationJobEntity::class.java)).isEqualTo(0L)
         } finally {
             statistics.isStatisticsEnabled = enabled

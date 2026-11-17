@@ -18,7 +18,7 @@ import java.time.Instant
 class SendInquiryAnsweredMailServiceTest :
     DescribeSpec({
         describe("문의 답변 메일은") {
-            it("탈퇴한 사람에게 보내지 않는다(PRO-69)") {
+            it("탈퇴한 사람에게 보내지 않는다") {
                 val now = Instant.parse("2026-10-23T00:00:00Z")
                 val feedbacks = mockk<FeedbackRepository> {
                     every { findById("F") } returns
@@ -44,7 +44,7 @@ class SendInquiryAnsweredMailServiceTest :
                 verify(exactly = 0) { sender.send(any()) }
             }
 
-            it("발송 직전에 읽은 문의 원문과 답변을 싣는다(APP-1410)") {
+            it("발송 직전에 읽은 문의 원문과 답변을 싣는다") {
                 val now = Instant.parse("2026-10-23T00:00:00Z")
                 val feedbacks = mockk<FeedbackRepository> {
                     every { findById("F") } returns
