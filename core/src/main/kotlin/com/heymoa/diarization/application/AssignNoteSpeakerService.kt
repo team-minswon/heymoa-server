@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
+import com.heymoa.diarization.domain.LabelAssignment
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.transcription.application.dto.NoteTranscript
 import org.springframework.stereotype.Service
@@ -31,9 +32,7 @@ class AssignNoteSpeakerService(
         userId: String,
         noteId: String,
         label: String,
-        targetParticipantId: String? = null,
-        targetUserId: String? = null,
-        targetGuestId: String? = null,
+        assignment: LabelAssignment,
     ): NoteTranscript.Diarization {
         // **노트에 닿는 워크스페이스 멤버면 누구나 고친다.** 참석 여부로 묶지 않는다 —
         // 회의록을 정리하는 사람이 그 회의에 안 들어간 경우가 흔하고, 묶으면 그 사람이
@@ -56,9 +55,7 @@ class AssignNoteSpeakerService(
             noteId = noteId,
             diarization = diarization,
             label = label,
-            targetParticipantId = targetParticipantId,
-            targetUserId = targetUserId,
-            targetGuestId = targetGuestId,
+            assignment = assignment,
         )
         return diarizationView.of(noteId)
     }

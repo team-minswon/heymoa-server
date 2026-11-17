@@ -4,6 +4,8 @@ import com.heymoa.diarization.application.dto.SpeakerAssignmentCommand
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.note.application.NoteParticipantRepository
@@ -107,7 +109,7 @@ class AssignNoteSpeakerServiceIT(
     @Test
     fun `한 번에 지정해도 본문에 없는 라벨의 확정은 그대로 남는다`() {
         // C 를 「참석자 중에 없다」로 먼저 확정해 둔다.
-        assignNoteSpeaker(callerId, noteId, "C")
+        assignNoteSpeaker(callerId, noteId, "C", LabelAssignment.NotAnAttendee)
         assertThat(speakers().getValue("C").confirmed).isTrue()
         val guestParticipantId = addGuest("박서준")
 
@@ -115,8 +117,8 @@ class AssignNoteSpeakerServiceIT(
             callerId,
             noteId,
             listOf(
-                SpeakerAssignmentCommand("A", participantId = callerParticipantId),
-                SpeakerAssignmentCommand("B", participantId = guestParticipantId),
+                SpeakerAssignmentCommand("A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId))),
+                SpeakerAssignmentCommand("B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId))),
             ),
         )
 
@@ -129,7 +131,8 @@ class AssignNoteSpeakerServiceIT(
     /** 같은 본문을 두 번 보내면 결과가 같다. 네트워크 재시도가 상태를 흔들면 안 된다. */
     @Test
     fun `같은 본문을 두 번 보내도 결과가 같다`() {
-        val assignments = listOf(SpeakerAssignmentCommand("A", participantId = callerParticipantId))
+        val assignments =
+            listOf(SpeakerAssignmentCommand("A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId))))
 
         assignNoteSpeakers(callerId, noteId, assignments)
         val first = speakers().getValue("A")
@@ -147,8 +150,8 @@ class AssignNoteSpeakerServiceIT(
                 callerId,
                 noteId,
                 listOf(
-                    SpeakerAssignmentCommand("A", participantId = callerParticipantId),
-                    SpeakerAssignmentCommand("Z", participantId = callerParticipantId),
+                    SpeakerAssignmentCommand("A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId))),
+                    SpeakerAssignmentCommand("Z", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId))),
                 ),
             )
         }.isInstanceOf(com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException::class.java)
@@ -164,7 +167,7 @@ class AssignNoteSpeakerServiceIT(
     fun `임시 참여자를 화자에 붙이면 화자 목록에 그 이름이 나온다`() {
         val guestParticipantId = addGuest("박서준")
 
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
 
         with(speakers().getValue("B")) {
             assertThat(assignedParticipantId).isEqualTo(guestParticipantId)
@@ -177,7 +180,7 @@ class AssignNoteSpeakerServiceIT(
     @Test
     fun `임시 참여자 이름을 바꿔도 화자 지정과 참석자 연결이 그대로다`() {
         val guestParticipantId = addGuest("박서준")
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
         val guestId =
             requireNotNull(participantHandler.resolve(noteId).single { it.participantId == guestParticipantId }.guestId)
         val admin = requireNotNull(
@@ -198,7 +201,7 @@ class AssignNoteSpeakerServiceIT(
 
     @Test
     fun `계정 참여자를 붙이면 참여 기록과 이름이 함께 나온다`() {
-        assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
         with(speakers().getValue("A")) {
             assertThat(assignedParticipantId).isEqualTo(callerParticipantId)
@@ -212,7 +215,7 @@ class AssignNoteSpeakerServiceIT(
      */
     @Test
     fun `계정으로 가리켜도 참여 기록으로 붙는다`() {
-        assignNoteSpeaker(callerId, noteId, "A", targetUserId = callerId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.User(callerId)))
 
         assertThat(speakers().getValue("A").assignedParticipantId)
             .isEqualTo(callerParticipantId)
@@ -229,9 +232,9 @@ class AssignNoteSpeakerServiceIT(
     @Test
     fun `같은 임시 참여자를 여러 화자에 붙일 수 있다`() {
         val guestParticipantId = addGuest("박서준")
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
 
-        assignNoteSpeaker(callerId, noteId, "C", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(callerId, noteId, "C", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
 
         val speakers = speakers()
         assertThat(speakers.getValue("C").assignedParticipantId).isEqualTo(guestParticipantId)
@@ -244,9 +247,9 @@ class AssignNoteSpeakerServiceIT(
     /** 계정 있는 멤버도 같다 — 유니크가 참여 기록 기준이라 계정 여부를 안 가렸다. */
     @Test
     fun `같은 멤버도 여러 화자를 맡을 수 있다`() {
-        assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
         val speakers = speakers()
         assertThat(speakers.getValue("A").assignedParticipantId).isEqualTo(callerParticipantId)
@@ -256,7 +259,7 @@ class AssignNoteSpeakerServiceIT(
     /** 「붙은 사람 없음」은 사람이 확정한 답이라 참여자를 바꿔도 지워지면 안 된다. */
     @Test
     fun `붙은 사람 없음으로 확정한 화자는 임시 참여자를 더해도 남는다`() {
-        assignNoteSpeaker(callerId, noteId, "C")
+        assignNoteSpeaker(callerId, noteId, "C", LabelAssignment.NotAnAttendee)
 
         addGuest("박서준")
 
@@ -274,28 +277,17 @@ class AssignNoteSpeakerServiceIT(
             participantRepository.saveAll(listOf(NoteParticipant.member(other.noteId, other.userId))).single().id,
         )
 
-        assertThatThrownBy { assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = outsider) }
-            .isInstanceOf(ParticipantNotInNoteException::class.java)
-    }
-
-    @Test
-    fun `참여 기록과 계정을 함께 보내면 거절한다`() {
         assertThatThrownBy {
-            assignNoteSpeaker(
-                callerId,
-                noteId,
-                "A",
-                targetParticipantId = callerParticipantId,
-                targetUserId = callerId,
-            )
-        }.isInstanceOf(IllegalArgumentException::class.java)
+            assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(outsider)))
+        }
+            .isInstanceOf(ParticipantNotInNoteException::class.java)
     }
 
     /** 만든 임시 참여자가 참여자 목록에도 곧바로 보여야 화면이 후보로 세울 수 있다. */
     @Test
     fun `화자에 붙인 임시 참여자가 참여자 목록에도 있다`() {
         val guestParticipantId = addGuest("박서준")
-        assignNoteSpeaker(callerId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
 
         val participants = participantHandler.resolve(noteId)
 
@@ -312,7 +304,7 @@ class AssignNoteSpeakerServiceIT(
     fun `참석자가 아닌 멤버도 화자를 바꾼다`() {
         val outsider = requireNotNull(fixtures.addMember(workspaceFixture.workspace).id)
 
-        assignNoteSpeaker(outsider, noteId, "A", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(outsider, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
         assertThat(speakers().getValue("A").assignedParticipantId).isEqualTo(callerParticipantId)
     }
@@ -323,7 +315,7 @@ class AssignNoteSpeakerServiceIT(
         val stranger = requireNotNull(fixtures.user().id)
 
         assertThatThrownBy {
-            assignNoteSpeaker(stranger, noteId, "A", targetParticipantId = callerParticipantId)
+            assignNoteSpeaker(stranger, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
@@ -336,7 +328,7 @@ class AssignNoteSpeakerServiceIT(
         val outsider = requireNotNull(fixtures.addMember(workspaceFixture.workspace).id)
         assertThat(participantRepository.findByNoteIdAndUserId(noteId, outsider)).isNull()
 
-        assignNoteSpeaker(callerId, noteId, "A", targetUserId = outsider)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.User(outsider)))
 
         val joined = requireNotNull(participantRepository.findByNoteIdAndUserId(noteId, outsider))
         assertThat(speakers().getValue("A").assignedParticipantId).isEqualTo(joined.id)
@@ -347,8 +339,8 @@ class AssignNoteSpeakerServiceIT(
     fun `같은 멤버를 두 화자에 붙여도 참여 기록은 하나만 생긴다`() {
         val outsider = requireNotNull(fixtures.addMember(workspaceFixture.workspace).id)
 
-        assignNoteSpeaker(callerId, noteId, "A", targetUserId = outsider)
-        assignNoteSpeaker(callerId, noteId, "B", targetUserId = outsider)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.User(outsider)))
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.User(outsider)))
 
         val joined = requireNotNull(participantRepository.findByNoteIdAndUserId(noteId, outsider))
         assertThat(participantRepository.findAllByNoteId(noteId).filter { it.userId == outsider }).hasSize(1)
@@ -369,7 +361,7 @@ class AssignNoteSpeakerServiceIT(
         )
         assertThat(participantRepository.findByNoteIdAndGuestId(noteId, guestId)).isNull()
 
-        assignNoteSpeaker(callerId, noteId, "A", targetGuestId = guestId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Guest(guestId)))
 
         val joined = requireNotNull(participantRepository.findByNoteIdAndGuestId(noteId, guestId))
         assertThat(speakers().getValue("A").assignedParticipantId).isEqualTo(joined.id)
@@ -385,7 +377,7 @@ class AssignNoteSpeakerServiceIT(
         )
 
         assertThatThrownBy {
-            assignNoteSpeaker(callerId, noteId, "A", targetGuestId = guestId)
+            assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Guest(guestId)))
         }.isInstanceOf(ParticipantNotInNoteException::class.java)
 
         assertThat(participantRepository.findByNoteIdAndGuestId(noteId, guestId)).isNull()
@@ -397,7 +389,7 @@ class AssignNoteSpeakerServiceIT(
         val stranger = requireNotNull(fixtures.user().id)
 
         assertThatThrownBy {
-            assignNoteSpeaker(callerId, noteId, "A", targetUserId = stranger)
+            assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.User(stranger)))
         }.isInstanceOf(ParticipantNotInNoteException::class.java)
 
         assertThat(participantRepository.findByNoteIdAndUserId(noteId, stranger)).isNull()

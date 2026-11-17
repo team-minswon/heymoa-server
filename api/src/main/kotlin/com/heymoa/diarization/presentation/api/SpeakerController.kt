@@ -4,6 +4,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.common.presentation.api.security.UserPrincipal
 import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
+import com.heymoa.diarization.application.UnassignSegmentSpeakerService
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.diarization.presentation.api.dto.AssignSegmentSpeakerRequest
 import com.heymoa.diarization.presentation.api.dto.AssignSpeakerRequest
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController
 class SpeakerController(
     private val assignNoteSpeaker: AssignNoteSpeakerService,
     private val assignSegmentSpeaker: AssignSegmentSpeakerService,
+    private val unassignSegmentSpeaker: UnassignSegmentSpeakerService,
 ) {
     /**
      * **이것이 「이 화자의 모든 발화에 적용」이다.** 이 라벨에 달린 발화 단위 지정을 함께
@@ -45,9 +47,7 @@ class SpeakerController(
             userId = principal.userId,
             noteId = noteId,
             label = label,
-            targetParticipantId = request.participantId,
-            targetUserId = request.userId,
-            targetGuestId = request.guestId,
+            assignment = request.toAssignment(),
         )
         return ResponseEntity.ok(AppResponse.success(SpeakerListResponse.from(diarization)))
     }
@@ -67,14 +67,12 @@ class SpeakerController(
         @PathVariable segmentId: String,
         @RequestBody @Valid request: AssignSegmentSpeakerRequest,
     ): ResponseEntity<AppResponse<SegmentSpeakerResponse>> {
-        val speaker = assignSegmentSpeaker(
-            userId = principal.userId,
-            noteId = noteId,
-            segmentId = segmentId,
-            targetParticipantId = request.participantId,
-            targetUserId = request.userId,
-            targetGuestId = request.guestId,
-        )
+        val target = request.toTarget()
+        val speaker = if (target == null) {
+            unassignSegmentSpeaker(principal.userId, noteId, segmentId)
+        } else {
+            assignSegmentSpeaker(principal.userId, noteId, segmentId, target)
+        }
         return ResponseEntity.ok(AppResponse.success(SegmentSpeakerResponse.from(speaker)))
     }
 }

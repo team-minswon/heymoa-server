@@ -5,6 +5,8 @@ import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundExc
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.NoteParticipantRepository
 import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
@@ -32,6 +34,7 @@ import java.time.Instant
  */
 class AssignSegmentSpeakerServiceIT(
     private val assignSegmentSpeaker: AssignSegmentSpeakerService,
+    private val unassignSegmentSpeaker: UnassignSegmentSpeakerService,
     private val assignNoteSpeaker: AssignNoteSpeakerService,
     private val createGuestParticipant: CreateNoteGuestParticipantService,
     private val participantRepository: NoteParticipantRepository,
@@ -103,7 +106,7 @@ class AssignSegmentSpeakerServiceIT(
     fun `한 발화에만 붙이면 같은 라벨의 다른 발화는 그대로다`() {
         val guest = addGuest("박서준")
 
-        assignSegmentSpeaker(callerId, noteId, secondA, guest)
+        assignSegmentSpeaker(callerId, noteId, secondA, SpeakerTarget.Participant(guest))
 
         assertThat(overrides()[secondA]).isEqualTo(guest)
         assertThat(overrides()[firstA]).isNull()
@@ -113,9 +116,9 @@ class AssignSegmentSpeakerServiceIT(
     @Test
     fun `다시 부르면 같은 발화의 대상만 바뀐다`() {
         val guest = addGuest("박서준")
-        assignSegmentSpeaker(callerId, noteId, secondA, guest)
+        assignSegmentSpeaker(callerId, noteId, secondA, SpeakerTarget.Participant(guest))
 
-        assignSegmentSpeaker(callerId, noteId, secondA, callerParticipantId)
+        assignSegmentSpeaker(callerId, noteId, secondA, SpeakerTarget.Participant(callerParticipantId))
 
         assertThat(overrides()[secondA]).isEqualTo(callerParticipantId)
     }
@@ -127,9 +130,9 @@ class AssignSegmentSpeakerServiceIT(
     @Test
     fun `개별 지정을 해제하면 다시 라벨을 따른다`() {
         val guest = addGuest("박서준")
-        assignSegmentSpeaker(callerId, noteId, secondA, guest)
+        assignSegmentSpeaker(callerId, noteId, secondA, SpeakerTarget.Participant(guest))
 
-        val result = assignSegmentSpeaker(callerId, noteId, secondA, null)
+        val result = unassignSegmentSpeaker(callerId, noteId, secondA)
 
         assertThat(result.assignedParticipantId).isNull()
         assertThat(overrides()[secondA]).isNull()
@@ -138,7 +141,7 @@ class AssignSegmentSpeakerServiceIT(
     /** 없는 것을 해제해도 조용히 넘어간다 — 두 번 눌러 500 이 나면 안 된다. */
     @Test
     fun `개별 지정이 없는 발화를 해제해도 오류가 아니다`() {
-        val result = assignSegmentSpeaker(callerId, noteId, firstA, null)
+        val result = unassignSegmentSpeaker(callerId, noteId, firstA)
 
         assertThat(result.assignedParticipantId).isNull()
     }
@@ -147,10 +150,10 @@ class AssignSegmentSpeakerServiceIT(
     @Test
     fun `그 화자에 전체 지정을 하면 개별 지정이 지워진다`() {
         val guest = addGuest("박서준")
-        assignSegmentSpeaker(callerId, noteId, firstA, guest)
-        assignSegmentSpeaker(callerId, noteId, secondA, guest)
+        assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.Participant(guest))
+        assignSegmentSpeaker(callerId, noteId, secondA, SpeakerTarget.Participant(guest))
 
-        assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
         assertThat(overrides()[firstA]).isNull()
         assertThat(overrides()[secondA]).isNull()
@@ -160,10 +163,10 @@ class AssignSegmentSpeakerServiceIT(
     @Test
     fun `전체 지정은 다른 화자의 개별 지정을 안 건드린다`() {
         val guest = addGuest("박서준")
-        assignSegmentSpeaker(callerId, noteId, firstA, guest)
-        assignSegmentSpeaker(callerId, noteId, onlyB, guest)
+        assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.Participant(guest))
+        assignSegmentSpeaker(callerId, noteId, onlyB, SpeakerTarget.Participant(guest))
 
-        assignNoteSpeaker(callerId, noteId, "A", targetParticipantId = callerParticipantId)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.Participant(callerParticipantId)))
 
         assertThat(overrides()[firstA]).isNull()
         assertThat(overrides()[onlyB]).isEqualTo(guest)
@@ -173,9 +176,9 @@ class AssignSegmentSpeakerServiceIT(
     @Test
     fun `참석자 아님으로 확정해도 그 화자의 개별 지정이 지워진다`() {
         val guest = addGuest("박서준")
-        assignSegmentSpeaker(callerId, noteId, firstA, guest)
+        assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.Participant(guest))
 
-        assignNoteSpeaker(callerId, noteId, "A")
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.NotAnAttendee)
 
         assertThat(overrides()[firstA]).isNull()
     }
@@ -186,7 +189,9 @@ class AssignSegmentSpeakerServiceIT(
      */
     @Test
     fun `화자가 나뉘지 않은 발화에는 붙일 수 없다`() {
-        assertThatThrownBy { assignSegmentSpeaker(callerId, noteId, unlabeled, callerParticipantId) }
+        assertThatThrownBy {
+            assignSegmentSpeaker(callerId, noteId, unlabeled, SpeakerTarget.Participant(callerParticipantId))
+        }
             .isInstanceOf(SegmentNotDiarizedException::class.java)
     }
 
@@ -206,7 +211,9 @@ class AssignSegmentSpeakerServiceIT(
             ).id,
         )
 
-        assertThatThrownBy { assignSegmentSpeaker(callerId, noteId, outsideSegment, callerParticipantId) }
+        assertThatThrownBy {
+            assignSegmentSpeaker(callerId, noteId, outsideSegment, SpeakerTarget.Participant(callerParticipantId))
+        }
             .isInstanceOf(TranscriptSegmentNotFoundException::class.java)
     }
 
@@ -217,7 +224,7 @@ class AssignSegmentSpeakerServiceIT(
             participantRepository.saveAll(listOf(NoteParticipant.member(other.noteId, other.userId))).single().id,
         )
 
-        assertThatThrownBy { assignSegmentSpeaker(callerId, noteId, firstA, outsider) }
+        assertThatThrownBy { assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.Participant(outsider)) }
             .isInstanceOf(ParticipantNotInNoteException::class.java)
     }
 
@@ -230,7 +237,7 @@ class AssignSegmentSpeakerServiceIT(
     fun `참석자가 아닌 멤버도 발화의 화자를 바꾼다`() {
         val outsider = requireNotNull(fixtures.addMember(workspaceFixture.workspace).id)
 
-        val assigned = assignSegmentSpeaker(outsider, noteId, firstA, callerParticipantId)
+        val assigned = assignSegmentSpeaker(outsider, noteId, firstA, SpeakerTarget.Participant(callerParticipantId))
 
         assertThat(assigned.assignedParticipantId).isEqualTo(callerParticipantId)
     }
@@ -240,7 +247,9 @@ class AssignSegmentSpeakerServiceIT(
     fun `워크스페이스 멤버가 아니면 발화의 화자를 바꿀 수 없다`() {
         val stranger = requireNotNull(fixtures.user().id)
 
-        assertThatThrownBy { assignSegmentSpeaker(stranger, noteId, firstA, callerParticipantId) }
+        assertThatThrownBy {
+            assignSegmentSpeaker(stranger, noteId, firstA, SpeakerTarget.Participant(callerParticipantId))
+        }
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
@@ -250,7 +259,7 @@ class AssignSegmentSpeakerServiceIT(
         val outsider = requireNotNull(fixtures.addMember(workspaceFixture.workspace).id)
         assertThat(participantRepository.findByNoteIdAndUserId(noteId, outsider)).isNull()
 
-        val assigned = assignSegmentSpeaker(callerId, noteId, firstA, targetUserId = outsider)
+        val assigned = assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.User(outsider))
 
         val joined = requireNotNull(participantRepository.findByNoteIdAndUserId(noteId, outsider))
         assertThat(assigned.assignedParticipantId).isEqualTo(joined.id)
@@ -262,7 +271,7 @@ class AssignSegmentSpeakerServiceIT(
         val stranger = requireNotNull(fixtures.user().id)
 
         assertThatThrownBy {
-            assignSegmentSpeaker(callerId, noteId, firstA, targetUserId = stranger)
+            assignSegmentSpeaker(callerId, noteId, firstA, SpeakerTarget.User(stranger))
         }.isInstanceOf(ParticipantNotInNoteException::class.java)
 
         assertThat(participantRepository.findByNoteIdAndUserId(noteId, stranger)).isNull()

@@ -47,9 +47,7 @@ class AssignNoteSpeakersService(
                 noteId = noteId,
                 diarization = diarization,
                 label = it.label,
-                targetParticipantId = it.participantId,
-                targetUserId = it.userId,
-                targetGuestId = it.guestId,
+                assignment = it.assignment,
             )
         }
         log.info("화자 일괄 연결 완료: noteId={}, count={}, userId={}", noteId, assignments.size, userId)

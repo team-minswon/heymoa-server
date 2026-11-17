@@ -30,7 +30,8 @@ data class AssignSpeakersRequest(
         @AssertTrue(message = "{heymoa.speaker.oneTarget}")
         fun isTargetExclusive(): Boolean = listOfNotNull(participantId, userId, guestId).size <= 1
 
-        fun toCommand() = SpeakerAssignmentCommand(label, participantId, userId, guestId)
+        fun toCommand() =
+            SpeakerAssignmentCommand(label, labelAssignmentOf(speakerTargetOf(participantId, userId, guestId)))
     }
 
     /**

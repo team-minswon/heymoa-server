@@ -1,5 +1,7 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
 import com.heymoa.shared.domain.ProjectView
@@ -46,7 +48,11 @@ class AssignNoteSpeakerServiceTest :
             // 것이 사라진다.
             service = AssignNoteSpeakerService(
                 accessHandler,
-                AssignSpeakerLabelHandler(joinHandler, assignmentRepository, segmentAssignmentRepository),
+                AssignSpeakerLabelHandler(
+                    SpeakerTargetHandler(joinHandler),
+                    assignmentRepository,
+                    segmentAssignmentRepository,
+                ),
                 diarizationView,
             )
 
@@ -63,7 +69,7 @@ class AssignNoteSpeakerServiceTest :
 
         describe("라벨 전체 지정") {
             it("계정으로 가리키면 개별 지정을 지우기 전에 노트를 잠근다") {
-                service(CALLER_ID, NOTE_ID, LABEL, targetUserId = TARGET_ID)
+                service(CALLER_ID, NOTE_ID, LABEL, LabelAssignment.To(SpeakerTarget.User(TARGET_ID)))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -72,7 +78,7 @@ class AssignNoteSpeakerServiceTest :
             }
 
             it("임시 참여자로 가리켜도 마찬가지다") {
-                service(CALLER_ID, NOTE_ID, LABEL, targetGuestId = TARGET_ID)
+                service(CALLER_ID, NOTE_ID, LABEL, LabelAssignment.To(SpeakerTarget.Guest(TARGET_ID)))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -87,7 +93,7 @@ class AssignNoteSpeakerServiceTest :
                 every { joinHandler.resolveExisting(CALLER_ID, NOTE_ID, PARTICIPANT_ID) } returns
                     PARTICIPANT_ID
 
-                service(CALLER_ID, NOTE_ID, LABEL, targetParticipantId = PARTICIPANT_ID)
+                service(CALLER_ID, NOTE_ID, LABEL, LabelAssignment.To(SpeakerTarget.Participant(PARTICIPANT_ID)))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -96,7 +102,7 @@ class AssignNoteSpeakerServiceTest :
             }
 
             it("「이름 안 붙임」으로 확정해도 마찬가지다") {
-                service(CALLER_ID, NOTE_ID, LABEL)
+                service(CALLER_ID, NOTE_ID, LABEL, LabelAssignment.NotAnAttendee)
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)

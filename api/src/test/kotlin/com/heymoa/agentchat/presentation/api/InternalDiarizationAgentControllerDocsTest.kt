@@ -9,6 +9,8 @@ import com.heymoa.diarization.application.dto.SegmentSpeaker
 import com.heymoa.diarization.application.dto.SpeakerAssignmentCommand
 import com.heymoa.diarization.application.exception.DiarizationNotMappedException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.support.docs.AGENT_TOKEN
 import com.heymoa.support.docs.AGENT_TOKEN_HEADER
 import com.heymoa.support.docs.AbstractDocsTest
@@ -60,7 +62,13 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `에이전트가 승인받은 화자 여럿을 한 번에 연결한다`() {
-        val assignments = listOf(SpeakerAssignmentCommand(LABEL, DocsFixtures.PARTICIPANT_ID, null, null))
+        val assignments =
+            listOf(
+                SpeakerAssignmentCommand(
+                    LABEL,
+                    LabelAssignment.To(SpeakerTarget.Participant(DocsFixtures.PARTICIPANT_ID)),
+                ),
+            )
         every { assignNoteSpeakers(user, note, assignments) } returns diarization()
 
         performWrite("/internal/v1/notes/{noteId}/speakers", allBody, note)
@@ -122,9 +130,7 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
                 userId = user,
                 noteId = note,
                 label = LABEL,
-                targetParticipantId = DocsFixtures.PARTICIPANT_ID,
-                targetUserId = null,
-                targetGuestId = null,
+                assignment = LabelAssignment.To(SpeakerTarget.Participant(DocsFixtures.PARTICIPANT_ID)),
             )
         } returns diarization()
 
@@ -162,9 +168,7 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
                 userId = user,
                 noteId = note,
                 segmentId = DocsFixtures.SEGMENT_ID,
-                targetParticipantId = DocsFixtures.PARTICIPANT_ID,
-                targetUserId = null,
-                targetGuestId = null,
+                target = SpeakerTarget.Participant(DocsFixtures.PARTICIPANT_ID),
             )
         } returns SegmentSpeaker(DocsFixtures.SEGMENT_ID, DocsFixtures.PARTICIPANT_ID)
 
@@ -205,7 +209,7 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `없는 발화에는 에이전트가 참석자를 연결하지 못한다`() {
-        every { assignSegmentSpeaker(any(), any(), any(), any(), any(), any()) } throws
+        every { assignSegmentSpeaker(any(), any(), any(), any()) } throws
             TranscriptSegmentNotFoundException()
 
         performWrite(SEGMENT_PATH, participantBody, note, DocsFixtures.SEGMENT_ID)

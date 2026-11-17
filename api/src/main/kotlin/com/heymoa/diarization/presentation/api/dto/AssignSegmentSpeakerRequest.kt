@@ -20,4 +20,6 @@ data class AssignSegmentSpeakerRequest(
     /** 둘 이상 보내면 거절한다. 서로 다른 사람을 가리키면 서버가 고를 근거가 없다. */
     @AssertTrue(message = "{heymoa.speaker.oneTarget}")
     fun isTargetExclusive(): Boolean = listOfNotNull(participantId, userId, guestId).size <= 1
+
+    fun toTarget() = speakerTargetOf(participantId, userId, guestId)
 }
