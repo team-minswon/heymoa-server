@@ -13,6 +13,7 @@ import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.runConcurrently
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.transcription.application.TranscriptQueryDao
 import com.heymoa.transcription.application.TranscriptSegmentRepository
@@ -111,6 +112,19 @@ class AssignSegmentSpeakerServiceIT(
         assertThat(overrides()[secondA]).isEqualTo(guest)
         assertThat(overrides()[firstA]).isNull()
         assertThat(overrides()[onlyB]).isNull()
+    }
+
+    @Test
+    fun `같은 발화에 동시에 온 두 지정이 둘 다 성공한다`() {
+        val target = SpeakerTarget.Participant(callerParticipantId)
+
+        val results = runConcurrently(
+            { assignSegmentSpeaker(callerId, noteId, secondA, target) },
+            { assignSegmentSpeaker(callerId, noteId, secondA, target) },
+        )
+
+        assertThat(results).allSatisfy { it.getOrThrow() }
+        assertThat(overrides()[secondA]).isEqualTo(callerParticipantId)
     }
 
     @Test

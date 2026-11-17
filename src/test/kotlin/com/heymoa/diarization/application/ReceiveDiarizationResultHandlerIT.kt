@@ -2,6 +2,7 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
+import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.support.AbstractIntegrationTest
@@ -81,6 +82,43 @@ class ReceiveDiarizationResultHandlerIT(
         assertThat(reloaded.rawResult).isNull()
         assertThat(segments.findByNoteIdAndId(noteId, segmentId)?.speakerLabel).isNull()
         assertThat(turns.countByJobId(requireNotNull(job.id))).isZero()
+    }
+
+    @Test
+    fun `업체가 합본 밖을 가리키는 turn 은 그것만 버리고 나머지로 끝낸다`() {
+        val at = Instant.parse("2026-09-01T00:00:00Z")
+        val noteId = requireNotNull(fixtures.noteOnly().id)
+        val session = sessions.save(TranscriptionSession.create(noteId, null, at.plusSeconds(600)))
+        session.activate(at, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+        sessions.save(session)
+        audio.save(
+            AudioObject.create(
+                requireNotNull(session.id),
+                0,
+                "test/audio.pcm",
+                20L * CaptureContract.SAMPLE_RATE * CaptureContract.BYTES_PER_SAMPLE,
+                "checksum",
+                0,
+                19,
+                0,
+            ),
+        )
+        val job = jobs.save(DiarizationJob.create(noteId).apply { recordSubmitted("outside", at) })
+        val response = DiarizationApiResult(
+            "outside",
+            "succeeded",
+            DiarizationApiResult.Output(
+                listOf(
+                    DiarizationApiResult.Turn("SPEAKER_00", 0.0, 3.0),
+                    DiarizationApiResult.Turn("SPEAKER_01", 25.0, 27.0),
+                ),
+            ),
+        )
+
+        handler.receive(response, "{}", DiarizationJob.ORIGIN_WEBHOOK)
+
+        assertThat(turns.countByJobId(requireNotNull(job.id))).isEqualTo(1)
+        assertThat(jobs.findByNoteId(noteId)?.outcome).isEqualTo(DiarizationOutcome.SUCCEEDED)
     }
 
     /**

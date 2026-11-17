@@ -2,6 +2,7 @@ package com.heymoa.diarization.domain
 
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 
 /**
  * 업체가 주는 것은 익명 딱지이고, 사람이 보는 것은 이름이다. 그 사이를 잇는 규칙 하나.
@@ -44,6 +45,10 @@ class SpeakerLabelTest :
             it("모르는 모양에서는 받아낼 수 있는 글자만 남긴다") {
                 SpeakerLabel.of("VOICE-7") shouldBe "VOICE7"
                 SpeakerLabel.of("SPEAKER_말하는사람") shouldBe "말하는사람"
+            }
+
+            it("받아낼 글자가 없는 서로 다른 화자를 한 라벨로 합치지 않는다") {
+                SpeakerLabel.of("화자-가") shouldNotBe SpeakerLabel.of("화자-나")
             }
         }
     })
