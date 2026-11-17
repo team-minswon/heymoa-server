@@ -7,7 +7,6 @@
 # api 와 realtime 에 걸치면 assembly 다(realtime 소비자는 realtime 모듈의 소스가 읽는 구성).
 # AuthProperties·afterCommit·DbConstraint·TestTraffic 은 여러 소비자가 읽는 application 의 도구라 common 밖(shared)으로 옮겼다.
 infra/clock/ClockConfig.kt assembly shared,api,realtime
-infra/flyway/FlywayRepairConfig.kt assembly persistence
 infra/http/OutboundCallMetrics.kt shared agentchat,analysis,auth,diarization,integration,api
 infra/http/OutboundHttpLoggingConfig.kt shared agentchat,analysis,auth,diarization,integration,api
 infra/http/OutboundHttpLoggingInterceptor.kt shared agentchat,analysis,auth,diarization,integration,api
