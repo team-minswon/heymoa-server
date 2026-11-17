@@ -79,8 +79,8 @@ class ApplicationYamlTest :
                 EmailProperties::class.java.getAnnotation(ConfigurationProperties::class.java).prefix shouldBe "email"
             }
 
-            it("Redis 명령 타임아웃을 둔다") {
-                common["spring.data.redis.timeout"] shouldBe "2s"
+            it("Redis 연결 초기화 시한을 넉넉히 둔다") {
+                common["spring.data.redis.timeout"] shouldBe "10s"
             }
         }
 
