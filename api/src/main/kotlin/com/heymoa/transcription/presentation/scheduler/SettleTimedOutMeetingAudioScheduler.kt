@@ -25,7 +25,7 @@ class SettleTimedOutMeetingAudioScheduler(
     fun run() {
         val deadline = clock.instant().minus(MAX_FINALIZATION_WAIT)
         var failed = false
-        sessions.findUnsealedMeetingEndedBefore(deadline).forEach { ref ->
+        sessions.findUnsealedClosedBefore(deadline).forEach { ref ->
             runCatching {
                 withLogContext(LogContext.NOTE_ID to ref.noteId) { settle.settle(ref.noteId, ref.sessionId, deadline) }
             }

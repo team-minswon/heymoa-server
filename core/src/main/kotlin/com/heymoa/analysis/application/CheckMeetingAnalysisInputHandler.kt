@@ -11,7 +11,7 @@ class CheckMeetingAnalysisInputHandler(
     private val sources: MeetingAnalysisSourceQueryDao,
 ) {
     fun pending(noteId: String): Pending? {
-        if (sessions.hasUnsealedMeetingEndedSession(noteId)) return Pending(UNSEALED_SESSION)
+        if (sessions.hasUnsealedClosedSession(noteId)) return Pending(UNSEALED_SESSION)
         val contents = sources.findByNoteId(noteId)
         if (contents.runs.any {
                 it.status == TranscriptAnalysisRunStatus.IN_PROGRESS

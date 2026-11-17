@@ -5,7 +5,6 @@ import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
-import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.CaptureContract
@@ -30,7 +29,7 @@ class SettleTimedOutMeetingAudioHandler(
         val (note, session) = sessions.lockNoteThenSession(notes, sessionId, noteId) ?: return
         if (note.meetingStatus != MeetingStatus.ENDED ||
             session.noteId != noteId ||
-            session.endReason != TranscriptionSessionEndReason.MEETING_ENDED ||
+            !session.status.isTerminal() ||
             session.startedAt == null ||
             session.audioSamples != null ||
             session.endedAt?.isBefore(deadline) != true

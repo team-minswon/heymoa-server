@@ -41,9 +41,9 @@ interface TranscriptionSessionRepository {
 
     fun findStale(deadline: java.time.Instant, now: java.time.Instant): List<TranscriptionSessionRef>
 
-    fun hasUnsealedMeetingEndedSession(noteId: String): Boolean
+    fun hasUnsealedClosedSession(noteId: String): Boolean
 
-    fun findUnsealedMeetingEndedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef>
+    fun findUnsealedClosedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef>
 
     fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession>
 

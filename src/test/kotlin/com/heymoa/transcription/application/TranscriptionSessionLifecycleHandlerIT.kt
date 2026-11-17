@@ -55,6 +55,44 @@ class TranscriptionSessionLifecycleHandlerIT(
     private lateinit var applicationEvents: ApplicationEvents
 
     @Test
+    fun `중지 접수와 재부착이 경합해도 마무리 중인 에포크는 유지된다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(fixture.note.id), userId, clock.instant().plusSeconds(60)),
+        )
+        val sessionId = requireNotNull(session.id)
+        val attached = handler.attach(userId, sessionId, "client")
+
+        assertThat(handler.beginStop(sessionId, attached.epoch, 12)).isTrue()
+        assertThat(handler.attach(userId, sessionId, "client").stopping).isTrue()
+        assertThat(findSession(session).ownerEpoch).isEqualTo(attached.epoch)
+        assertThat(findSession(session).finalChunkSeq).isEqualTo(12)
+        assertThat(handler.beginStop(sessionId, attached.epoch - 1, 12)).isFalse()
+    }
+
+    @Test
+    fun `중지 마무리 중 작업자가 사라져도 감시 작업은 완료로 꾸미지 않고 중단한다`() {
+        val fixture = saveStartedFixture()
+        val userId = requireNotNull(fixture.user.id)
+        val old = clock.instant().minusSeconds(600)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(requireNotNull(fixture.note.id), userId, old.plusSeconds(60)).also {
+                it.activate(old, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                it.attach("client", old)
+                it.recordFinalChunkSeq(12)
+            },
+        )
+
+        closeStale()
+
+        val closed = findSession(session)
+        assertThat(closed.status).isEqualTo(TranscriptionSessionStatus.INTERRUPTED)
+        assertThat(closed.endReason).isEqualTo(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+        assertThat(closed.audioSamples).isNotNull()
+    }
+
+    @Test
     fun `만료된 READY 세션에 붙으면 거절하고, 세션 중단과 노트 일시정지는 커밋된다`() {
         val fixture = saveStartedFixture()
         val userId = requireNotNull(fixture.user.id)

@@ -165,6 +165,31 @@ class TranscriptionSessionLifecycleHandlerTest :
             }
         }
 
+        describe("중지 마무리 경계") {
+            it("중지를 접수하면 마지막 번호를 저장하고 재부착으로 에포크를 올리지 않는다") {
+                val session = TranscriptionSession.create(noteId, userId, now.plusSeconds(60)).also {
+                    it.activate(now, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                    it.attach("client", now)
+                }
+                val note = inProgressNote()
+                every { repository.findNoteIdById(sessionId) } returns noteId
+                every { repository.findByIdForUpdate(sessionId) } returns session
+                every { noteRepository.findByIdForUpdate(noteId) } returns note
+                every { noteAccessHandler.requireNoteMemberForUpdate(userId, noteId) } returns note
+                every { audioObjectRepository.findAllBySessionId(sessionId) } returns emptyList()
+                val epoch = session.ownerEpoch
+
+                handler.beginStop(sessionId, epoch, 12) shouldBe true
+                val attached = handler.attach(userId, sessionId, "client")
+
+                session.finalChunkSeq shouldBe 12
+                attached.stopping shouldBe true
+                session.ownerEpoch shouldBe epoch
+                handler.beginStop(sessionId, epoch - 1, 12) shouldBe false
+                handler.beginStop(sessionId, epoch, 13) shouldBe false
+            }
+        }
+
         describe("세션이 없으면") {
             it("부착은 세션 없음 예외를 던진다") {
                 every { repository.findNoteIdById(sessionId) } returns null
@@ -486,6 +511,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 every { status } returns TranscriptionSessionStatus.ACTIVE
                 every { heldByAnotherDevice(any(), any()) } returns false
                 every { handoverFromEpoch } returns null
+                every { finalChunkSeq } returns null
                 every { captureOriginSamples } returns 0L
             }
             every { audioObjectRepository.findAllBySessionId(sessionId) } returns emptyList()

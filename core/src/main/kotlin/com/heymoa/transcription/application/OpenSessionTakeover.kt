@@ -28,6 +28,8 @@ object OpenSessionTakeover {
         return when {
             stale != null -> OpenSessionVerdict.Interrupt(stale)
 
+            open.finalChunkSeq != null && open.leaseHeld(now) -> OpenSessionVerdict.AlreadyRecording
+
             open.startedByUserId == userId && open.status == TranscriptionSessionStatus.READY ->
                 OpenSessionVerdict.Reuse
 
