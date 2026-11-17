@@ -43,7 +43,9 @@ class SonioxBranch(
 
         fun onStreamEnded(toMeetingMs: (Long) -> Long)
 
-        fun onState(live: Boolean)
+        fun onLive()
+
+        fun onDegraded()
 
         fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long)
 
@@ -407,7 +409,7 @@ class SonioxBranch(
             TimeUnit.NANOSECONDS.toMillis(nanoTime() - degradedSinceNanos),
         )
         metrics.providerReconnectSucceeded()
-        listener.onState(true)
+        listener.onLive()
     }
 
     private fun degrade(cause: String, backoff: Duration) {
@@ -426,7 +428,7 @@ class SonioxBranch(
             attempts,
             backoff.toMillis(),
         )
-        listener.onState(false)
+        listener.onDegraded()
     }
 
     private fun alertIfDegradedTooLong() {
