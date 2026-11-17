@@ -5,10 +5,9 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 
-/** 카운터 표는 엔티티가 없다. 예약이 조건부 UPSERT 한 문장이어야 상한이 원자적으로 지켜진다. */
 @Repository
 class MailDailyCapRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : MailDailyCapPort {
-    /** 같은 키의 동시 예약은 행 잠금에서 줄을 서고, 앞이 커밋한 뒤 뒤가 WHERE 를 다시 본다. 행이 안 돌아오면 상한이다. */
+    /** 같은 키의 동시 예약은 행 잠금에서 줄을 서고, 앞이 커밋한 뒤 Postgres 가 뒤의 WHERE 를 다시 봅니다. 행이 안 돌아오면 상한입니다. */
     override fun reserve(userId: String, capGroup: String, day: LocalDate, limit: Int): Boolean = jdbcTemplate.query(
         """
             insert into user_mail_daily_counters (user_id, cap_group, day, sent_count, updated_at)

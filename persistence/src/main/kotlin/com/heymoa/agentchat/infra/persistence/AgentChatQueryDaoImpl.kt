@@ -19,11 +19,9 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
         limit: Int,
         after: AgentChatListCursor?,
     ): AgentChatListPage {
-        // 한 건 더 읽어 뒤에 더 있는지 안다.
         val rows = queryFactory
             .select(QAgentChatRow(agentChat.id, agentChat.title, agentChat.titleSource, agentChat.updatedAt))
             .from(agentChat)
-            // 순서가 계약이다 — `idx_agent_chats_user_workspace_updated_id` 와 같은 축이다.
             .where(
                 agentChat.userId.eq(userId),
                 agentChat.workspaceId.eq(workspaceId),
@@ -39,10 +37,6 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
         val chats = rows.take(limit)
         if (chats.isEmpty()) return AgentChatListPage(emptyList(), false, null)
 
-        // 한 번에 당긴다. 대화마다 조회하면 50 왕복이 난다.
-        //
-        // 집합이 [AgentChatTurnStatus.LIVE] 인 것이 요점이다 — `uq_agent_chat_turns_live` 의
-        // 조건과 같아야 배지가 끝난 턴을 도는 것으로 그리거나 도는 턴을 놓치지 않는다.
         val running = queryFactory
             .select(QRunningTurnRow(agentChatTurn.chatId, agentChatTurn.id, agentChatTurn.status))
             .from(agentChatTurn)
@@ -51,14 +45,11 @@ class AgentChatQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentCh
                 agentChatTurn.status.`in`(AgentChatTurnStatus.LIVE),
             )
             .fetch()
-            // 대화당 도는 턴은 하나다. 둘이면 그 제약이 깨진 것이고, 그때는 목록이 아니라
-            // 인덱스를 봐야 한다.
             .associateBy { it.chatId }
 
         val summaries = chats.map { row ->
             AgentChatSummary(
                 chatId = row.chatId,
-                // 엔티티가 `nullable = false` 라 절대 null 이 아니다 — 빈 값이면 "새 대화" 다.
                 title = row.title,
                 titleSource = row.titleSource,
                 updatedAt = row.updatedAt,

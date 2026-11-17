@@ -74,7 +74,6 @@ class TranscriptionStompConfig(
         setThreadNamePrefix("note-topic-revalidation-")
     }
 
-    /** 구독 인가처럼 DB 를 기다리는 처리가 플랫폼 스레드를 쥐고 오디오 프레임을 막지 않게 가상 스레드로 돌린다. */
     @Bean(destroyMethod = "close")
     fun stompInboundExecutor(): SimpleAsyncTaskExecutor = SimpleAsyncTaskExecutor("stomp-inbound-").apply {
         setVirtualThreads(true)

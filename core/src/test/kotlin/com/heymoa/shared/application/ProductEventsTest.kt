@@ -26,7 +26,6 @@ class ProductEventsTest :
             verify(exactly = 1) { port.capture(event) }
         }
 
-        // 롤백된 가입·분석을 세지 않는다 — 커밋 콜백이 돌 때만 넘어간다
         it("트랜잭션 안이면 커밋 뒤에만 넘기고 롤백되면 넘기지 않는다") {
             TransactionSynchronizationManager.initSynchronization()
             try {
@@ -43,7 +42,7 @@ class ProductEventsTest :
             try {
                 events.record(event)
             } finally {
-                TransactionSynchronizationManager.clearSynchronization() // 커밋 없이 끝난다 = 롤백
+                TransactionSynchronizationManager.clearSynchronization()
             }
             verify(exactly = 1) { port.capture(any()) }
         }

@@ -17,10 +17,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 
-/**
- * 카드 등록을 연다(구매 PURCHASE·수단 교체 REPLACE). 금액·상품·동의 조건·안내 유형·만료를 setup 에 굳힌다. PG 를 부르지
- * 않는다 — 카드는 다음 요청(`SubmitBillingCardService`)이 제출한다. 같은 requestKey 재전송이나 본인 진행 중 등록은 그 등록을 돌려준다.
- */
 @Service
 class CreateBillingSetupService(
     private val commandHandler: BillingCommandHandler,
@@ -37,7 +33,6 @@ class CreateBillingSetupService(
     @Transactional
     operator fun invoke(command: CreateBillingSetupCommand): BillingSetupCreated {
         val workspace = commandHandler.lockAsAdmin(command.workspaceId, command.userId)
-        // 집행 목록은 새 구매만 막는다. 카드 변경(REPLACE)은 목록에서 뺀 유료 공간도 받는다
         if (command.purpose == SetupPurpose.PURCHASE) commandHandler.requireEnforced(command.workspaceId)
         val root = commandHandler.lockOrOpenRoot(workspace)
         val subscriptionId = requireNotNull(root.id)
@@ -53,7 +48,6 @@ class CreateBillingSetupService(
 
         val inProgress = setups.findInProgressBySubscriptionId(subscriptionId)?.let { current ->
             if (current.status.closableBeforeStart && current.expiresAt <= now) {
-                // sweep 전에 만료된 시작 전 등록은 이 TX 에서 닫아 슬롯을 비운다
                 setups.save(current.apply { expire() })
                 null
             } else {
@@ -67,8 +61,6 @@ class CreateBillingSetupService(
         }
         if (attempts.existsUnsettledBySubscriptionId(subscriptionId)) throw BillingInProgressException()
         if (command.purpose == SetupPurpose.PURCHASE && !purchasable(root, now)) throw BillingStateChangedException()
-        // 카드 교체는 지금 유료(ACTIVE) 구독의 수단만 바꾼다. 청구·갱신 재개는 하지 않는다. 미납 유예(PAST_DUE) 중이면 새 카드로 열린 갱신을
-        // 바로 다시 청구한다(APP-1623, 발급 결과 TX). 등록한 ADMIN 이 새 결제자다
         if (command.purpose == SetupPurpose.REPLACE &&
             root.status != SubscriptionStatus.ACTIVE && root.status != SubscriptionStatus.PAST_DUE
         ) {
@@ -104,7 +96,6 @@ class CreateBillingSetupService(
         return createdOf(setup, created = true)
     }
 
-    /** 첫 구매·재구매는 유효한 유료 지급이 없고 FREE·ENDED 일 때만이다. 문자열 ACTIVE 가 아니라 지급으로 본다. */
     private fun purchasable(root: Subscription, now: Instant): Boolean =
         (root.status == SubscriptionStatus.FREE || root.status == SubscriptionStatus.ENDED) &&
             grants.findEffective(requireNotNull(root.id), now).none { it.sourceKind == GrantSourceKind.PAID }

@@ -21,9 +21,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/**
- * 도메인 모델과 엔티티를 가른 뒤(APP-999)의 저장 동작이다. 모델은 영속 컨텍스트에 붙어 있지 않아 바꾼 값은 `save` 해야 반영된다.
- */
 class AgentDelegationRepositoryIT(
     private val delegations: AgentDelegationRepository,
     private val credentials: AgentCredentialRepository,

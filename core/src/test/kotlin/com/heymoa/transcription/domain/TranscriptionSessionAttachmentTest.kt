@@ -56,7 +56,6 @@ class TranscriptionSessionAttachmentTest :
                 session.isAbandoned(start.plusSeconds(301), window = java.time.Duration.ofSeconds(300)) shouldBe true
             }
 
-            // 시각은 조건을 만족시켜 둔다. 그래야 status 가드만이 판정을 가른다
             it("시각이 지났어도 ACTIVE 가 아니면 버려진 것이 아니다") {
                 val session = active()
                 session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, start.plusSeconds(20))

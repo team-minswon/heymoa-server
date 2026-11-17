@@ -9,7 +9,6 @@ class WorkspaceInvitationMetricsTest :
         it("초대 사건을 event 태그별로 센다") {
             MeterCapture().use { capture ->
                 val metrics = WorkspaceInvitationMetrics()
-                // 캡처는 붙인 뒤 기록만 보므로 0 으로 미리 낸 계열은 증가분만 남는다
                 metrics.created()
                 metrics.created()
                 metrics.accepted()

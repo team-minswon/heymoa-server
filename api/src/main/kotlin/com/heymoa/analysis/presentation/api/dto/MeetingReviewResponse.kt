@@ -60,7 +60,6 @@ data class MeetingReviewItemResponse(
     val decisions: List<DecisionResponse> = emptyList(),
     val projectSelected: Boolean = false,
 ) {
-    /** 현재 제안에서 사라져도 저장된 선택과 초안을 복원합니다. APPLIED는 변경할 수 없는 이력입니다. */
     data class DecisionResponse(
         val targetId: String,
         val decision: MeetingSuggestionDecision,
@@ -77,7 +76,6 @@ data class MeetingReviewItemResponse(
         val originalProposalRef: OriginalProposalResponse?,
     )
 
-    /** 끝내자고 제안한 이 프로젝트의 지식 노드와 그 출처. 그사이 다른 확정이 끝냈으면 종료 시각이 있습니다. */
     data class ReplacementTargetResponse(
         val itemId: String,
         val revision: Long,
@@ -111,13 +109,11 @@ data class MeetingReviewItemResponse(
         val draft: TaskChangeDraftResponse? = null,
     )
 
-    /** 화자 분리 뒤 판정한 이 할 일의 담당 · 기한 제안. 사람이 받으면 항목 수정으로 반영합니다. */
     data class SuggestedAssignmentResponse(val assignee: AssigneeResponse?, val due: LocalDate?)
 
     data class AssigneeValueResponse(val value: AssigneeResponse?)
     data class DueValueResponse(val value: LocalDate?)
 
-    /** 저장한 편집값입니다. 담당은 조회 시점 화자 풀이 없이 요청한 참조를 그대로 돌려줍니다. */
     data class TaskChangeDraftResponse(
         val expectedRevision: Long,
         val status: KnowledgeTaskStatus?,
@@ -209,7 +205,6 @@ data class MeetingReviewItemResponse(
         private fun originalProposal(ref: ReviewOriginalProposalRef) =
             OriginalProposalResponse(ref.proposalId, ref.revision)
 
-        /** 풀리지 않는 담당(지워진 사람, 라벨이 아닌 화자 id)은 해제로 보이지 않게 담당 변경 자체를 뺍니다. */
         private fun taskChange(
             noteId: String,
             change: MeetingRelationsResult.TaskChange,

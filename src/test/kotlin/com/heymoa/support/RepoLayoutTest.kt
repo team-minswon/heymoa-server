@@ -98,7 +98,6 @@ class RepoLayoutTest {
         assertThat(RepoLayout.findRoot(deep)).isEqualTo(repo)
     }
 
-    /** 선언된 모든 모듈의 `src/main/kotlin` 아래 git 추적(미추적 포함, 무시 제외) `.kt` 파일. */
     private fun trackedMainSources(root: Path): List<String> = RepoLayout.declaredModules(root).flatMap { module ->
         val dir = if (module == RepoLayout.ROOT_MODULE) "src/main/kotlin" else "$module/src/main/kotlin"
         val p = ProcessBuilder("git", "ls-files", "--cached", "--others", "--exclude-standard", "--", dir)

@@ -23,10 +23,6 @@ import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 검사 프로파일에는 `@EnableScheduling` 이 없어 tick 이 아예 안 돈다. 여기서 오는 메시지는
- * 커밋 직후 kick 이 보낸 것뿐이다. 스위퍼를 직접 부르지 않는다.
- */
 class TranscriptAnalysisPublishSchedulerIT(
     private val applyService: ApplyTranscriptAnalysisRunService,
     private val runRepository: TranscriptAnalysisRunRepository,
@@ -67,7 +63,6 @@ class TranscriptAnalysisPublishSchedulerIT(
         )
 
         val destination = "/topic/notes/$noteId"
-        // 기본 5 초는 CI 에서 모자란다. 여기서 볼 것은 tick(한 시간)을 안 기다렸나 하나뿐이다.
         assertThat(recorded.awaitAtLeast(destination, 2, Duration.ofSeconds(30))).isTrue()
         assertThat(recorded.on(destination).map { objectMapper.readTree(it).path("type").asString() })
             .containsExactly("proposal.changed", "transcript-analysis-run.applied")

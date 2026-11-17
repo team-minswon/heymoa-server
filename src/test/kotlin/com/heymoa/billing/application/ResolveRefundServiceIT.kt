@@ -24,7 +24,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 수동 확인이 걸린 환불을 운영자가 끝낸다(APP-1576). PG 거절로 닫은 환불은 같은 승인에 다시 걸 수 있다. */
 class ResolveRefundServiceIT(
     private val resolveRefundService: ResolveRefundService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
@@ -68,7 +67,6 @@ class ResolveRefundServiceIT(
         val root = requireNotNull(subscriptions.findById(paid.subscriptionId))
         assertThat(root.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(root.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
-        // 운영자 환불 접수 한 줄 + 확정 한 줄
         assertThat(actions()).containsExactly("REQUEST_REFUND", "REFUND_COMPLETED")
     }
 
@@ -80,16 +78,13 @@ class ResolveRefundServiceIT(
         val failed = requireNotNull(refunds.findById(rejected))
         assertThat(failed.status).isEqualTo(RefundStatus.FAILED)
         assertThat(failed.requiresManualReview).isTrue()
-        // 수동 확인이 선 동안은 다시 걸 수 없다
         assertThatThrownBy { refund(paid, "refund-2") }.isInstanceOf(BillingInProgressException::class.java)
-        // 이미 거절로 확정된 환불을 완료로 말하면 거절한다
         assertThatThrownBy { resolveRefundService(command(rejected, RefundResolution.COMPLETED, "resolve-0")) }
             .isInstanceOf(BillingStateChangedException::class.java)
 
         resolveRefundService(command(rejected, RefundResolution.NOT_COMPLETED, "resolve-1", pgKey = null))
         assertThat(requireNotNull(refunds.findById(rejected)).requiresManualReview).isFalse()
 
-        // 대역은 결제마다 첫 취소 스크립트를 묶어 두므로 비워 이번에는 취소를 받게 한다. 승인 장부는 남긴다(취소가 원 승인을 찾는다)
         val ledger = pg.approvals.toMap()
         pg.reset()
         pg.approvals.putAll(ledger)
@@ -108,7 +103,6 @@ class ResolveRefundServiceIT(
         return attempts.findAllByCycleId(requireNotNull(root.currentPaidCycleId)).single()
     }
 
-    /** 운영자 환불을 걸고 실행 tick 한 번을 돌린다. */
     private fun refund(paid: PaymentAttempt, requestKey: String): String {
         val requested = requestOperatorRefundService(
             RequestOperatorRefundCommand(operatorId, requireNotNull(paid.id), REASON, requestKey),

@@ -23,9 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import java.time.Instant
 
-/**
- * 대화 삭제(APP-1409) — 사람이 지울 때와 노트를 지울 때. 「딸린 대화」의 정의와 도는 턴과 겹칠 때의 펜스를 본다.
- */
 class AgentChatDeletionIT(
     private val deleteChat: DeleteAgentChatService,
     private val deleteNote: DeleteNoteService,
@@ -107,7 +104,6 @@ class AgentChatDeletionIT(
         assertThat(chatDeletedNotices()).containsExactly(onlyThis)
     }
 
-    /** 삭제 뒤에 줄 선 질문이 FK 위반 500 이 아니라 404 로 끝나고 행을 하나도 안 남긴다. */
     @Test
     fun `대화 삭제와 겹친 질문은 404 로 끝난다`() {
         val f = fixtures.memberWithNote()
@@ -124,7 +120,6 @@ class AgentChatDeletionIT(
         assertThat(count("SELECT count(*) FROM agent_chat_turns WHERE chat_id = ?", chatId)).isZero()
     }
 
-    /** 답이 도는 중에 지운 대화. 뒤늦게 온 정산은 굳힐 턴도 쓸 대화도 없어 조용히 끝난다. */
     @Test
     fun `대화 삭제와 겹친 정산은 아무것도 안 쓴다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -141,7 +136,6 @@ class AgentChatDeletionIT(
         assertThat(count("SELECT count(*) FROM agent_chat_messages WHERE chat_id = ?", chatId)).isZero()
     }
 
-    /** 노트 삭제 직전에 들어온 그 노트 범위의 첫 질문. 커밋 전이라 못 보고 지나치면 그 노트만 본 대화가 남는다. */
     @Test
     fun `노트 삭제와 겹친 그 노트 범위의 첫 질문은 대화째 지운다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -157,7 +151,6 @@ class AgentChatDeletionIT(
         assertThat(chatDeletedNotices()).containsExactly(chatId)
     }
 
-    /** [scopes] 마다 턴 하나를 세우고 굳힌다. */
     private fun chatWithTurns(userId: String, workspaceId: String, vararg scopes: List<ScopeRef>): String {
         val chatId = requireNotNull(fixtures.agentChat(userId, workspaceId).id)
         scopes.forEach { scope ->

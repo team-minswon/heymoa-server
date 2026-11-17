@@ -62,30 +62,8 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * 나이스페이(포스타트) 신 API `/v1` 어댑터(APP-1600). 근거는 공식 매뉴얼 사본(`결제-기능-추가/조사/자료/nicepay/`)이다.
- * **나이스페이 호출은 이 파일에만 있다** — 빌링 문서(`payment-subscribe`)가 2026-11-12 공식 저장소에서 지워져, 다른 문서(표준 API)로 갈아
- * 끼울 때 이 파일만 바꾸면 되게 둔다.
- *
- * | 호출 | 경로 |
- * | --- | --- |
- * | 빌키 발급 | `POST /v1/subscribe/regist` (`encData` A2, `orderId`) |
- * | 빌키 승인 | `POST /v1/subscribe/{bid}/payments` (`orderId`·`amount`·`goodsName`·일시불 `cardQuota=0`·`useShopInterest=false`) |
- * | 승인 조회 | `GET /v1/payments/find/{orderId}?orderDate=YYYYMMDD` (주문일자 필수, KST) |
- * | 전액 취소 | `POST /v1/payments/{tid}/cancel` (`reason`·`orderId`, `cancelAmt` 생략 = 전액). tid 는 주문번호 조회로 얻는다 |
- * | 빌키 삭제 | `POST /v1/subscribe/{bid}/expire` (`orderId`) |
- * | 망취소 | `POST /v1/payments/netcancel` (`orderId` 만. 샌드박스는 `ediDate`·`signData` 없이 받았다, 2026-11-13) |
- * | 거래 목록 | `GET /v1/transactions?date=YYYYMMDD&limit=500[&startingSequence=N]` — **신 API 문서에 없다**. [NicepayTransactionLister] 가 켜졌을 때만 부른다 |
- *
- * **가르기**: `resultCode=0000` 이고 응답이 요청과 맞을 때만 성공. 카드사가 거절했다는 것이 분명한 코드([CARD_DECLINES])와, 승인에서
- * 빌키가 없거나 지워졌다는 코드([KEY_MISSING])만 확정 거절.
- * 그 밖의 모든 것(응답 시간 초과·5xx·해석 불가·모르는 코드·주문번호 중복)은 결과 불명이다. 승인의 연결 수립 실패(거부·연결 시간 초과)만
- * 「보내지 못했음」이다.
- * HTTP 클라이언트는 JDK `HttpClient`(HTTP/1.1)이고 자동 재전송을 하지 않는다 — POST 는 `jdk.httpclient.enableAllMethodRetry` 가 꺼져
- * (기본값) 다시 보내지 않는다. `HttpURLConnection` 은 POST 를 몰래 한 번 다시 보낼 수 있어(`sun.net.http.retryPost`) 쓰지 않는다.
- * 가맹점 설정·계약 문제 코드([MERCHANT_CONFIG_CODES])는 카드 거절로 보이지 않게 결과 불명으로 두고 WARN 을 남긴다.
- *
- * 로그에는 op·orderId·HTTP 상태·`resultCode`·분류만 남긴다(키·빌키·`encData`·카드 정보·응답 본문 금지). 경계 로그는 [BillingPgHttpLog] 가
- * 경로 템플릿으로 남긴다.
+ * 나이스페이(포스타트) 신 API `/v1` 어댑터입니다. HTTP 클라이언트는 JDK `HttpClient`(HTTP/1.1)이고 POST 를 다시 보내지 않습니다.
+ * `HttpURLConnection` 은 POST 를 몰래 한 번 다시 보낼 수 있어(`sun.net.http.retryPost`) 쓰지 않습니다.
  */
 @Component
 @ConditionalOnExpression("'\${billing.nicepay.client-key:}' != ''")
@@ -96,7 +74,6 @@ class NicepayBillingProvider(
     secret: BillingSecretProperties,
     billing: BillingProperties,
     environment: Environment = StandardEnvironment(),
-    /** 거래 목록 한 쪽의 건수. 시험이 작은 값으로 쪽 넘기기를 본다(설정 키는 두지 않는다). */
     private val listPageSize: Int = LIST_PAGE_SIZE,
 ) : BillingProviderPort {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -124,9 +101,7 @@ class NicepayBillingProvider(
         require(properties.secretKey.toByteArray().size == NicepayEncData.KEY_BYTES) {
             "billing.nicepay.secret-key 는 32바이트여야 합니다"
         }
-        // 발급된 빌링키를 암호화하지 못하면 PG 에만 키가 남고 우리는 잃는다 — 카드를 받기 전에 기동에서 막는다
         require(secret.configured) { "billing.nicepay 를 켜면 billing.secret.key·salt 가 있어야 합니다" }
-        // 샌드박스 키로 모든 공간을 열면 청구 없이 Pro 가 열린다. 공간 몇 개만 연 TEST(심사용 부분 개방)는 허용한다
         require(
             !(
                 environment.matchesProfiles("prod") && properties.mode == BillingMode.TEST &&
@@ -135,10 +110,8 @@ class NicepayBillingProvider(
         ) { "prod 프로필에서 billing.enforced-workspace-ids 가 `*` 이면 billing.nicepay.mode 는 LIVE 여야 합니다" }
     }
 
-    /** 상점은 client key 로 가린다(설정이 가리키는 상점이 곧 이 키 쌍이다). */
     override val merchantScope = ProviderScope(BillingProvider.NICEPAY, properties.mode, properties.clientKey)
 
-    /** 샌드박스는 결제가 발생하지 않는다(`common_test.md` 「샌드박스 장점」). 운영은 실결제라 안내가 없다. */
     override fun testPaymentNotice(scope: ProviderScope): TestPaymentNotice? =
         TestPaymentNotice.SIMULATED_NO_CHARGE.takeIf { properties.mode == BillingMode.TEST }
 
@@ -171,7 +144,7 @@ class NicepayBillingProvider(
             when {
                 it.success && bid != null && it.orderIdIs(request.orderId) -> BillingKeyIssueResult.Issued(
                     SecretText(bid),
-                    // 발급 응답만 카드사 이름을 `[KB국민]` 처럼 대괄호로 감싸 준다. 승인 응답과 관리자 화면은 대괄호 없이 준다
+                    // 발급 응답만 카드사 이름을 `[KB국민]` 처럼 대괄호로 감싸 줍니다. 승인 응답과 관리자 화면은 대괄호가 없습니다
                     MaskedCard(
                         it.json.field("cardName")?.removeSurrounding("[", "]"),
                         "****" + request.card.last4,
@@ -205,7 +178,7 @@ class NicepayBillingProvider(
                 it.success && it.orderIdIs(request.orderId) && it.json.field("status") == "paid" &&
                     it.json.long("amount") == request.amountKrw -> approved(it.json)
 
-                // 주문번호 중복(A127 등)은 앞선 전송이 닿았다는 뜻일 수 있다 — 결과 불명으로 두고 조회로 확정한다
+                // 주문번호 중복(A127 등)은 앞선 전송이 닿았다는 뜻일 수 있어 결과 불명으로 두고 조회로 확정합니다
                 it.status == OK && it.resultCode in CHARGE_DECLINES && it.orderIdIs(request.orderId) ->
                     ChargeDeclined(
                         it.resultCode!!,
@@ -219,11 +192,8 @@ class NicepayBillingProvider(
     }
 
     /**
-     * 주문번호 + 주문일자(KST)로 찾는다. 응답을 못 받은 승인은 나이스페이가 어느 날로 잡았는지 모르니 전송 날짜, 다음 날, 전날을 차례로
-     * 본다(자정 경계). 다음 날은 PG 가 자정을 넘겨 받은 경우, 전날은 서버 시계가 PG 보다 조금 빨라 자정 직후에 보낸 승인이 PG 에서 전날로
-     * 잡힌 경우다. 확정 사실(승인·실패)이 하나라도 있으면 그것이다. 세 날짜 모두 정확히 HTTP 404 + [ORDER_NOT_FOUND] 이면 NotFound(PG 가
-     * 「없다」고 답함)이고, 하나라도 통신 실패·5xx·해석 불가·다른 코드면 불명(물어보지 못함)이다. 승인 복구에서는 둘 다 UNKNOWN 으로 남고 시도의
-     * 코드로만 갈린다 — NotFound 도 승인이 없다는 증거는 아니다(늦게 잡힐 수 있다).
+     * 응답을 못 받은 승인은 나이스페이가 어느 날로 잡았는지 몰라 전송 날짜, 다음 날, 전날을 차례로 봅니다(자정 경계와 서버 시계 차이).
+     * 세 날짜 모두 HTTP 404 + [ORDER_NOT_FOUND] 일 때만 NotFound 이고, 이것도 승인이 없다는 증거는 아닙니다(늦게 잡힐 수 있습니다).
      */
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {
         if (foreign("findCharge", request.scope)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
@@ -244,13 +214,9 @@ class NicepayBillingProvider(
                     }
                     if (!it.success || !it.orderIdIs(request.orderId)) return@classify null
                     when (it.json.field("status")) {
-                        // 승인된 뒤 취소돼도 승인 사실은 그대로다. 취소 사실은 findCancel 의 몫이고, 전액 취소는 표시만 한다
                         "paid", "partialCancelled" -> approved(it.json)
-
                         "cancelled" -> approved(it.json)?.copy(canceled = true)
-
                         "failed" -> ChargeDeclined(PAYMENT_FAILED)
-
                         else -> null
                     }
                 }
@@ -263,7 +229,6 @@ class NicepayBillingProvider(
         return unknown ?: ChargeLookupResult.NotFound
     }
 
-    /** 원 거래의 tid 를 주문번호 조회로 얻어 전액 취소한다. 취소 응답이 성공이 아니면 조회로 확정한다(취소돼 있으면 완료, 아니면 불명). */
     override fun cancel(request: CancelRequest): CancelResult {
         if (foreign("cancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val original = when (val found = findOrder(request.orderId, request.approvedAt)) {
@@ -297,8 +262,7 @@ class NicepayBillingProvider(
     }
 
     /**
-     * 망취소. 샌드박스에서 본 답(2026-11-13·14): 승인된 주문은 200 `0000` + `status=cancelled`, 같은 주문을 또 보내면 200 [ALREADY_CANCELED],
-     * 승인된 적 없거나 실패한 주문은 404 [ORDER_NOT_FOUND]. 그 밖(시간 초과·5xx·`2020` 유효 시간 초과·해석 불가)은 결과 불명이다.
+     * 샌드박스의 망취소 응답: 승인된 주문은 200 `0000`, 같은 주문을 또 보내면 200 [ALREADY_CANCELED], 승인된 적 없는 주문은 404 [ORDER_NOT_FOUND] 입니다.
      */
     override fun netCancel(request: NetCancelRequest): NetCancelResult {
         if (foreign("netCancel", request.scope)) return NetCancelResult.Unknown(UNREADABLE)
@@ -318,25 +282,19 @@ class NicepayBillingProvider(
         if (foreign("deleteBillingKey", request.scope)) {
             return DeleteBillingKeyResult.Unknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
-        // 빌키 삭제도 상점 거래 번호가 필수다. 우리 쪽에 남길 것이 없어 매번 새로 만든다
+        // 빌키 삭제도 상점 거래 번호(`orderId`)가 필수라 매번 새로 만듭니다
         val body = mapOf("orderId" to "del" + UUID.randomUUID().toString().replace("-", ""))
         val outcome = send(HttpMethod.POST, "/v1/subscribe/{bid}/expire", body, request.billingKey.reveal())
         return classify("deleteBillingKey", null, outcome, DeleteBillingKeyResult::Unknown) {
-            // A126 「이미 삭제된 빌키이거나 존재하지 않은 빌키」도 대행사에 남은 것이 없다는 뜻이다
+            // A126 「이미 삭제된 빌키이거나 존재하지 않은 빌키」도 대행사에 남은 것이 없다는 뜻입니다
             if (it.success || (it.status == OK && it.resultCode == KEY_GONE)) DeleteBillingKeyResult.Deleted else null
         }
     }
 
     /**
-     * 그날(KST) 상점 거래 목록(거래 대사 수집, APP-1561). 신 API 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것(2026-11-12)이 근거다 —
-     * `resultCode=0000` + `pagination{hasMore, nextSequence}` + `transactions[]`, 거래 없는 날은 `9999` + `pagination.count=0` +
-     * `transactions=null`. `hasMore` 가 참인 동안 `startingSequence=nextSequence` 로 다음 쪽을 이어 읽는다. 다음 쪽 번호가 앞으로 가지
-     * 않거나([NO_PROGRESS]) [MAX_LIST_PAGES] 쪽을 넘기거나([PAGE_LIMIT]) 한 쪽이라도 못 읽으면 읽은 데까지를 덜 읽음으로 준다.
-     *
-     * 한 줄은 원거래 하나와 **지금 상태**다(승인·취소가 따로 오지 않는다). 포트 어휘로 옮기면 `paid` 는 승인(DONE) 하나, `cancelled` 는
-     * 승인(DONE)과 전액 취소(CANCELED) 둘이다. 원격 키는 취소가 그 줄의 `tid`(단건 조회의 `cancels[].tid` 와 같아 우리 환불 키와 맞는다),
-     * 승인은 `원거래 tid + ":paid"` 다 — 둘이 같은 키를 쓰면 지문 충돌로 격리된다. 그 밖의 상태(`partialCancelled`·`failed` 등)는 원문
-     * 그대로 넘겨 분류가 `UNSUPPORTED_STATUS` 로 격리한다. `transactionAt` 은 날짜만 채워져 있어 시각은 그날 0시(KST)다.
+     * 신 API 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것이 근거입니다. 거래 없는 날은 `9999` + `transactions=null` 입니다.
+     * 한 줄은 원거래 하나의 지금 상태라 `cancelled` 는 승인과 전액 취소 둘로 펼칩니다. 승인의 원격 키는 `tid + ":paid"` 입니다(취소와 같은 키면 지문 충돌로 격리됩니다).
+     * `transactionAt` 은 날짜만 채워져 있어 시각은 그날 0시(KST)입니다.
      */
     fun listTransactions(scope: ProviderScope, day: LocalDate): TransactionDayResult {
         if (foreign("listTransactions", scope)) return TransactionDayResult.Incomplete("SCOPE_MISMATCH")
@@ -347,7 +305,7 @@ class NicepayBillingProvider(
             var sequence: Long? = null
             while (pages < MAX_LIST_PAGES) {
                 pages++
-                // startingSequence 는 영문 매뉴얼 저장소(nicepay-manual-eng)의 베타 문서에만 있는 인자다
+                // startingSequence 는 영문 매뉴얼 저장소(nicepay-manual-eng)의 베타 문서에만 있는 인자입니다
                 val path = "/v1/transactions?date={date}&limit=$listPageSize" +
                     (sequence?.let { "&startingSequence=$it" } ?: "")
                 val outcome = send(HttpMethod.GET, path, null, day.format(ORDER_DATE))
@@ -360,12 +318,10 @@ class NicepayBillingProvider(
                 }
                 read += page.rows
                 if (!page.hasMore) return@run TransactionDayResult.Complete(read.toList())
-                // 번호가 앞으로 가지 않으면 같은 쪽을 되풀이해 읽는다
                 val next = page.next?.takeIf { it > (sequence ?: 1L) }
                     ?: return@run TransactionDayResult.Incomplete(NO_PROGRESS, read.toList())
                 sequence = next
             }
-            // 한 날이 이만큼이면 번호가 돌고 있다 — 덜 읽음으로 두면 다음 수집이 다시 보고, 계속되면 날짜 놓침 ERROR 가 된다
             TransactionDayResult.Incomplete(PAGE_LIMIT, read.toList())
         }
         result.transactions.filter { it.status !in KNOWN_STATUSES }.groupingBy { it.status }.eachCount()
@@ -395,7 +351,6 @@ class NicepayBillingProvider(
         val rows = http.json?.get("transactions")?.takeIf { it.isArray }
         val hasMore = pagination?.get("hasMore")?.takeIf { it.isBoolean }
         if (rows == null || hasMore == null) return PageFailed(UNREADABLE.name)
-        // 한 줄이라도 못 읽으면 그 쪽을 다 읽은 것으로 치지 않는다
         val read = (0 until rows.size()).map { toRemote(rows[it]) ?: return PageFailed(UNREADABLE.name) }.flatten()
         return Page(read, hasMore.asBoolean(), pagination.long("nextSequence"))
     }
@@ -430,7 +385,7 @@ class NicepayBillingProvider(
 
     private class NotFound(val reason: ProviderUnknownReason) : Order
 
-    /** 취소·취소 조회는 원 승인 시각의 날짜와 그 전날을 본다(주문일자는 승인 요청 날짜라 승인 시각보다 하루 앞설 수 있다). */
+    /** 주문일자는 승인 요청 날짜라 승인 시각보다 하루 앞설 수 있어 원 승인 날짜와 그 전날을 봅니다. */
     private fun findOrder(orderId: String, approvedAt: Instant): Order {
         val approvedOn = LocalDate.ofInstant(approvedAt, KST)
         var reason = UNREADABLE
@@ -464,7 +419,6 @@ class NicepayBillingProvider(
         return ChargeApproved(tid, paidAt, amount, receiptUrlOrNull(json.field("receiptUrl")))
     }
 
-    /** 전액 취소된 거래만 취소 사실로 본다(잔액 0, 승인 금액이 기대한 금액). 부분 취소는 해석하지 않는다. */
     private fun canceled(json: JsonNode?, expectedAmount: Long): CancelCompleted? {
         if (json.field("status") != "cancelled" || json.long("amount") != expectedAmount ||
             json.long("balanceAmt") != 0L
@@ -487,7 +441,6 @@ class NicepayBillingProvider(
         val http = outcome as? Http
         val result = http?.let(map) ?: unknown((outcome as? Failed)?.reason ?: unknownReason(http!!))
         if (http?.resultCode in MERCHANT_CONFIG_CODES) {
-            // 카드 문제가 아니라 상점 설정·계약 문제다. 사용자에게 카드 거절로 보이지 않게 결과 불명으로 두고 운영자가 보게 한다
             log.warn("나이스페이 상점 설정 오류 응답: op={}, orderId={}, errorCode={}", op, orderId, http?.resultCode)
         }
         log.info(
@@ -515,8 +468,7 @@ class NicepayBillingProvider(
         } catch (e: ResourceAccessException) {
             val causes = generateSequence<Throwable>(e) { it.cause }.toList()
             when {
-                // 연결을 맺지 못했다(거부·연결 시간 초과) — 요청 바이트가 나가지 않았다.
-                // JDK HttpClient 의 연결 시간 초과(HttpConnectTimeoutException)는 ConnectException 을 원인으로 안고 와 여기서 걸린다
+                // 연결을 맺지 못해 요청이 나가지 않았습니다. JDK 의 HttpConnectTimeoutException 도 ConnectException 을 원인으로 안고 와 여기서 걸립니다
                 causes.any { it is ConnectException } -> Failed(ProviderUnknownReason.CONNECTION, notSent = true)
 
                 causes.any {
@@ -541,7 +493,6 @@ class NicepayBillingProvider(
         val resultCode: String? get() = json.field("resultCode")?.takeIf(CODE_FORMAT::matches)
         val success: Boolean get() = status == OK && resultCode == SUCCESS
 
-        /** 응답에 주문번호가 있으면 요청과 같아야 한다. */
         fun orderIdIs(orderId: String): Boolean = json.field("orderId") == orderId
     }
 
@@ -551,13 +502,13 @@ class NicepayBillingProvider(
         const val OK = 200
         const val NOT_FOUND = 404
 
-        /** 주문번호 조회의 「거래 없음」(2026-11-13 샌드박스: 실패한 승인·없는 주문 모두 404 + 이 코드). */
+        /** 주문번호 조회의 「거래 없음」입니다(샌드박스: 실패한 승인·없는 주문 모두 404 + 이 코드). */
         const val ORDER_NOT_FOUND = "U107"
         const val SERVER_ERROR = 500
         const val SUCCESS = "0000"
         const val KEY_GONE = "A126"
 
-        /** 망취소의 「이미 취소된 거래」(2026-11-13 샌드박스: 같은 주문을 두 번째로 망취소하면 200 + 이 코드). */
+        /** 망취소의 「이미 취소된 거래」입니다(샌드박스: 같은 주문을 두 번째로 망취소하면 200 + 이 코드). */
         const val ALREADY_CANCELED = "2015"
         const val PAYMENT_FAILED = "PAYMENT_FAILED"
         const val NO_RESULT = "9999"
@@ -565,55 +516,40 @@ class NicepayBillingProvider(
         const val PAGE_LIMIT = "PAGE_LIMIT"
         const val APPROVAL_KEY_SUFFIX = ":paid"
 
-        /** 거래 목록 한 쪽의 건수. 영문 매뉴얼의 `limit` 최대가 500 이다(샌드박스는 501 도 오류 없이 받았다). */
+        /** 영문 매뉴얼의 `limit` 최대가 500 입니다. */
         const val LIST_PAGE_SIZE = 500
 
-        /** 한 날에 넘길 쪽 수 상한. 500 × 20 = 1만 건이면 하루 거래로 충분하다. */
         const val MAX_LIST_PAGES = 20
 
-        /** 거래 대사 분류기([com.heymoa.billing.application.ClassifyRemoteTransactionsHandler])의 승인·전액 취소 어휘. */
         const val APPROVED = "DONE"
         const val CANCELED = "CANCELED"
         val KNOWN_STATUSES = setOf(APPROVED, CANCELED)
         val STATUS_FORMAT = Regex("[A-Za-z_]{1,40}")
         val UNREADABLE = ProviderUnknownReason.UNREADABLE_RESPONSE
 
-        /**
-         * 카드(카드사)가 거절했다는 것이 분명한 코드(`common_code.md`): 카드번호 오류·유효기간 오류·확인 불가 해외카드·인증 불가카드·
-         * 카드사 실패 응답.
-         */
         val CARD_DECLINES = setOf("3011", "3021", "3053", "3057", "3095")
 
-        /**
-         * 빌키가 없거나 지워졌다는 코드(`common_code.md`): 발급되지 않은 BID(U309)·삭제 처리된 BID(U115)와 A124·A125·A126·A223.
-         * 실패한 승인은 주문번호 조회에 나오지 않아(404 U107, 2026-11-13 샌드박스) 결과 불명으로 두면 조회가 끝내 확정하지 못한다.
-         */
+        /** 빌키가 없거나 지워졌다는 코드입니다. 실패한 승인은 주문번호 조회에 나오지 않아(404 U107) 결과 불명으로 두면 조회가 끝내 확정하지 못합니다. */
         val KEY_MISSING = setOf("U309", "U115", "A124", "A125", "A126", "A223")
 
-        /**
-         * 같은 카드로 다시 청구하면 승인될 수 있는 거절(APP-1629). 포스타트는 한도 초과·잔액 부족 전용 코드가 없고 카드사 거절을 3095(카드사 실패
-         * 응답) 하나로 준다. 카드번호·유효기간·인증 불가 카드·빌키 없음은 다시 보내도 같다.
-         */
+        /** 같은 카드로 다시 청구하면 승인될 수 있는 거절입니다. 포스타트는 한도 초과·잔액 부족 전용 코드가 없고 3095(카드사 실패 응답) 하나로 줍니다. */
         val RETRYABLE_DECLINES = setOf("3095")
 
-        /** 빌키 승인의 확정 거절. 주문번호 중복(P015·U112·A127)은 여기 없다 — 앞선 전송이 닿았다는 뜻일 수 있다. */
+        /** 주문번호 중복(P015·U112·A127)은 앞선 전송이 닿았다는 뜻일 수 있어 여기 넣지 않습니다. */
         val CHARGE_DECLINES = CARD_DECLINES + KEY_MISSING
 
-        /** 빌키 발급에서는 여기에 유효하지 않은 카드번호(card_bin 없음)·사용 불가 카드가 더해진다. */
         val ISSUE_DECLINES = CARD_DECLINES + setOf("F112", "F118")
 
-        /** 상점 설정·계약 문제(`common_code.md`): 카드가맹점 정보 미확인·개시 안됨·정보 오류, 빌키 발급 불가 가맹점(중지·해지), 빌링 미사용 가맹점. */
         val MERCHANT_CONFIG_CODES = setOf("3012", "3013", "3014", "F115", "F116", "F117")
 
         val CODE_FORMAT = Regex("[A-Za-z0-9_]{1,16}")
 
-        /** 주문일자는 한국 날짜다. 날짜로 바꾸는 것은 포트가 아니라 어댑터의 일이다(D04 3번). */
         val KST: ZoneId = ZoneId.of("Asia/Seoul")
         val ORDER_DATE: DateTimeFormatter = DateTimeFormatter.BASIC_ISO_DATE
     }
 }
 
-/** 문서의 응답 예시가 필드 대소문자를 섞어 쓴다(`ResultCode`·`BID`) — 정확한 이름이 없으면 대소문자를 무시하고 찾는다. */
+/** 문서의 응답 예시가 필드 대소문자를 섞어 써서(`ResultCode`·`BID`) 정확한 이름이 없으면 대소문자를 무시하고 찾습니다. */
 private fun JsonNode?.node(field: String): JsonNode? {
     if (this == null) return null
     if (has(field)) return get(field)
@@ -629,7 +565,7 @@ private fun JsonNode?.instant(field: String): Instant? = field(field)?.let {
     runCatching { OffsetDateTime.parse(it, NicepayTime.TIMESTAMP).toInstant() }.getOrNull()
 }
 
-/** 문서 예시 `2023-02-14T18:41:25.000+0900`(콜론 없는 오프셋)과 ISO 꼴을 모두 읽는다. 「아님」은 `0` 이다. */
+/** 문서 예시 `2023-02-14T18:41:25.000+0900`(콜론 없는 오프셋)과 ISO 꼴을 모두 읽습니다. */
 private object NicepayTime {
     val TIMESTAMP: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss[.SSS][XXX][XX]")
 }

@@ -2,11 +2,6 @@ package com.heymoa.billing.domain
 
 import java.time.Instant
 
-/**
- * 환불 하나(`billing_refunds`). 원 승인([paymentAttemptId]) 한 건에 효과 슬롯(PENDING·PROCESSING·UNKNOWN·SUCCEEDED) 하나다 — origin 을
- * 합쳐서다. 원 승인의 root·계약·scope·금액을 고정하고 바꾸지 않는다. 외부 호출은 승인과 같은 「claim TX([claim]) → HTTP → 결과 TX」이고,
- * UNKNOWN 을 FAILED 로 바꾸는 경로는 없다(조회 복구 claim 으로만 확정한다).
- */
 class Refund private constructor(
     val id: String?,
     val subscriptionId: String,
@@ -18,7 +13,6 @@ class Refund private constructor(
     val idempotencyKey: String?,
     val reasonCode: String,
     val requestedByUserId: String?,
-    /** USER 환불을 실행한 운영자가 적은 사유(문의 내용 요약). PG 로 보내지 않는다. 다른 출처는 null 이다. */
     val reasonNote: String?,
     status: RefundStatus,
     remoteTransactionKey: String?,
@@ -46,7 +40,6 @@ class Refund private constructor(
     var completedAt: Instant? = completedAt
         private set
 
-    /** 자동으로 풀 수 없는 상태(거절·모순·조회 한도 초과). 세워도 슬롯은 비우지 않는다. */
     var requiresManualReview: Boolean = requiresManualReview
         private set
     var errorCode: String? = errorCode
@@ -61,14 +54,12 @@ class Refund private constructor(
         require(reasonNote == null || reasonNote.length <= MAX_REASON_NOTE_LENGTH) { "환불 사유가 너무 깁니다" }
     }
 
-    /** 작업자가 집는다. PENDING(실행)·UNKNOWN(조회 복구)은 PROCESSING 으로 가고, 리스가 지난 PROCESSING 은 그대로 다시 집는다. */
     fun claim(leaseUntil: Instant) {
         if (status != RefundStatus.PROCESSING) moveTo(RefundStatus.PROCESSING)
         claimGeneration++
         this.leaseUntil = leaseUntil
     }
 
-    /** 취소 요청을 보내기 직전에 부른다. 조회해서 아직 취소가 아니라 다시 보내면 처음 시각을 그대로 둔다. */
     fun recordDispatch(at: Instant) {
         check(status == RefundStatus.PROCESSING) { "집지 않은 환불을 보낼 수 없습니다: status=$status, refundId=$id" }
         if (firstDispatchedAt != null) return
@@ -79,14 +70,11 @@ class Refund private constructor(
         moveTo(RefundStatus.SUCCEEDED)
         remoteTransactionKey = transactionKey
         completedAt = at
-        // 결과 불명 때 남긴 코드와 조회 한도가 세운 수동 확인을 지운다 — 확정된 환불이 사람이 풀 때까지 새 청구를 막지 않게.
-        // 수동 확인을 세우는 다른 자리(거절·모순)는 확정된 환불에서만 일어난다
         errorCode = null
         requiresManualReview = false
         release()
     }
 
-    /** PG 가 취소를 확정 거절했다. 돈이 돌아가지 않은 채라 사람이 본다. */
     fun reject(errorCode: String, at: Instant) {
         moveTo(RefundStatus.FAILED)
         this.errorCode = errorCode
@@ -107,10 +95,6 @@ class Refund private constructor(
         if (code != null) errorCode = code
     }
 
-    /**
-     * 운영자가 PG 화면에서 확인한 결과와 이 확정 상태가 같아 수동 확인을 끝낸다(APP-1576). 거절(FAILED)을 끝내면 효과 슬롯 밖이라 같은 승인에
-     * 환불을 다시 걸 수 있다.
-     */
     fun confirmByOperator() {
         check(status == RefundStatus.SUCCEEDED || status == RefundStatus.FAILED) {
             "확정되지 않은 환불의 수동 확인은 운영자가 끝낼 수 없습니다: status=$status, refundId=$id"
@@ -129,10 +113,6 @@ class Refund private constructor(
     }
 
     companion object {
-        /**
-         * 승인은 확정됐지만 권한을 줄 수 없어 돈을 돌려주는 시스템 전액 취소 의도. 원 승인의 결과 TX 에서 만든다. 원 attempt·계약·금액을
-         * 고정하고 [runAt] 에 실행 tick 이 집는다.
-         */
         fun compensation(attempt: PaymentAttempt, idempotencyKey: String, reasonCode: String, runAt: Instant): Refund {
             check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
             return Refund(
@@ -160,10 +140,6 @@ class Refund private constructor(
             )
         }
 
-        /**
-         * 사용자 문의로 운영자가 실행하는 전액 환불(출처 OPERATOR). [requestedByUserId] 는 실행한 운영자, [reasonNote] 는
-         * 그 사유다. 원 승인의 root·계약·scope·금액을 고정하고 [runAt] 에 실행 tick 이 집는다.
-         */
         fun operator(
             attempt: PaymentAttempt,
             requestedByUserId: String,
@@ -197,10 +173,6 @@ class Refund private constructor(
             )
         }
 
-        /**
-         * 우리 서버를 거치지 않은 전액 취소(PG 화면 취소 등)를 PG 단건 조회로 확인한 조정 기록(거래 대사, APP-1561). 취소 API 를 부르지 않으므로
-         * 처음부터 원 취소 키가 있는 SUCCEEDED 다(`ck_billing_refunds_reconciliation`). 멱등키·요청자가 없다.
-         */
         fun reconciliation(attempt: PaymentAttempt, transactionKey: String, canceledAt: Instant): Refund {
             check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
             return Refund(
@@ -231,13 +203,8 @@ class Refund private constructor(
         const val USER_REQUESTED = "USER_REQUESTED"
         const val EXTERNAL_CANCEL = "EXTERNAL_CANCEL"
 
-        /**
-         * DB `idempotency_key VARCHAR(300)` 과 같다. 취소 요청에는 싣지 않는다(PG 에 멱등키가 없다) — 운영자·보상 환불 행을 가리는 열로만
-         * 남아 있다.
-         */
         const val MAX_IDEMPOTENCY_KEY_LENGTH = 300
 
-        /** DB `reason_note VARCHAR(500)` 과 같다. 요청 DTO 가 같은 상한으로 먼저 거른다. */
         const val MAX_REASON_NOTE_LENGTH = 500
 
         fun restore(

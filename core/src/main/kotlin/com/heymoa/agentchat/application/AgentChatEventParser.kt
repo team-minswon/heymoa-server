@@ -13,15 +13,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import tools.jackson.databind.node.MissingNode
 
-/**
- * ai 가 쓴 프레임을 [AgentChatEvent] 로 읽는다. 스트림 payload 를 해석하는 곳은 여기 하나다.
- *
- * 아무것도 던지지 않는다. 계약이 어긋나도 중계와 정산은 계속돼야 한다 — 굳히기가 하나 비는 것보다
- * 답이 통째로 안 가는 쪽이 나쁘다. 대신 못 읽은 것은 WARN 으로 남긴다.
- *
- * 문자열 필드는 문자열 노드인지 먼저 본다. `asString()` 은 숫자·불리언을 "123"·"true" 로 바꿔 주고,
- * 그 값은 공백이 아니라 엔티티 불변식과 TSID 정규식까지 통과한다.
- */
+/** 문자열 필드는 문자열 노드인지 먼저 봅니다. Jackson `asString()` 은 숫자·불리언을 "123"·"true" 로 바꿔 TSID 정규식까지 통과시킵니다. */
 @Component
 class AgentChatEventParser(private val objectMapper: ObjectMapper) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -81,7 +73,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         else -> AgentChatEvent.Other(frame)
     }
 
-    /** JSON 객체가 아니면 빈 노드다. 그 뒤 필드는 전부 없는 것으로 읽힌다. */
     private fun payloadOf(frame: StreamFrame): JsonNode =
         runCatching { objectMapper.readTree(frame.data) }.getOrNull()?.takeIf { it.isObject }
             ?: run {
@@ -93,10 +84,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
 
     private fun JsonNode.nonBlank(field: String): String? = string(field)?.takeIf { it.isNotBlank() }
 
-    /**
-     * `tool_approval_request.card`. 없으면 null 이고, 모양이 계약 밖이면 카드를 통째로 버린다 — 반쪽 카드는 무엇을 승인하는지를
-     * 잘못 말할 수 있다. 카드가 없어도 승인은 요약으로 묻고 정산은 그대로 간다. 내용은 사용자 데이터라 사유만 남긴다.
-     */
     private fun cardOf(node: JsonNode): ApprovalCard? {
         if (node.isAbsent()) return null
         return runCatching { readCard(node) }.getOrElse {
@@ -105,7 +92,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         }
     }
 
-    /** 모르는 키는 버리고 아는 키만 옮긴다. 아는 키가 계약을 어기면 던진다. */
     private fun readCard(node: JsonNode): ApprovalCard {
         check(node.isObject)
         val body = node.path("body")
@@ -154,7 +140,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
 
     private fun JsonNode.requiredText(field: String): String = checkNotNull(nonBlank(field))
 
-    /** 없거나 null 이면 null. 있는데 문자열이 아니면 던진다. */
     private fun JsonNode.optionalText(field: String): String? {
         val value = path(field)
         if (value.isAbsent()) return null
@@ -162,7 +147,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         return value.asString()
     }
 
-    /** 없거나 null 이면 null. 있는데 문자열 배열이 아니면 던진다. */
     private fun JsonNode.optionalTexts(field: String): List<String>? {
         val value = path(field)
         if (value.isAbsent()) return null
@@ -176,7 +160,6 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         else -> null
     }
 
-    /** 이 단계가 향한 곳. `query` 는 버린다 — id 가 없어 링크가 안 되고, 질의 글자는 이미 라벨에 있다. */
     private fun targetOf(target: JsonNode): ScopeRef? {
         if (!target.isObject) return null
         val kind = when (target.path("kind").asString()) {
@@ -187,23 +170,15 @@ class AgentChatEventParser(private val objectMapper: ObjectMapper) {
         return target.nonBlank("id")?.let { ScopeRef(kind, it, null) }
     }
 
-    /**
-     * `message_end.refs`. 에이전트가 실제로 본 회의록이다.
-     *
-     * 모르는 `kind` 는 버린다 — ai 가 종류를 늘려도 server 배포가 안 묶인다. 제목은 안 굳힌다 —
-     * 조회할 때 지금 제목으로 덮는다.
-     */
     private fun refsOf(node: JsonNode): List<ScopeRef> {
         if (node.isMissingNode || node.isNull) return emptyList()
         if (!node.isArray) {
-            // 버린 것을 알리는 유일한 신호라 조용히 비우지 않는다. payload 원문은 안 싣는다.
             log.warn("메시지 종료 참조 무시: reason=not_array, nodeType={}", node.nodeType)
             return emptyList()
         }
         return node.mapNotNull(::refOf)
     }
 
-    /** 우리가 public edge 라 여기서 안 거르면 ai 가 준 값이 공개 응답에 실린다. 외부 식별자는 13자리 TSID 다. */
     private fun refOf(each: JsonNode): ScopeRef? {
         val kind = ScopeRefKind.entries.firstOrNull {
             it.name.equals(each.path("kind").asString(null), ignoreCase = true)

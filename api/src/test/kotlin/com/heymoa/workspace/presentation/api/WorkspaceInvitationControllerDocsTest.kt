@@ -622,8 +622,6 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
-    // 초대 생성 operation의 모든 문서 리소스는 같은 request schema 이름을 선언해야 한다. 하나라도
-    // 빠지면 restdocs-api-spec이 경로 + 해시로 이름을 지어내(v1-workspaces-...-1055786918) 계약에 남는다.
     private fun createInvitationResource(responseSchema: String) = resourceDetails()
         .tag("Workspace Invitations")
         .summary("워크스페이스 초대 생성")
@@ -887,8 +885,6 @@ class WorkspaceInvitationControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { declineWorkspaceInvitationService(DocsFixtures.INVITATION_ID, DocsFixtures.MEMBER_ID) }
     }
 
-    // accept-by-token operation의 모든 문서 리소스가 같은 request schema 이름을 선언해야 한다
-    // (createInvitationResource와 같은 이유 — 빠지면 경로+해시 이름이 계약에 남는다)
     private fun acceptByTokenResource(responseSchema: String) = resourceDetails()
         .tag("Workspace Invitations")
         .summary("토큰으로 초대 수락")

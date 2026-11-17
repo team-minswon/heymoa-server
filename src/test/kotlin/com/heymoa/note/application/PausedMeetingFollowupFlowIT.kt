@@ -58,10 +58,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * 중지 회의 리마인더·자동 종료·안내 메일의 재확인 규칙(PRO-67 I17·I18·I30). 서비스는 시계와 설정을 바꿔 끼우려고 직접 만든다.
- * 아웃박스는 기록만 하는 가짜를 쓴다 — 실제 저장소는 커밋 직후 발행을 걸어, 검사 밖의 소비자 빈이 같은 행을 건드린다.
- */
 class PausedMeetingFollowupFlowIT(
     private val fixtures: Fixtures,
     private val notes: NoteRepository,
@@ -89,7 +85,6 @@ class PausedMeetingFollowupFlowIT(
     private val startSession: StartTranscriptionSessionService,
     private val deleteNote: DeleteNoteService,
 ) : AbstractIntegrationTest() {
-    // 목 14:00 KST(발송 허용 시간 안). 중지는 화 16:20 → 리마인더 수 16:20, 자동 종료 고정 기한 금 16:20
     private val now = kst("2026-10-22T14:00")
     private val pausedAt = kst("2026-10-20T16:20")
     private val live = properties.copy(dryRun = false)
@@ -107,11 +102,9 @@ class PausedMeetingFollowupFlowIT(
     fun `플래그 표에 행이 없으면 접수·소비·자동 종료가 아무것도 하지 않는다`() {
         val f = paused()
         val row = rowOf(f)
-        // 접수 표식을 직접 찍어 큐에 남은 메시지를 흉내 낸다
         val queuedAt = now.minusSeconds(30)
         jdbc.update("update paused_meeting_followups set reminder_queued_at = ? where id = ?", ts(queuedAt), row.id)
 
-        // 배포 기본값(시험 모드)과, 시험 모드를 꺼도 플래그 행이 없을 때를 둘 다 본다
         listOf(properties, live).forEach { props ->
             assertThat(queue(props)()).isZero()
             assertThat(autoEnd(props)()).isZero()
@@ -177,7 +170,6 @@ class PausedMeetingFollowupFlowIT(
                 assertThat(meters.counter(MeetingFollowupMetrics.MAIL_QUEUED)).isZero()
                 assertThat(rowOf(f).reminder.queuedAt).isNull()
 
-                // 성공하면 기억을 지우고, 다시 실패하면 다시 찍는다
                 outboxFailing = false
                 assertThat(service()).isEqualTo(1)
                 assertThat(meters.counter(MeetingFollowupMetrics.MAIL_QUEUED)).isEqualTo(1.0)
@@ -223,12 +215,10 @@ class PausedMeetingFollowupFlowIT(
         send(command(row.id, f, requireNotNull(row.reminder.queuedAt)))
 
         val email = sender.sent.single() as PausedMeetingReminderEmail
-        // max(고정 기한 금 16:20, 마감 + 1영업일 금 14:00)
         val due = kst("2026-10-23T16:20")
         assertThat(email.autoEndAt).isEqualTo(due)
         assertThat(email.idleDays).isEqualTo(2)
         assertThat(email.headers).containsKeys("List-Unsubscribe", "List-Unsubscribe-Post")
-        // 푸터의 알림 설정 링크는 리다이렉트 라우트 + 고정 UTM 뿐이다 — 노트 id·이메일을 싣지 않는다(APP-1346)
         assertThat(email.settingsUrl)
             .endsWith("/settings/notifications?utm_source=heymoa&utm_medium=email&utm_campaign=paused-meeting-reminder")
             .doesNotContain(row.noteId, email.to)
@@ -249,7 +239,6 @@ class PausedMeetingFollowupFlowIT(
             LogCapture(PausedMeetingFollowupHandler::class).use { logs ->
                 send(command(row.id, f, requireNotNull(row.reminder.queuedAt)))
 
-                // 자동 종료 틱은 PENDING 만 보므로 이 전이는 리마인더 마감이 센다
                 assertThat(
                     meters.counter(MeetingFollowupMetrics.AUTO_END_SKIPPED, "reason", "not_announced"),
                 ).isEqualTo(1.0)
@@ -445,7 +434,6 @@ class PausedMeetingFollowupFlowIT(
         assertThat(info?.endedBy).isEqualTo(MeetingEndedBy.SYSTEM)
         assertThat(info?.reason).isEqualTo(MeetingEndReason.PAUSE_TIMEOUT)
         assertThat(info?.pausedBusinessDays).isEqualTo(BusinessDays.between(pausedAt, after.autoEndedAt!!))
-        // 녹음 재개는 사람이 끝낸 회의와 다른 거절로 알린다 (APP-1328)
         assertThatThrownBy { startSession(StartTranscriptionSessionCommand(f.userId, f.noteId, null)) }
             .isInstanceOf(MeetingAutoEndedException::class.java)
     }
@@ -475,7 +463,6 @@ class PausedMeetingFollowupFlowIT(
         flags(produce = true, consume = true, autoEnd = true)
         val f = paused()
         settledReminder(f, announced = true, due = now.minusSeconds(60))
-        // 재개를 눌렀지만 녹음이 시작되지 않고 READY 가 만료됐다
         val retry = sessions.save(TranscriptionSession.create(f.noteId, f.userId, now.minusSeconds(3_000)))
         sessions.save(retry.apply { interrupt(TranscriptionSessionEndReason.READY_TIMEOUT, now) })
         val createdAt = now.minus(Duration.ofHours(1))
@@ -486,7 +473,6 @@ class PausedMeetingFollowupFlowIT(
         assertThat(graced.autoEndGraceAt).isEqualTo(createdAt.plus(live.autoEndGrace))
         assertThat(graced.autoEndDueAt).isEqualTo(graced.autoEndGraceAt)
 
-        // 미룬 기한이 지나면 완충을 다시 쓰지 않고 종료한다
         assertThat(autoEnd(live, at = graced.autoEndDueAt.plusSeconds(60))()).isEqualTo(1)
         assertThat(rowOf(f).autoEndGraceAt).isEqualTo(graced.autoEndGraceAt)
     }
@@ -535,7 +521,6 @@ class PausedMeetingFollowupFlowIT(
         assertThat(rowOf(f).notice?.reason).isNull()
         assertThat(rowOf(f).notice?.nextAttemptAt).isEqualTo(kst("2026-10-23T10:00"))
 
-        // 이튿날 리마인더 항목을 끄면(수신거부 링크가 끄는 것과 같은 값) 안내도 건너뛰고, 노트는 종료된 그대로다
         settings.savePreference(
             f.userId,
             com.heymoa.notification.domain.NotificationKind.MEETING_PAUSED_REMINDER,
@@ -601,10 +586,6 @@ class PausedMeetingFollowupFlowIT(
         assertThat(getNote(fresh.userId, fresh.noteId).pausedAt).isNull()
     }
 
-    /**
-     * 자동 종료는 노트 → 후속 행, 삭제는 프로젝트 → 노트 순서로 잠급니다. 둘이 같은 노트를 동시에 치면 한쪽이 기다렸다
-     * 이어 가야 하고, 어느 쪽이 먼저든 노트와 후속 행이 함께 사라져야 합니다. 경합 순서가 매번 달라 몇 바퀴 돌립니다.
-     */
     @Test
     fun `자동 종료와 노트 삭제가 동시에 일어나도 삭제는 성공하고 후속 행이 남지 않는다`() {
         flags(produce = true, consume = true, autoEnd = true)
@@ -687,7 +668,7 @@ class PausedMeetingFollowupFlowIT(
         Clock.fixed(at, SERVICE_ZONE),
     )
 
-    /** 서비스는 `@Transactional` 이지만 직접 만들어 프록시가 없다. 운영과 같이 트랜잭션 하나로 감싼다. */
+    /** 서비스를 직접 만들어 `@Transactional` 프록시가 없으므로 운영과 같이 트랜잭션 하나로 감쌉니다. */
     private fun send(
         command: SendPausedMeetingMailCommand,
         props: MeetingFollowupProperties = live,
@@ -723,7 +704,6 @@ class PausedMeetingFollowupFlowIT(
         return rowOf(f).also { assertThat(it.reminder.queuedAt).isNotNull() }
     }
 
-    /** 녹음을 한 번 하고 [at] 에 중지한 노트와 그 후속 행. 기한은 스캔과 같은 계산이다. */
     private fun paused(user: com.heymoa.user.domain.User? = null, at: Instant = pausedAt): MemberWithNote {
         val f = if (user ==
             null
@@ -757,13 +737,11 @@ class PausedMeetingFollowupFlowIT(
         val sessionId = requireNotNull(session.id)
         segments.save(TranscriptSegment.create(sessionId, f.noteId, segments.nextSequence(f.noteId), "발언", 0, 500))
         sessions.save(session.apply { complete(at) })
-        // 감사 시각은 벽시계라 고정한 검사 시각과 어긋난다. 완충 판정이 읽으므로 녹음 시작 무렵으로 맞춘다
         jdbc.update("update transcription_sessions set created_at = ? where id = ?", ts(startedAt), sessionId)
         notes.save(note(f).apply { pauseMeeting() })
         return sessionId
     }
 
-    /** 리마인더를 [announced] 로 마감해 둔다. 자동 종료 기한은 [due] 다. */
     private fun settledReminder(f: MemberWithNote, announced: Boolean, due: Instant) {
         jdbc.update(
             """
@@ -828,10 +806,6 @@ class PausedMeetingFollowupFlowIT(
         const val RACE_ROUNDS = 5
     }
 
-    /**
-     * 저장만 기록하고 일련 번호를 붙여 돌려준다. 실제 저장소는 커밋 직후 발행을 걸어 소비자 빈이 행을 건드린다.
-     * [failing] 이 참이면 저장에서 던져 그 행의 트랜잭션을 롤백한다.
-     */
     private class RecordingOutbox(private val saved: MutableList<OutboxEvent>, private val failing: () -> Boolean) :
         OutboxEventRepository {
         override fun save(event: OutboxEvent): OutboxEvent {

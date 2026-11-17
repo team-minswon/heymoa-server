@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 회의 참여 기록의 JPA 매핑이다. 규칙은 도메인 모델 [NoteParticipant] 가 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "note_participants")
 class NoteParticipantEntity private constructor(
@@ -28,7 +27,6 @@ class NoteParticipantEntity private constructor(
     var guestId: String? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값(주인)만 옮긴다. [noteId] 는 처음 저장할 때만 쓰인다. */
     fun reflect(participant: NoteParticipant) {
         userId = participant.userId
         guestId = participant.guestId

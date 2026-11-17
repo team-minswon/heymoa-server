@@ -5,10 +5,6 @@ import com.heymoa.analysis.application.dto.MeetingRelationsResult
 import com.heymoa.shared.domain.KnowledgeReference
 import jakarta.validation.Valid
 
-/**
- * 판 2 RELATIONS 결과입니다. 강한 관계는 conflicts, 약한 이어짐은 meetingLinks 입니다.
- * 같은 회의·이전 회의 명제와 승격 항목을 가리키며 옛 프로젝트 대비·안건 연결도 재전송 중에는 받습니다.
- */
 data class MeetingPriorLinksResultRequest(
     val projectRelations: List<@Valid MeetingRelationsResultRequest.ProjectRelation>,
     val taskChanges: List<@Valid MeetingRelationsResultRequest.TaskChange>,
@@ -57,7 +53,6 @@ data class MeetingPriorLinksResultRequest(
         )
     }
 
-    /** 출발은 이번 노트 안건 id 나 같은 요청 sections 의 ref 중 하나입니다. 둘 다 있거나 없으면 조회가 그 연결만 뺍니다. */
     data class AgendaLink(val source: Source, val target: Target) {
         data class Source(val agendaId: String? = null, val ref: String? = null)
 

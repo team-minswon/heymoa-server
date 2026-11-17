@@ -34,19 +34,9 @@ import org.springframework.stereotype.Repository
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
-/*
- * 결제 저장소 구현. `save` 는 모두 그 자리에서 flush 한다(`BillingRepositories.kt` 의 공통 규약).
- * id 가 있으면 저장된 행을 읽어 바뀔 수 있는 열만 반영한다 — 불변 열은 엔티티에서 `updatable = false` 다.
- */
-
-/**
- * 잠근 뒤의 DB 상태로 맞춘다. 같은 영속성 컨텍스트가 그 행을 이미 관리 중이면 Hibernate 는 잠금 질의의 결과로 엔티티를 갱신하지 않고
- * 잠그기 전 인스턴스를 그대로 돌려준다 — 잠금을 기다리는 사이 커밋된 상태(SUCCEEDED·ISSUED)를 낡은 값으로 덮게 된다. 행은 이미
- * 잠겼으니 다시 읽는 것만 한다. 질의가 둘이 되지만 결제 결과 TX 에서만 쓰는 경로다.
- */
+/** 같은 영속성 컨텍스트가 그 행을 이미 관리 중이면 Hibernate 는 잠금 질의 결과로 엔티티를 갱신하지 않아, 잠근 뒤 다시 읽어 DB 상태로 맞춥니다. */
 private fun <E : Any> EntityManager.lockedFresh(entity: E?): E? = entity?.also(::refresh)
 
-/** id 가 없으면 새 행, 있으면 저장된 행에 [reflect] 로 반영하고 flush 한다. 이 파일의 저장소가 같은 모양을 쓴다. */
 private inline fun <E : Any> JpaRepository<E, String>.upsert(id: String?, create: () -> E, reflect: (E) -> Unit): E {
     val entity = id?.let { requireNotNull(findByIdOrNull(it)) { "저장된 행이 없습니다: id=$it" }.also(reflect) } ?: create()
     return saveAndFlush(entity)
@@ -145,7 +135,6 @@ class PaymentAttemptRepositoryImpl(private val jpa: PaymentAttemptJpaRepository,
     override fun claimRecoverable(now: Instant, leaseUntil: Instant, limit: Int): List<PaymentAttempt> =
         claim(jpa.lockRecoverableIds(now, limit), leaseUntil)
 
-    // 집은 행은 이미 이 TX 가 잠갔다. 모델의 전이로 세대·리스를 바꾸고 곧바로 반영한다
     private fun claim(ids: List<String>, leaseUntil: Instant): List<PaymentAttempt> = jpa.findAllById(ids)
         .sortedBy { ids.indexOf(it.id) }
         .map { entity ->

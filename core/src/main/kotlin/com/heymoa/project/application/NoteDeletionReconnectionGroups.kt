@@ -6,7 +6,6 @@ import com.heymoa.project.application.dto.NoteDeletionReconnectionInput.Scope
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import io.hypersistence.tsid.TSID
 
-/** 기존 연결은 후보 범위만 정합니다. 새 연결의 의미 판정은 하지 않습니다. */
 object NoteDeletionReconnectionGroups {
     fun collect(deleted: EndedMeeting, meetings: List<EndedMeeting>, links: ProjectMeetingLinks): List<Group> {
         val parent = mutableMapOf<String, String>()
@@ -50,7 +49,6 @@ object NoteDeletionReconnectionGroups {
                 add("a:" + link.target.agendaId, link.source.noteId, null, link.source.agendaId, false)
             }
         }
-        // 같은 생존 항목이 두 삭제 안건에 연결됐으면 적용 범위도 하나여야 합니다.
         val owner = mutableMapOf<String, String>()
         (before + after).forEach { end ->
             val identities = listOfNotNull(

@@ -27,10 +27,6 @@ class AgentTokenAuthenticationFilterIT(
     private val mcp: McpTestClient,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /**
-     * 거절 일곱 가지가 응답에서 서로 구분되면 남의 토큰이 살아 있는지(회수됐는지·주인이 떠났는지) 떠볼 수 있다.
-     * 만료는 시계를 돌릴 수 없어 만료 시각을 지난 값으로 바꿔 만든다 — 판정 대상은 만료 시각이지 행이 만들어진 경위가 아니다.
-     */
     @Test
     fun `토큰이 없거나 틀리거나 회수·만료됐거나 멤버가 아니거나 워크스페이스에서 껐거나 관리자가 끊었으면 모두 같은 401 이다`() {
         val revoked = delegation("회수")
@@ -84,7 +80,6 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(responses.map { it.body }.distinct()).hasSize(1)
     }
 
-    /** 시험 프로필은 OAuth 가 켜져 있다. 꺼진 상태(`Bearer` 만)는 `AgentTokenAuthenticationFilterTest` 가 본다. */
     @Test
     fun `OAuth 가 켜져 있으면 401 이 보호 리소스 메타데이터 위치를 알린다`() {
         val response = mcp.post("tools/list", token = null)
@@ -109,10 +104,6 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(mcp.post("tools/list", token = other.token).status).isEqualTo(200)
     }
 
-    /**
-     * 웹 페이지가 사용자 몰래 보낸 요청은 토큰이 맞아도 거절된다(DNS 리바인딩 방어). 에이전트는 Origin 을 싣지 않는다.
-     * 거절이 SDK 까지 가면 그 전에 사용 기록·상한 집계가 끝나 있어, 이런 요청이 상한만큼 쌓이면 정상 호출을 429 로 막는다.
-     */
     @Test
     fun `브라우저 Origin 이 실린 요청은 토큰이 맞아도 거절되고 사용으로 세지 않는다`() {
         val created = delegation("노트북")
@@ -124,12 +115,10 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(lastUsedAndExpiry(created.delegationId)["last_used_at"]).isNull()
     }
 
-    /** 상한에 막힌 요청까지 사용으로 세면 새어 나간 토큰이 429 를 받으면서도 유휴 만료를 계속 미룬다. */
     @Test
     fun `상한에 걸린 요청은 사용으로 세지 않아 만료를 미루지 않는다`() {
         val busy = delegation("바쁜 연결")
         repeat(AgentDelegationUsageHandler.LIMIT_PER_WINDOW) { mcp.post("tools/list", token = busy.token) }
-        // 다음 사용이 기록될 수 있게(1시간 간격) 마지막 사용을 두 시간 전으로 돌려 둔다
         jdbcTemplate.update(
             "update agent_delegations set last_used_at = now() - interval '2 hours', " +
                 "expires_at = now() + interval '1 day' where id = ?",
@@ -148,7 +137,6 @@ class AgentTokenAuthenticationFilterIT(
         val member = fixtures.addMember(workspace)
         val created = createAgentDelegationService(requireNotNull(member.id), requireNotNull(workspace.id), "노트북")
 
-        // 형식에 없는 인자라 도구가 거절한다 — 그래도 어느 도구였는지와 실패는 남고, 인자 값은 남지 않아야 한다
         mcp.callTool(created.token, "get_connection", mapOf("질문" to "지난주 결정된 출시일 알려줘"))
         mcp.callTool(created.token, "get_connection")
 
@@ -158,7 +146,6 @@ class AgentTokenAuthenticationFilterIT(
             .containsExactlyInAnyOrder(AgentDelegationUsageOutcome.FAILED, AgentDelegationUsageOutcome.SUCCEEDED)
         assertThat(usages.filter { it.outcome == AgentDelegationUsageOutcome.SUCCEEDED }.map { it.resultCount })
             .containsOnly(1)
-        // 표의 모든 열을 글자로 바꿔 인자와 결과가 어디에도 없는지 본다 — 열이 늘어도 이 검사가 따라간다
         val stored = jdbcTemplate.queryForList(
             "select * from agent_delegation_usages where delegation_id = ?",
             created.delegation.delegationId,
@@ -166,9 +153,6 @@ class AgentTokenAuthenticationFilterIT(
         assertThat(stored).noneMatch { it.contains("출시일") || it.contains("비밀 프로젝트실") || it.contains("노트북") }
     }
 
-    /**
-     * 없는 메서드·없는 도구는 MCP 가 HTTP 200 에 JSON-RPC 오류를 실어 답한다. 상태 코드만 보면 성공으로 남는다.
-     */
     @Test
     fun `HTTP 200 에 실린 JSON-RPC 오류도 실패로 남는다`() {
         val created = delegation("노트북")

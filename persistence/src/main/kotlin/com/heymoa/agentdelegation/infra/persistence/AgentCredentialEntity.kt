@@ -11,7 +11,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 위임 연결 자격의 JPA 매핑이다. 규칙은 도메인 모델 [AgentCredential] 이 갖는다. 한 번 넣으면 바뀌지 않아 `reflect` 가 없다. */
 @Entity
 @Table(name = "agent_credentials")
 class AgentCredentialEntity private constructor(

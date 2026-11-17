@@ -34,13 +34,6 @@ import io.kotest.matchers.shouldBe
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
-/**
- * 노트 토픽 메시지의 와이어 JSON 을 **이동 전 코드가 만든 값**으로 못박는다 (APP-970).
- *
- * 이 메시지는 Valkey 를 지나므로 롤링 배포 중 신구 버전이 같은 JSON 을 주고받는다. 고정 파일
- * `note-topic/messages.jsonl` 은 응답 DTO 를 메시지 전용 타입으로 바꾸기 **전** 코드로 만들었고,
- * 한 줄이 이벤트 하나에 대응한다. 필드 이름·순서·값이 바뀌면 이 시험이 빨개진다.
- */
 class NoteTopicMessageWireFixtureTest :
     DescribeSpec({
         val mapper = jacksonObjectMapper()
@@ -73,7 +66,6 @@ class NoteTopicMessageWireFixtureTest :
         }
     })
 
-/** 메시지 종류마다 하나 이상. null 이 있는 값과 없는 값을 모두 싣는다. */
 internal fun wireSampleEvents(): List<NoteTopicEvent> {
     val noteId = "0HZX2K7M9Q4AA"
     val startedAt = Instant.parse("2026-10-07T01:00:00.123Z")

@@ -4,13 +4,6 @@ import com.heymoa.analysis.application.exception.MeetingReviewConfirmedException
 import com.heymoa.analysis.application.exception.MeetingReviewConflictException
 import java.time.Instant
 
-/**
- * 노트당 하나인 회의 검토본. 항목 추가·교체와 검토본 판([revision]) 확인이 규칙이다.
- *
- * 순수 도메인 모델이다 — JPA 를 모른다. 항목 컬렉션의 cascade·고아 제거·정렬은 영속 모듈의 `MeetingReviewEntity` 가 맡는다(APP-983).
- * [id] 와 감사 시각은 저장 전에는 null 이고 저장소의 `save` 가 돌려준 인스턴스에 채워진다. 변경 감지로 저장되지 않으니
- * [add]·[replace]·[approve]·[linkTask] 한 곳이 `save` 를 명시한다.
- */
 class MeetingReview private constructor(
     val id: String?,
     val noteId: String,
@@ -29,7 +22,6 @@ class MeetingReview private constructor(
     val items: List<MeetingReviewItem>
         get() = records.map { it.toItem() }
 
-    /** 영속 모듈이 저장할 항목 행. 읽기만 한다. */
     val itemRecords: List<MeetingReviewItemRecord>
         get() = records
 
@@ -61,7 +53,6 @@ class MeetingReview private constructor(
         approvalId = requestId
     }
 
-    /** 확정 트랜잭션이 승격한 할 일을 검토 항목에 잇는다. 동결 전에만 부른다. */
     fun linkTask(itemId: String, taskId: String, taskRevision: Long) {
         requireEditable()
         records.single { it.itemId == itemId }.linkTask(taskId, taskRevision)
@@ -82,7 +73,6 @@ class MeetingReview private constructor(
             null,
         )
 
-        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
         fun restore(
             id: String,
             noteId: String,

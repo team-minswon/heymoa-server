@@ -11,10 +11,6 @@ import org.assertj.core.api.Assertions.catchThrowableOfType
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 
-/**
- * `DbConstraint.violates` 가 **진짜 DB 위반**에서 제약 이름을 읽어내는지 본다. 공용 계층 단위 시험은 흉내 예외를 쓰므로
- * (`NamedConstraintViolation`) Hibernate 의 `getConstraintName()` 이 바뀌어도 모른다.
- */
 class DbConstraintRealViolationIT(
     private val fixtures: Fixtures,
     private val turnRepository: AgentChatTurnRepository,

@@ -51,10 +51,6 @@ class WorkspaceMemberController(
         return ResponseEntity.noContent().build()
     }
 
-    /**
-     * 이 워크스페이스에서 보이는 이름을 고칩니다(APP-1204). 본인은 자기 이름을, ADMIN 은 누구의 이름이든 고칩니다.
-     * 역할 변경이 `PATCH …/members/{userId}` 를 이미 쓰므로 하위 경로로 둡니다 — 같은 경로에 본문 두 모양을 받지 않습니다.
-     */
     @PatchMapping("/v1/workspaces/{workspaceId}/members/{userId}/display-name")
     fun renameWorkspaceMember(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -76,8 +72,6 @@ class WorkspaceMemberController(
         return ResponseEntity.noContent().build()
     }
 
-    // 정적 경로라 Spring이 {userId}보다 먼저 매칭한다. 확인으로 입력한 이름을 본문으로 받는다(PRO-69) — 없으면 400,
-    // 다르면 400 WORKSPACE_NAME_MISMATCH
     @DeleteMapping("/v1/workspaces/{workspaceId}/members/me")
     fun leaveWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,

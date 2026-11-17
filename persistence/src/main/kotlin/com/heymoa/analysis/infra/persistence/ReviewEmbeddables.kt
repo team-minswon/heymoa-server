@@ -11,7 +11,6 @@ import jakarta.persistence.Embedded
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 
-/** 검토 항목 인용의 JPA 매핑. 도메인 값은 [ReviewCitation] 이다. */
 @Embeddable
 data class ReviewCitationEmbeddable(
     @Column(name = "segment_id", length = 13, nullable = false) val segmentId: String,
@@ -24,7 +23,6 @@ data class ReviewCitationEmbeddable(
     }
 }
 
-/** 검토 항목에 사람이 고른 선택의 JPA 매핑. 도메인 값은 [ReviewDecision] 이다. */
 @Embeddable
 data class ReviewDecisionEmbeddable(
     @Column(name = "target_id", length = 13, nullable = false) val targetId: String,
@@ -43,7 +41,6 @@ data class ReviewDecisionEmbeddable(
     }
 }
 
-/** 검토 항목이 기억한 원장 명제와 판의 JPA 매핑. 도메인 값은 [ReviewOriginalProposalRef] 이다. */
 @Embeddable
 data class ReviewOriginalProposalRefEmbeddable(
     @Column(name = "proposal_id", length = 13) val proposalId: String,

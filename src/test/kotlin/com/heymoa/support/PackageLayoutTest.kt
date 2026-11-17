@@ -4,25 +4,10 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 
-/**
- * `presentation` 은 **바깥이 우리를 부르는 자리**고 `infra` 는 **우리가 바깥을 부르는 자리**다.
- * 그 구분을 지키는 것이 아무것도 없어서 스케줄러 여섯과 큐 리스너가 `infra` 로 흘러가 있었다.
- *
- * 애너테이션이 곧 「누가 부르나」다 — 사람이면 `api`, 소켓이면 `ws`, 시계면 `scheduler`,
- * 큐면 `consumer`. **그것만 본다.** 의존 방향 전체를 보지는 않는다. 그건 ArchUnit 의 일인데,
- * 의존성을 하나 사서 들일 만큼 층이 복잡하지 않다.
- *
- * 줄 맨 앞의 애너테이션만 센다 — KDoc 안에서 `@Scheduled` 를 설명하는 줄은 `*` 로 시작해서
- * 안 걸린다.
- */
 class PackageLayoutTest :
     DescribeSpec({
         val sources = RepoLayout.current.kotlinSources()
 
-        /**
-         * 인터셉터가 자기 구독 목록을 30초마다 되검증하는 내부 루프다. 바깥이 부르는 드라이버가
-         * 아니라 구현 세부라서 STOMP 배선 옆에 남는다.
-         */
         val knownExceptions = setOf("NoteTopicSubscriptionInterceptor.kt")
 
         listOf(
@@ -50,9 +35,6 @@ class PackageLayoutTest :
             }
         }
 
-        // 전용 풀은 「늦으면 외부 상한을 넘기는 것」을 공용 풀의 긴 작업에서 떼어 놓으려고 있다.
-        // 배선이 풀려도 오류가 안 나고 조용히 늦어질 뿐이라, 컨텍스트를 띄워 보던 검사 대신
-        // 여기서 본다 — 검사 프로파일에는 `@EnableScheduling` 이 없어 띄워도 아무것도 안 돈다.
         describe("@Scheduled 의 전용 풀은") {
             val scheduled = Regex("^[ \t]*@Scheduled\\(([^)]*)\\)", RegexOption.MULTILINE)
             val poolName = Regex("scheduler\\s*=\\s*\"?([A-Za-z_][A-Za-z0-9_]*)\"?")
@@ -87,7 +69,6 @@ class PackageLayoutTest :
             }
         }
 
-        // rule `architecture` 의 강한 규칙이다. 도메인 사이 방향은 `BoundaryRuleTest` 가 보고, 여기서는 Service 주입을 본다.
         it("Service 가 다른 Service 를 주입받지 않는다 — 순환과 결합은 공유 로직을 Handler 로 내려 푼다") {
             val constructor = Regex("class\\s+\\w+Service\\s*\\(([^)]*)\\)")
             val injected = Regex("val\\s+\\w+:\\s*(\\w+Service)\\b")
@@ -106,7 +87,6 @@ class PackageLayoutTest :
             withClue("Service → Service 직접 주입입니다: ${'$'}violations") { violations.toList().shouldBeEmpty() }
         }
 
-        // 시각을 얻는 방법이 갈리면 그 코드는 검사에서 시간을 못 고정한다. 만료·회전이 그 자리다.
         it("main 은 시각을 Clock 에서만 얻는다 — 도메인은 now 를 인자로 받는다") {
             val direct = sources
                 .filter { it.readText().contains("Instant.now()") }

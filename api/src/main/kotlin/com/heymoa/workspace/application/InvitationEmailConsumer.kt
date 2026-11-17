@@ -20,14 +20,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 큐에서 받은 봉투 하나를 초대 메일 한 통으로 바꾼다.
- *
- * 봉투에는 `invitationId` 만 있고 **입력은 전부 여기서 다시 읽는다**(claim-check). 재배달할 때
- * 낡은 이름이 나가지 않고, 실패한 메시지가 DLQ 에 수신자 주소를 남기지도 않는다.
- *
- * 여기서 재시도하지 않는다 -- 던지면 큐가 재배달하고 상한을 넘기면 DLQ 로 간다.
- */
 @Component
 class InvitationEmailConsumer(
     private val workspaceInvitationRepository: WorkspaceInvitationRepository,
@@ -50,26 +42,21 @@ class InvitationEmailConsumer(
     @Transactional
     override fun consume(message: OutboxMessage) {
         val invitationId = message.aggregateId
-        // 읽은 뒤 취소가 커밋되면, 토큰 갱신 UPDATE 가 모든 열을 쓰면서(@DynamicUpdate 가 없다)
-        // 읽어둔 PENDING 까지 되살려 취소한 초대의 링크가 산다
+        // 토큰 갱신 UPDATE 가 모든 열을 써서(@DynamicUpdate 없음) 읽은 뒤 커밋된 취소를 PENDING 으로 되살립니다
         val invitation = workspaceInvitationRepository.findByIdForUpdate(invitationId)
         if (invitation == null) {
             log.warn("초대 이메일 발송 건너뜀: invitationId={}, reason=invitation_not_found", invitationId)
             return
         }
-        // 또 보내면 토큰을 다시 발급해서 **먼저 간 메일의 링크가 죽는다** -- 사용자는 두 통을
-        // 받고 첫 통이 안 열린다. Standard 큐에서 중복 수신은 정상이다
+        // Standard 큐는 중복 수신이 정상입니다. 또 보내면 토큰을 다시 발급해 먼저 간 메일의 링크가 죽습니다
         if (invitation.emailSentAt != null) {
             log.info("초대 이메일 발송 건너뜀: invitationId={}, eventId={}, reason=already_sent", invitationId, message.eventId)
             return
         }
-        // 발행이 밀린 사이 취소·수락됐을 수 있다. 죽은 초대의 링크를 보내지 않는다
         if (invitation.status != WorkspaceInvitationStatus.PENDING) {
             log.info("초대 이메일 발송 건너뜀: invitationId={}, status={}, reason=not_pending", invitationId, invitation.status)
             return
         }
-        // 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않고 누가 건드릴 때만 전이한다.
-        // PENDING 만 보면 이미 죽은 링크를 보낸다
         val now = clock.instant()
         if (invitation.isExpired(now)) {
             log.info("초대 이메일 발송 건너뜀: invitationId={}, reason=expired", invitationId)
@@ -77,7 +64,6 @@ class InvitationEmailConsumer(
         }
 
         val workspace = requireNotNull(workspaceRepository.findById(invitation.workspaceId)) { "워크스페이스가 없습니다." }
-        // 초대한 사람은 그 워크스페이스에서 보이는 이름이다(APP-1204)
         val inviterName =
             requireNotNull(
                 memberNames.namesOf(invitation.workspaceId, listOf(invitation.inviterUserId))[invitation.inviterUserId],
@@ -88,8 +74,6 @@ class InvitationEmailConsumer(
         val issued = invitationTokenCodec.issue()
         invitation.reissueToken(issued.digest)
 
-        // 받는 사람이 이미 가입자면 그 사람의 언어, 아니면 초대한 사람의 언어다(APP-1509).
-        // 발송 try 밖에서 읽는다 -- 조회 실패를 메일 발송 실패로 세지 않는다(APP-1513)
         val language = mailLanguage(
             userRepository.findByEmail(invitation.inviteeEmail)?.language,
             userRepository.findById(invitation.inviterUserId)?.language,
@@ -108,18 +92,13 @@ class InvitationEmailConsumer(
                 ),
             )
         } catch (e: Exception) {
-            // 던지면 트랜잭션이 롤백돼 재발급한 digest 도 같이 돌아간다 -- 이미 도착한 링크가 산다.
-            // 실패 줄은 SesEmailSender 가 referenceId(=invitationId)로 한 번 남긴다. 여기서는 세기만 한다
             mailMetrics.failed(MailKind.INVITATION)
             throw e
         }
 
         mailMetrics.sent(MailKind.INVITATION)
-        // **보낸 뒤에 찍는다.** 먼저 찍으면 실패한 메일이 보낸 것으로 남아 재배달이 와도 안 나간다
         invitation.markEmailSent(now)
-        // 토큰 재발급과 발송 표시 두 변경을 보낸 뒤 한 번에 저장한다. 발송이 던지면 저장 없이 롤백된다
         workspaceInvitationRepository.save(invitation)
-        // 「초대 합류율」의 분모(SES 가 접수한 초대 — 도착이 아니다, APP-1305)다. web 의 `invite_sent` 는 누른 순간이라 발송 실패도 센다(APP-1071)
         productEvents.record(
             ProductEvent(ProductEventName.INVITATION_EMAIL_SENT, invitation.inviterUserId, invitation.workspaceId),
         )

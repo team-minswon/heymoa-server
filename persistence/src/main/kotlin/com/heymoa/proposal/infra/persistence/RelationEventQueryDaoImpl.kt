@@ -28,7 +28,6 @@ class RelationEventQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Rel
         if (proposalIds.isEmpty() || (!outgoing && !incoming)) return emptyList()
         val r = relationEvent
         val later = QRelationEventEntity("laterState")
-        // RelationEvent.open과 같은 사건 종류만 현재 상태를 바꿉니다.
         val stateTypes = RelationEventType.entries.filter { it.opens != null }
         val current = JPAExpressions.selectOne().from(later).where(
             later.noteId.eq(r.noteId),

@@ -18,7 +18,6 @@ class GetWorkspaceAgentDelegationsServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /** 만료는 시계를 돌릴 수 없어 만료 시각을 지난 값으로 바꿔 만든다 — 판정 대상은 만료 시각이다. */
     @Test
     fun `ADMIN 의 목록에 그 워크스페이스의 살아 있는 위임만 맡긴 사람과 함께 최근 것부터 나온다`() {
         val workspace = fixtures.workspace()

@@ -37,7 +37,6 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/** 카드 제출(APP-1600): 선점 TX → 빌키 발급(TX 밖, 한 번) → 결과 TX. 시험 PG 대역은 카드 정보를 담아 두지 않는다. */
 class SubmitBillingCardServiceIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
@@ -102,7 +101,6 @@ class SubmitBillingCardServiceIT(
 
         scenario.submit(team, created.setupId)
 
-        // 다른 연결에서 PENDING 시도가 보였다 = 커밋 뒤에 깨웠다
         assertThat(wakes.seen).containsExactly(1)
     }
 
@@ -217,7 +215,6 @@ class SubmitBillingCardServiceIT(
             .isInstanceOf(BillingCardRateLimitedException::class.java)
         assertThat(pg.issueRequests.get()).isEqualTo(5)
         assertThat(requireNotNull(setups.findById(sixth.setupId)).status).isEqualTo(SetupStatus.CREATED)
-        // 거절이 선점 TX 를 되돌려 등록은 그대로지만 사건은 남는다
         assertThat(rejections(team)).containsExactly(
             team.adminId to mapOf("purpose" to "purchase", "reason" to "rate_limited"),
         )
@@ -228,7 +225,6 @@ class SubmitBillingCardServiceIT(
         val team = scenario.team()
         val root = purchased(team)
         val created = scenario.create(team, purpose = SetupPurpose.REPLACE)
-        // 갱신 tick 이 PENDING 시도를 연다 — 미정산이다
         runBillingRenewalTickService(requireNotNull(root.currentPeriod).end)
         val issuesBefore = pg.issueRequests.get()
 
@@ -330,10 +326,6 @@ class SubmitBillingCardServiceIT(
             .isInstanceOf(BillingStateChangedException::class.java)
     }
 
-    /**
-     * codex 4회차 4번. 카드 교체 발급이 늦는 사이 갱신 tick 이 옛 카드로 PENDING 시도를 열고, 그 뒤 발급 결과로 옛 카드가 RETIRED 가 됐다.
-     * 아직 한 번도 안 보낸 시도이므로 지금 ACTIVE 수단(새 결제자)으로 다시 묶어 보낸다.
-     */
     @Test
     fun `갱신 시도를 연 뒤 다른 ADMIN 의 카드 교체가 끝나면 첫 청구는 새 카드로 나간다`() {
         val team = scenario.team(admins = 2)
@@ -389,10 +381,6 @@ class SubmitBillingCardServiceIT(
         ).containsExactly(team.adminId to mapOf("kind" to "renewal", "reason" to "no_method"))
     }
 
-    /**
-     * codex 4회차 5번. 해지 예약 중에 보낸 카드 교체 발급이 늦는 사이 기간이 끝나 root 가 ENDED 가 됐다. 늦게 온 발급은 새 수단을 ACTIVE 로
-     * 두지 않고 같은 TX 에서 삭제 의도를 남겨 삭제 worker 가 지운다.
-     */
     @Test
     fun `발급이 늦는 사이 구독이 끝나면 교체 카드를 쓰지 않고 빌링키를 지운다`() {
         val team = scenario.team()
@@ -458,7 +446,6 @@ class SubmitBillingCardServiceIT(
         val team = scenario.team()
         val old = declinedCycle(team)
         olderPrice(old)
-        // 정상 경로로는 생기지 않는 모양(OPEN cycle 의 승인)을 만들어 닫기 전 검사를 본다. 확정 거절은 cycle 을 닫으므로 다시 연다
         jdbcTemplate.update("UPDATE billing_cycles SET status = 'OPEN' WHERE id = ?", old)
         jdbcTemplate.update(
             "UPDATE billing_payment_attempts SET status = 'SUCCEEDED', payment_key = 'pay-x', approved_at = now(), " +
@@ -500,14 +487,12 @@ class SubmitBillingCardServiceIT(
         return requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
     }
 
-    /** 카드 교체 등록 → 카드 제출. 등록 id 를 돌려준다. */
     private fun replaced(team: BillingScenario.Team, userId: String): String {
         val created = scenario.create(team, userId, purpose = SetupPurpose.REPLACE)
         scenario.submit(team, created.setupId, userId)
         return created.setupId
     }
 
-    /** 카드 발급이 확정 거절돼 구매 cycle 이 시도 없이 OPEN 으로 남은 상태. 새 등록이 이 cycle 을 이어 쓰거나(같은 조건) 닫는다. */
     private fun issueRejectedCycle(team: BillingScenario.Team): String {
         pg.nextIssue(Issue.REJECT)
         val setupId = scenario.completed(team)
@@ -526,7 +511,6 @@ class SubmitBillingCardServiceIT(
         return cycleId
     }
 
-    /** 상품표가 바뀌기 전(옛 가격)에 연 cycle 로 만든다. */
     private fun olderPrice(cycleId: String) {
         jdbcTemplate.update(
             "UPDATE billing_cycles SET amount_krw = 5000, " +

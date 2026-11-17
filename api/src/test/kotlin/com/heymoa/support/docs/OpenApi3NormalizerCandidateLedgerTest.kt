@@ -103,8 +103,7 @@ class OpenApi3NormalizerCandidateLedgerTest {
         assertThat(ledgerEntry.at("/properties/evidenceLinks").isObject).isTrue()
         assertThat(schemas.at("/AnalysisCandidateEvidenceLink/properties/role/enum").values().map { it.asString() })
             .containsExactly("SUPPORTS", "REFUTES", "CONDITIONS", "RETRACTS", "REFERENCES")
-        // Jackson 3 의 NullNode.asString() 는 "null" 이 아니라 "" 다. 뜻(= enum 이 null 을 허용한다)을
-        // 잃지 않게 노드 종류로 읽는다.
+        // Jackson 3 의 NullNode.asString() 는 "null" 이 아니라 "" 라 노드 종류로 읽습니다.
         assertThat(
             ledgerEntry.at("/properties/closeReason/enum").values()
                 .map { if (it.isNull) "null" else it.asString() },

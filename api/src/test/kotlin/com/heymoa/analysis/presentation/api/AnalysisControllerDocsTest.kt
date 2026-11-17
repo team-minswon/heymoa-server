@@ -334,11 +334,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { getLatestAnalysisService(DocsFixtures.MEMBER_ID, DocsFixtures.NOTE_ID) }
     }
 
-    /**
-     * **재요약이 도는 동안에도 화면은 비지 않는다.** 요약 본문은 마지막 성공본 그대로이고,
-     * `retry` 만 진행 중을 말한다 — web 은 이 값으로 폴링을 이어 가고 「다시 만드는 중」 한
-     * 줄을 띄운다 (APP-421).
-     */
     @Test
     @WithMockMember
     fun `재요약이 도는 동안에도 마지막 성공본을 돌려준다`() {
@@ -356,7 +351,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
             get("/v1/notes/{noteId}/analyses/latest", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isOk)
-            // 본문은 성공본이다 — 재요약 상태가 이것을 덮지 않는다
             .andExpect(jsonPath("$.data.status").value("SUCCEEDED"))
             .andExpect(jsonPath("$.data.sections[0].items[0].content").value("결제 실패율이 3%로 올랐다"))
             .andExpect(jsonPath("$.data.retry.status").value("RUNNING"))
@@ -410,7 +404,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
         post("/v1/notes/{noteId}/analyses", DocsFixtures.NOTE_ID).accept(MediaType.APPLICATION_JSON),
     )
 
-    /** 종료 직후의 노트. `meetingEndedAt` 이 찍혀 있고 상태가 ENDED 다. */
     private fun endedNoteResult() = NoteResult(
         DocsFixtures.NOTE_ID,
         DocsFixtures.PROJECT_ID,
@@ -547,11 +540,8 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
                 contractRequired = true,
                 example = "분석이 제한 시간을 초과했습니다.",
             ),
-        // 요약은 언제나 마지막 성공본 하나다. 재요약은 내용 없이 상태만 실려 온다 (APP-421)
         fieldWithPath("$prefix.retry")
             .description("이 요약보다 나중에 시도된 재요약의 상태. 진행 중이거나 실패했을 때만 온다")
-            // **contractRequired 를 안 붙인다.** 재요약을 건 적이 없으면 없는 값이라,
-            // 필수로 만들면 모든 클라이언트와 목이 이 필드를 들고 다녀야 한다
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true),
         tsidField(
             "$prefix.retry.analysisId",
@@ -593,13 +583,6 @@ class AnalysisControllerDocsTest : AbstractDocsTest() {
             ),
     )
 
-    /**
-     * **세 섹션이 다 나가고, 그중 하나는 근거가 비어 있다.**
-     *
-     * 근거 0개를 예시에 넣는 이유는 그것이 정상 상태이기 때문이다 — AI가 근거를 특정하지
-     * 못해도 항목을 버리지 않는다(S-022). 예시가 전부 근거를 갖고 있으면 web이 빈 배열
-     * 경로를 안 만든다.
-     */
     private fun succeededView() = AnalysisResultView(
         DocsFixtures.ANALYSIS_ID,
         DocsFixtures.NOTE_ID,

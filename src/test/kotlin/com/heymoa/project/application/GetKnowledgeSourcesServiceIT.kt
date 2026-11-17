@@ -17,7 +17,6 @@ class GetKnowledgeSourcesServiceIT(
     private val updateProjectTaskService: UpdateProjectTaskService,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /** 회의에서 승격된 할 일도 멤버가 고치면 지금 판은 그 회의가 승인한 내용이 아니다. */
     @Test
     fun `준 판을 멤버가 쓴 할 일을 가려낸다`() {
         val f = fixtures.memberWithNote()
@@ -46,7 +45,6 @@ class GetKnowledgeSourcesServiceIT(
             f.workspaceId,
             listOf(ref(approved.id, 1), ref(edited.id, 2), ref(typed.id, 1)),
         )
-        // 1판을 읽은 뒤 멤버가 2판을 쓴 경우 — 응답에 실린 1판은 여전히 회의가 승인한 것이다
         val readBeforeEdit = getKnowledgeSourcesService(f.userId, f.workspaceId, listOf(ref(edited.id, 1)))
 
         assertThat(current.taskRevisedBy).containsExactlyInAnyOrderEntriesOf(
@@ -83,7 +81,6 @@ class GetKnowledgeSourcesServiceIT(
         assertThat(sources.meetingTitles).isEqualTo(mapOf(f.noteId to "결제 회의"))
     }
 
-    /** 결과의 ID 는 앞선 조회가 이미 걸렀지만, 이 조회도 스스로 워크스페이스로 묶는다 — 남의 회의 제목이 새지 않게. */
     @Test
     fun `남의 워크스페이스 항목과 회의는 섞여 와도 나오지 않는다`() {
         val f = fixtures.memberWithNote()

@@ -7,10 +7,6 @@ import org.springframework.security.crypto.encrypt.BytesEncryptor
 import org.springframework.stereotype.Component
 import kotlin.text.Charsets.UTF_8
 
-/**
- * 빌링키를 AES-256-GCM(랜덤 IV, 무결성 태그)으로 암호화한다. 연동 토큰의 `TokenEncryptor` 와 같은 방식이고 열에는 바이트 그대로
- * 들어간다. 원문·키를 로그에 남기지 않는다.
- */
 @Component
 class BillingSecretCipher(private val properties: BillingSecretProperties) : BillingSecretPort {
     private val encryptor: BytesEncryptor? = properties.takeIf { it.configured }?.let {

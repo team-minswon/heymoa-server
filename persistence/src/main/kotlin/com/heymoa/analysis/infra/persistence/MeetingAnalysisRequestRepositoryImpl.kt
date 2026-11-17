@@ -40,7 +40,6 @@ class MeetingAnalysisRequestRepositoryImpl(
     override fun findIdsByNoteId(noteId: String): List<String> = jpa.findIdsByNoteId(noteId)
     override fun findByIdForUpdate(id: String): MeetingAnalysisRequest? = jpa.findByIdForUpdate(id)?.toDomain()
 
-    /** id 는 부르는 쪽이 정한다. 저장된 행이 있으면 읽어 바뀐 값을 반영하고 없으면 새 행이다. 반환값은 감사 시각이 채워진 모델이다. */
     override fun save(request: MeetingAnalysisRequest): MeetingAnalysisRequest {
         val entity = jpa.findByIdOrNull(request.id)?.also { it.reflect(request) }
             ?: MeetingAnalysisRequestEntity.from(request)
@@ -50,7 +49,6 @@ class MeetingAnalysisRequestRepositoryImpl(
     override fun markExpired(id: String, now: Instant): Int = jpa.markExpired(id, now)
 
     private companion object {
-        /** RELATIONS 만 다시 요청한 행의 영역 칼럼 값입니다. 칼럼은 쉼표로 이은 enum 이름입니다. */
         val RELATIONS_ONLY = MeetingAnalysisStage.RELATIONS_RETRY.regions.joinToString(",") { it.name }
     }
 }

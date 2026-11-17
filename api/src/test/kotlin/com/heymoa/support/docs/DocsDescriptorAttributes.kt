@@ -17,25 +17,15 @@ object DocsAttribute {
     const val MINIMUM = "docsMinimum"
     const val MAXIMUM = "docsMaximum"
 
-    /**
-     * 배열 원소 수 상한. 원소 **타입**은 `fieldWithPath("xs[]")` 로 따로 적는다 —
-     * 그것 없이는 생성 스키마의 `items` 가 `oneOf[object|boolean|string|number]` 가 되어
-     * 생성 클라이언트가 `unknown[]` 을 만든다.
-     */
     const val MAX_ITEMS = "docsMaxItems"
 
-    /**
-     * 배열 원소의 타입·제약. **`fieldWithPath("xs[]")` 로는 못 적는다** — REST Docs 는 스칼라
-     * 배열에서 그 경로를 배열 자체로 보고 타입 불일치로 죽는다. 안 적으면 생성 스키마의
-     * `items` 가 `oneOf[object|boolean|string|number]` 라 web 이 `unknown[]` 을 만든다.
-     */
+    /** 스칼라 배열 원소의 타입·제약. REST Docs 는 `fieldWithPath("xs[]")` 를 배열 자체로 보고 타입 불일치로 죽어 여기 적습니다. */
     const val ITEM_TYPE = "docsItemType"
     const val ITEM_PATTERN = "docsItemPattern"
     const val ITEM_EXAMPLE = "docsItemExample"
     const val ITEM_ENUM = "docsItemEnum"
     const val CONTRACT_REQUIRED = "docsContractRequired"
 
-    /** 이 객체를 이 이름의 공유 스키마로 올린다. 처리는 [SharedSchemaHoister]. */
     const val SCHEMA_REF = "docsSchemaRef"
 }
 

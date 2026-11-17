@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 
-/** 시간 칸마다 다른 키를 `INCR` 로 올려 판정한다. 공유 메일 제한과 같은 방식이고, 칸 경계에서는 상한의 두 배까지 나갈 수 있다. */
 @Component
 class ValkeyFeedbackRateLimit(private val redis: StringRedisTemplate, private val clock: Clock) :
     FeedbackRateLimitPort {

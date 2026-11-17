@@ -32,11 +32,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 목록·알림·멤버십 힌트 원천이 **커밋 뒤에만** 실제 연결까지 닿는지 본다 (APP-1343). 서비스 → 커밋 콜백 → 발행 큐 → Valkey →
- * 인스턴스 구독자 → 레지스트리 → 연결 전 구간이다. 롤백은 같은 서비스를 바깥 트랜잭션 안에서 부르고 바깥을 되돌린다.
- * 원천이 빠졌는지는 `UserEventHintSourceCoverageTest` 가 소스로 본다.
- */
 class UserEventHintSourcesIT(
     private val registry: EventStreamRegistry,
     private val fixtures: Fixtures,
@@ -54,7 +49,6 @@ class UserEventHintSourcesIT(
 ) : AbstractIntegrationTest() {
     private val emitters = mutableListOf<RecordingEmitter>()
 
-    /** 같은 컨텍스트의 다른 검사(`DrainSignalIT`)가 드레인 신호를 냈을 수 있다. 남은 창이 새 연결을 곧바로 닫지 않게 지운다. */
     @BeforeEach
     fun resetDrain() = ReflectionTestUtils.setField(registry, "closeWindow", null)
 
@@ -67,7 +61,6 @@ class UserEventHintSourcesIT(
         assertThat(it.nextEvent()?.name).isEqualTo("ready")
     }
 
-    /** 이름이 [name] 인 다음 이벤트. 사이의 다른 힌트(같은 변경의 `note.changed` 등)는 건너뛴다. */
     private fun RecordingEmitter.next(name: String, timeout: Duration = Duration.ofSeconds(5)): EmittedFrame? {
         val deadline = Instant.now().plus(timeout)
         while (Instant.now().isBefore(deadline)) {
@@ -130,7 +123,6 @@ class UserEventHintSourcesIT(
         other.nothing(UserEventHint.CHATS_CHANGED)
     }
 
-    /** 같은 이름이면 쓰지 않으니 알림도 없다(APP-1431). AI 제목의 알림은 같은 힌트라 여기서는 이름 변경만 본다. */
     @Test
     fun `채팅 이름을 바꾸면 chats changed 가 주인에게 가고 롤백되거나 같은 이름이면 가지 않는다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -200,7 +192,6 @@ class UserEventHintSourcesIT(
 
         assertThat(stream.next(UserEventHint.MEMBERSHIP_CHANGED)?.payload)
             .containsEntry("workspaceId", invited.workspaceId)
-        // 재확인 주기를 기다리지 않고 곧바로 새 워크스페이스의 힌트를 받는다
         createNote(
             CreateNoteCommand(invited.adminId, requireNotNull(fixtures.project(invited.workspace).id), "새 회의"),
         )

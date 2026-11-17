@@ -8,7 +8,6 @@ import jakarta.persistence.Embedded
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 
-/** 인용 식별자의 JPA 임베디드 값이다. */
 @Embeddable
 data class ProposalCitationKeyColumns(
     @Embedded

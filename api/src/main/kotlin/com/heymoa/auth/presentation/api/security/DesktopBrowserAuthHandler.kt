@@ -43,7 +43,7 @@ class DesktopBrowserAuthHandler(
             logFailure("authenticate", exception)
             return failure(ticket)
         }
-        // 다른 모듈의 공개 프로퍼티는 스마트 캐스트가 안 돼 지역 변수로 받는다
+        // 다른 모듈의 공개 프로퍼티는 스마트 캐스트가 안 돼 지역 변수로 받습니다
         val workspaceId = result.workspaceId
         val provider = result.provider
         if (workspaceId != null && provider != null) {
@@ -76,7 +76,6 @@ class DesktopBrowserAuthHandler(
         return Target(callback(result, "error"), result.language)
     }
 
-    /** 브라우저를 보낼 곳과, 앱 콜백이면 완료 화면을 그릴 언어(흐름에 저장된 값, 없으면 null). */
     data class Target(val url: String, val language: Language?)
 
     private fun logFailure(operation: String, exception: Exception) {

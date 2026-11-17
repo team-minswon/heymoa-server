@@ -5,7 +5,7 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import jakarta.validation.constraints.AssertTrue
 
-/** 사람이 고른 담당. 사람은 `{type: USER|GUEST, id}`, 회의 라벨은 `{type: SPEAKER_LABEL, label}` 이고 노트는 경로가 정한다. */
+/** 사람은 `{type: USER|GUEST, id}`, 회의 라벨은 `{type: SPEAKER_LABEL, label}` 이고 노트는 경로가 정합니다. */
 data class AssigneeRequest(val type: AssigneeType, val id: String? = null, val label: String? = null) {
     @JsonIgnore
     @AssertTrue(message = "{heymoa.assignee.idOrLabel}")
@@ -19,7 +19,6 @@ data class AssigneeRequest(val type: AssigneeType, val id: String? = null, val l
         else -> toPerson()
     }
 
-    /** 노트 밖(프로젝트 할 일)에서 받는 담당. 회의 라벨은 요청 DTO 가 먼저 거절한다. */
     fun toPerson() = when (type) {
         AssigneeType.USER -> Assignee.user(requireNotNull(id))
         AssigneeType.GUEST -> Assignee.guest(requireNotNull(id))

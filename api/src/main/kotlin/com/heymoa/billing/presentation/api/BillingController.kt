@@ -25,10 +25,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 공간 결제(PRO-75 첫 구매). 카드 제출([submitBillingCard])만 PG 를 부른다(빌키 발급, 요청 스레드) — 승인은 `BillingTickScheduler` 가 하고
- * 화면은 [getMyBillingSetup] 을 polling 한다. 권한·상태 검사는 Service 가 하고 allowedActions 는 화면 분기용이다.
- */
 @RestController
 class BillingController(
     private val getWorkspaceBillingService: GetWorkspaceBillingService,
@@ -46,7 +42,7 @@ class BillingController(
         return ResponseEntity.ok(AppResponse.success(WorkspaceBillingResponse.from(result)))
     }
 
-    /** 새로 연 등록은 201, 같은 키 재전송·본인 진행 중 등록을 돌려주면 200 이다. */
+    /** 새로 연 등록은 201, 같은 키 재전송·본인 진행 중 등록을 돌려주면 200 입니다. */
     @PostMapping("/v1/workspaces/{workspaceId}/billing/setups")
     fun createBillingSetup(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -66,10 +62,6 @@ class BillingController(
         return ResponseEntity.status(status).body(AppResponse.success(BillingSetupCreatedResponse.from(result)))
     }
 
-    /**
-     * 카드를 제출해 빌키를 발급받는다(APP-1600). 응답은 등록 조회와 같은 모양이다 — 발급되면 첫 승인을 기다리는 상태, 거절·결과 불명이면 새
-     * 등록부터다. 이미 다른 제출이 시작한 등록이면 지금 상태를 돌려준다. 카드 값은 어디에도 남기지 않는다.
-     */
     @PostMapping("/v1/workspaces/{workspaceId}/billing/setups/{setupId}/card")
     fun submitBillingCard(
         @AuthenticationPrincipal principal: UserPrincipal,

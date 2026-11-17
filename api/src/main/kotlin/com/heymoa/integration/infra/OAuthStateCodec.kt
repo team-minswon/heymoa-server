@@ -13,11 +13,7 @@ import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * OAuth 연동 콜백의 state를 HMAC-SHA256으로 서명한다. userId/provider/nonce/발급시각을 담아
- * 콜백(permitAll)에서 위변조 없이 workspaceId/userId를 복원한다. nonce는 별도 쿠키와 대조(CSRF), 발급시각은
- * 서버측 TTL로 검증(만료된 state 재사용 차단 — 쿠키 Max-Age는 정직한 브라우저만 강제하므로).
- */
+/** state 를 HMAC-SHA256 으로 서명합니다. 발급 시각은 서버에서 TTL 로 검증합니다. 쿠키 Max-Age 는 정직한 브라우저만 지킵니다. */
 @Component
 class OAuthStateCodec(properties: IntegrationProperties, private val clock: Clock) : OAuthStatePort {
     private val secretKey = SecretKeySpec(properties.state.key.toByteArray(UTF_8), HMAC_ALGORITHM)

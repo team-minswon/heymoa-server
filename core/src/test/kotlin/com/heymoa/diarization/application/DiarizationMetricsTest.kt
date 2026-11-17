@@ -10,7 +10,6 @@ import java.time.Instant
 
 private val CREATED_AT = Instant.parse("2026-11-10T00:00:00Z")
 
-/** 저장소가 되살린, 방금 집힌 잡. [updatedAt] 이 생성 시각과 다르면 전에 집혔던 잡이다. */
 private fun claimedJob(updatedAt: Instant = CREATED_AT) = DiarizationJob.restore(
     id = "0000000000001",
     noteId = "0000000000002",

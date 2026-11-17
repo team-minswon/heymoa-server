@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 
-/** 해지 예약과 재개(APP-1559). PG 를 부르지 않는 명령이고 root version 으로 낡은 명령을 거른다. */
 class CancelBillingSubscriptionServiceIT(
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
@@ -62,7 +61,6 @@ class CancelBillingSubscriptionServiceIT(
         val ended = current(root)
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
-        // 종료 알림은 갱신 거절로 끝날 때만이다(APP-1560)
         assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
         assertThat(pg.chargeRequests.get()).isEqualTo(requests)
         assertThat(count("billing_cycles WHERE kind = 'RENEWAL'")).isZero()
@@ -99,7 +97,6 @@ class CancelBillingSubscriptionServiceIT(
             .isInstanceOf(BillingStateChangedException::class.java)
     }
 
-    /** 재전송 확인은 ADMIN 확인 뒤에 있다. 그 사이 강등됐으면 같은 키라도 앞 결과를 돌려주지 않는다(V03 G8). */
     @Test
     fun `해지를 예약한 ADMIN 이 강등된 뒤 같은 요청 키를 다시 보내면 403 이다`() {
         val team = scenario.team(admins = 2)
@@ -128,10 +125,6 @@ class CancelBillingSubscriptionServiceIT(
         assertThat(current(root).cancelAtPeriodEnd).isFalse()
     }
 
-    /**
-     * 해지 예약과 청구 중단은 같은 열(cancel_at_period_end)을 쓴다. 카드 등록자가 강등되거나 나가 청구가 멈춘 구독은 남은 ADMIN 이
-     * 재개해도 풀리지 않는다 — 카드가 REVOKED 라 지금과 같이 409 다.
-     */
     @Test
     fun `카드 등록자가 강등되거나 나가 청구가 멈춘 구독은 남은 ADMIN 이 재개할 수 없다`() {
         val demoted = scenario.team(admins = 2)
@@ -169,7 +162,6 @@ class CancelBillingSubscriptionServiceIT(
             .isInstanceOf(BillingStateChangedException::class.java)
     }
 
-    /** 수동 확인이 걸려도 해지 예약(PG 호출 없음)은 받는다. 재개는 다음 청구를 되살리므로 받지 않고, 화면도 같은 규칙으로 보인다(V01 1-6). */
     @Test
     fun `수동 확인 중에도 해지 예약은 받고 재개는 거절한다`() {
         val team = scenario.team()
@@ -192,7 +184,6 @@ class CancelBillingSubscriptionServiceIT(
         assertThat(current(root).cancelAtPeriodEnd).isTrue()
     }
 
-    /** 집행 목록은 새 구매를 시작할 수 있는가만 가른다. 목록에서 뺀 유료 공간의 고객은 조회·해지·재개·카드 변경을 그대로 한다. */
     @Test
     fun `집행 목록에서 뺀 유료 공간도 조회·해지·재개·카드 변경은 되고 새 구매만 BILLING_NOT_AVAILABLE 이다`() {
         val team = scenario.team()

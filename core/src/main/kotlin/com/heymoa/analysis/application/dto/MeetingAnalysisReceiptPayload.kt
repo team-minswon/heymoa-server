@@ -14,12 +14,6 @@ import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotBlank
 import tools.jackson.databind.JsonNode
 
-/**
- * AI 실행 영수증의 전송 형태. 종결 callback 과 보관한 callback 원문 두 경로가 같은 모양이라 한 벌만 둔다.
- * 형식 규칙은 validator 애노테이션이고, 깨지면 그 필드 경로가 거절 로그에 남는다.
- *
- * 판([schemaVersion])이 없으면 옛 모양이라 요청 식별 칸을 함께 싣습니다. 판 2 에는 그 칸이 없고 경로의 요청 행이 대신합니다.
- */
 data class MeetingAnalysisReceiptPayload(
     val schemaVersion: Int? = null,
     val requestId: String? = null,
@@ -51,7 +45,6 @@ data class MeetingAnalysisReceiptPayload(
     @AssertTrue
     fun isRegionsMatchingRequested() = requestedRegions == null || regions.map { it.region } == requestedRegions
 
-    /** 중간 콜백은 정해진 영역만 싣습니다. 계약에 대기 중인 영역의 본문은 없습니다. */
     @JsonIgnore
     @AssertTrue
     fun isRunningSettled() = status != MeetingAnalysisStatus.RUNNING ||
@@ -74,7 +67,6 @@ data class MeetingAnalysisReceiptPayload(
         regions.map { MeetingRegionReceipt(it.region, it.status) },
     )
 
-    /** 성공 영역의 결과 본문. callback 에만 실린다. */
     fun results(): Map<MeetingAnalysisRegion, JsonNode> = regions.filter {
         it.status == MeetingRegionStatus.SUCCEEDED
     }.associate { it.region to requireNotNull(it.result) }

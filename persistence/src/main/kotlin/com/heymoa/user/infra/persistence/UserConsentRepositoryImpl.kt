@@ -8,7 +8,7 @@ import java.time.Instant
 
 @Repository
 class UserConsentRepositoryImpl(private val jpaRepository: UserConsentJpaRepository) : UserConsentRepository {
-    /** 네이티브 INSERT 라 `@Tsid` 생성기를 안 거친다. 같은 TSID 를 여기서 만든다. */
+    /** 네이티브 INSERT 라 `@Tsid` 생성기를 안 거칩니다. 같은 TSID 를 여기서 만듭니다. */
     override fun insertIfAbsent(userId: String, consent: ConsentVersion, agreedAt: Instant): Int =
         jpaRepository.insertIfAbsent(
             id = TSID.Factory.getTsid().toString(),

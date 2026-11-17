@@ -16,11 +16,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 수신거부 링크 토큰 `{키 번호}.{payload}.{서명}` (APP-1311). payload 는 `unsubscribe:{종류}:{사용자 id}:{발급 epoch 초}:{무효화 번호}`
- * 의 base64url 이고, 서명은 `{키 번호}.{payload}` 의 HMAC-SHA256 이다. 이메일은 담지 않고 만료도 없다 — 할 수 있는 일이 끄는 것뿐이다.
- *
- * 선례는 `OAuthStateCodec` 이지만 키를 나누고(용도가 다른 비밀), 키 번호를 실어 회전한 이전 키의 토큰을 거절하며, 용도 문자열을
- * 서명 입력(payload)에 넣어 같은 키로 서명한 다른 용도의 토큰을 가른다.
+ * 수신거부 링크 토큰 `{키 번호}.{payload}.{서명}` 입니다. payload 는 `unsubscribe:{종류}:{사용자 id}:{발급 epoch 초}:{무효화 번호}`
+ * 의 base64url 이고, 서명은 `{키 번호}.{payload}` 의 HMAC-SHA256 입니다.
  */
 @Component
 class UnsubscribeTokenCodec(private val properties: MailUnsubscribeProperties, private val clock: Clock) :

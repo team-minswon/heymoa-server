@@ -11,7 +11,6 @@ import org.springframework.restdocs.payload.PayloadDocumentation.subsectionWithP
 import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.restdocs.snippet.Snippet
 
-/** 에이전트용 내부 쓰기 경로가 공통으로 받는 쿼리 파라미터 `approvalId`·`requestedBy`. */
 fun agentWriteQueryParameters(): Snippet = queryParameters(
     tsidParameter(
         "approvalId",
@@ -21,10 +20,7 @@ fun agentWriteQueryParameters(): Snippet = queryParameters(
     tsidParameter("requestedBy", "승인한 사람(채팅 소유자)의 13자리 TSID", DocsFixtures.MEMBER_ID),
 )
 
-/**
- * 에이전트용 쓰기 경로의 resource. [requestSchema] 는 본문이 있을 때만 줍니다 — 같은 operation 의 오류 문서에도 같은 값을
- * 줘야 생성기가 경로 해시로 이름을 짓지 않습니다.
- */
+/** [requestSchema] 는 같은 operation 의 오류 문서에도 같은 값을 줘야 restdocs-api-spec 이 경로 해시로 이름을 짓지 않습니다. */
 fun agentWriteResource(
     summary: String,
     description: String,
@@ -46,7 +42,6 @@ fun agentWriteResource(
     return requestSchema?.let { details.requestSchema(Schema(it)) } ?: details
 }
 
-/** 성공 응답의 `data.target` 과, 수정 쓰기면 `data.overwritten`. */
 fun agentWriteFields(kind: AgentWriteTargetKind, id: String, patch: Boolean = false): List<FieldDescriptor> =
     listOfNotNull(
         fieldWithPath("data.target").description("무엇이 바뀌었는지. server 가 정한 값이다")
@@ -67,10 +62,6 @@ fun agentWriteFields(kind: AgentWriteTargetKind, id: String, patch: Boolean = fa
         },
     )
 
-/**
- * 항목마다 따로 반영한 일괄 쓰기 응답의 `data.items`. 항목 본문은 [single] 단건 쓰기의 응답 본문과 같아 여기서 다시 펼치지 않습니다
- * — 성공 항목과 거절 항목의 모양이 갈려 한 스키마로 적으면 모든 필드가 선택이 됩니다.
- */
 fun agentBatchWriteFields(single: String): List<FieldDescriptor> = listOf(
     fieldWithPath("data.items").description("요청 항목 순서대로의 결과. 일부 항목이 거절돼도 나머지는 반영된다")
         .docsField(JsonFieldType.ARRAY),
@@ -85,7 +76,6 @@ fun agentBatchWriteFields(single: String): List<FieldDescriptor> = listOf(
         .type(JsonFieldType.OBJECT),
 )
 
-/** 한 트랜잭션에서 여러 항목을 바꾼 수정 쓰기 응답의 `data.target` 과 `data.items`. */
 fun agentBatchPatchFields(
     kind: AgentWriteTargetKind,
     id: String,

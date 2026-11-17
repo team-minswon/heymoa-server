@@ -162,7 +162,6 @@ class MeetingAnalysisCallbackReaderTest {
     private fun rejected(body: ObjectNode) =
         catchThrowable { reader.read(requestId, body.toString()) } as AiResultInvalidException
 
-    /** 인사이트가 결정을 뒷받침하는 RELATIONS 관계 하나와, 그 둘을 한 클러스터·문단으로 묶은 SUMMARY. */
     private fun summaryCallback(): ObjectNode {
         val d = """{"proposalId":"$decision","revision":1}"""
         val i = """{"proposalId":"$insight","revision":1}"""

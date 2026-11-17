@@ -134,7 +134,6 @@ class EndedMeetingQueryDaoImpl(
     override fun findReconnectionInputs(projectId: String, noteIds: Collection<String>): List<EndedMeeting> =
         if (noteIds.isEmpty()) emptyList() else find(projectId, note.id.`in`(noteIds), Int.MAX_VALUE, true)
 
-    /** 노트 한 번, 안건 한 번(문장·소속은 SUBSELECT 로 묶여 함께), 명제 현재 판 한 번입니다. 같은 시작 시각이면 id 역순입니다. */
     private fun find(
         projectId: String,
         condition: BooleanExpression?,
@@ -166,7 +165,6 @@ class EndedMeetingQueryDaoImpl(
         }
     }
 
-    /** `ProposalQueryDao.findHeads` 를 노트 여럿에 한 번에. 노트별 순서도 같습니다. */
     private fun heads(noteIds: List<String>): Map<String, List<Proposal>> {
         val later = QProposalEntity("later")
         return queryFactory.select(proposalChange.noteId, proposal)
@@ -218,10 +216,6 @@ class EndedMeetingQueryDaoImpl(
             .groupBy({ requireNotNull(it.get(proposalChange.noteId)) }, { requireNotNull(it.get(proposal)).toDomain() })
     }
 
-    /**
-     * 이름은 `SpeakerAssignmentRepository.findAssignedByNoteId` 와 같은 식(이 워크스페이스의 표시 이름 → 계정 이름 →
-     * 임시 참여자 이름, APP-1204)입니다.
-     */
     override fun findSpeakers(segmentIds: Collection<String>): Map<String, SegmentSpeaker> {
         if (segmentIds.isEmpty()) return emptyMap()
         val name = MemberNameExpressions.orGuest(workspaceMember, user.name, workspaceGuest.displayName)

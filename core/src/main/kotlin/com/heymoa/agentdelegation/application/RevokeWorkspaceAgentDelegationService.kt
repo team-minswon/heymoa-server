@@ -8,12 +8,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 워크스페이스 ADMIN 이 그 워크스페이스의 위임 하나를 끊는다(APP-940).
- *
- * **살아 있는 것만 끊는다.** 이미 회수됐거나 만료된 위임은 처음 사유와 상태를 그대로 두고 성공한다 — 본인 회수와 달리 만료된
- * 위임을 관리자 회수로 덮지 않는다. 다른 워크스페이스의 위임은 없는 위임과 같다. 잠그는 것은 위임 행뿐이다(본인 회수와 같다).
- */
 @Service
 class RevokeWorkspaceAgentDelegationService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,

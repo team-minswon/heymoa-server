@@ -10,12 +10,7 @@ import com.heymoa.proposal.domain.Proposal
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.shared.domain.ProposalCloseReason
 
-/**
- * 끝난 노트들과 노트마다의 RELATIONS 결과로 회의 간 연결을 조립합니다. 읽기는 하지 않는 순수 함수입니다. 양 끝이 다
- * 그 노트들 안에 있는(철회되지 않은 명제, 남아 있는 안건) 연결만 내므로 다른 프로젝트나 창 밖을 가리키는 연결은 저절로 빠집니다.
- */
 object ProjectMeetingLinkAssembly {
-    /** 한 노트의 최근 성공 RELATIONS입니다. 요청 id는 옛 안건 연결의 ref를 푸는 출처입니다. */
     data class Source(val noteId: String, val requestId: String, val links: MeetingRelationsResult)
 
     fun assemble(
@@ -59,7 +54,6 @@ object ProjectMeetingLinkAssembly {
         val conflicts: List<ProjectMeetingLinks.MeetingLink>,
     )
 
-    /** 선택한 끝점만으로 정본과 같은 판·철회·시간 규칙을 적용합니다. */
     fun connections(
         meetings: List<EndedMeetingHeader>,
         proposals: Map<String, List<Proposal>>,
@@ -73,7 +67,6 @@ object ProjectMeetingLinkAssembly {
                 .associateBy { it.key.proposalId }
         }
 
-        // meetings 는 최근 순입니다. 같은 회의와 앞선 회의의 명제, 같은 프로젝트의 승격 항목을 허용합니다.
         val position = meetings.withIndex().associate { (index, meeting) -> meeting.noteId to index }
         val starts = meetings.associate { it.noteId to it.startedAt }
         fun earlier(target: String, source: String) = (position[target] ?: -1) > (position[source] ?: Int.MAX_VALUE) &&
@@ -118,7 +111,6 @@ object ProjectMeetingLinkAssembly {
                 if (targetNoteId == source.noteId && target.proposalId == link.source.proposalId) return null
                 endpoint(targetNoteId, target) ?: return null
             }
-            // 저장된 AI 선택의 판과 종류를 보존합니다. 최신 판으로 대상을 바꾸지 않습니다.
             return ProjectMeetingLinks.MeetingLink(
                 link.kind,
                 link.reason,
@@ -132,7 +124,6 @@ object ProjectMeetingLinkAssembly {
         return Connections(meetingLinks, conflicts)
     }
 
-    /** [noteId] 가 출발이나 도착인 연결과, 그 연결의 양 끝 노트(와 그 노트 자신)만 남깁니다. */
     fun around(all: ProjectMeetingLinks, noteId: String): ProjectMeetingLinks {
         val meetingLinks = all.meetingLinks.filter { it.source.noteId == noteId || it.target.noteId == noteId }
         val conflicts = all.conflicts.filter { it.source.noteId == noteId || it.target.noteId == noteId }

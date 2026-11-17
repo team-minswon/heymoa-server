@@ -41,7 +41,6 @@ class ProjectMeetingLinksHandlerIT(
             agendas.replaceAll(noteId, listOf(Agenda(null, noteId, title, false, members, origin = origin)), 1)
         }.single()
 
-    /** RELATIONS 결과만 실린 종결 callback 을 저장한 요청을 만듭니다. */
     private fun relationsCallback(noteId: String, result: String): String {
         val requestId = TSID.Factory.getTsid().toString()
         val request = MeetingAnalysisRequest.create(
@@ -111,14 +110,12 @@ class ProjectMeetingLinksHandlerIT(
         val around = handler.read(requireNotNull(project.id), requireNotNull(earlier.id))
         assertThat(around.meetingLinks).hasSize(1)
         assertThat(around.notes.map { it.noteId }).containsExactlyInAnyOrder(later.id, earlier.id)
-        // 재분석의 RELATIONS 가 아직 대기 중이거나 실패했으면 직전 성공분의 연결을 그대로 씁니다
         unsettledRelationsCallback(requireNotNull(later.id), "RUNNING", "PENDING")
         assertThat(handler.read(requireNotNull(project.id)).meetingLinks).hasSize(1)
         unsettledRelationsCallback(requireNotNull(later.id), "TERMINAL", "FAILED")
         assertThat(handler.read(requireNotNull(project.id)).meetingLinks).hasSize(1)
     }
 
-    /** RELATIONS 가 대기 중이거나 실패한 callback 을 저장한 요청을 만듭니다. */
     private fun unsettledRelationsCallback(noteId: String, status: String, regionStatus: String) {
         val request = MeetingAnalysisRequest.create(
             TSID.Factory.getTsid().toString(),

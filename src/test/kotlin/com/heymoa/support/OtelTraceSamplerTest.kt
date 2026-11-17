@@ -4,10 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.ObjectMapper
 
-/**
- * 결제 PG 호출은 샘플링되지 않은 부모 아래에서 돌아 스팬이 버려집니다(`BillingPgHttpLog`). 부모 기준이 아닌 샘플러나 환경변수 설정을
- * 대체하는 설정 파일이 들어오면 경로의 빌링키가 추적(`url.full`)에 실리므로 배포 설정에서 막습니다.
- */
+/** 결제 PG 호출은 샘플링되지 않은 부모 아래에서 돌아 스팬이 버려집니다. 부모 기준이 아닌 샘플러가 들어오면 경로의 빌링키가 추적(`url.full`)에 실립니다. */
 class OtelTraceSamplerTest {
     private val env: Map<String, String> = run {
         val docker = Regex("^ENV\\s+(OTEL_\\w+)=(\\S*)", RegexOption.MULTILINE)

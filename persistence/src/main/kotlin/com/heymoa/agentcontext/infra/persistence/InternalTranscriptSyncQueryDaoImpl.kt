@@ -87,8 +87,7 @@ class InternalTranscriptSyncQueryDaoImpl(private val queryFactory: JPAQueryFacto
         )
         .from(noteEntity)
 
-    // 회의마다 따로 묻는다. (note_id, sequence) 유일 인덱스의 끝 한 칸만 읽어서 회의 길이와 무관하다.
-    // 발화를 JOIN 해 GROUP BY 로 max 를 구하면 녹음 중인 회의의 발화를 전부 훑는다.
+    // (note_id, sequence) 유일 인덱스의 끝 한 칸만 읽습니다. 발화를 JOIN 해 GROUP BY 로 max 를 구하면 녹음 중인 회의의 발화를 전부 훑습니다.
     private fun lastSequence() = JPAExpressions
         .select(transcriptSegment.sequence.max())
         .from(transcriptSegment)

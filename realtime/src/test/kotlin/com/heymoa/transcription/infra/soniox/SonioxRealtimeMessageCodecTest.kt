@@ -85,8 +85,6 @@ class SonioxRealtimeMessageCodecTest :
         }
 
         describe("Soniox 메시지 해석은") {
-            // 마지막 확정 토큰이 종료 메시지에 실려 오면 둘 다 나와야 한다. 하나만 내면
-            // 그 발화가 사라지거나(토큰만) 종료가 안 온다(finished 만)
             it("한 메시지에 토큰과 종료가 같이 오면 순서대로 둘 다 낸다") {
                 val events = codec.decode(
                     """{"tokens":[{"text":"끝","start_ms":0,"end_ms":100,"is_final":true}],"finished":true}""",
@@ -114,7 +112,6 @@ class SonioxRealtimeMessageCodecTest :
                 tokens[1].confidence.shouldBeNull()
             }
 
-            // 발화 행 tokens 는 업체가 준 토큰을 남기는 자리다. 모델에 없는 필드(화자 등)도 버리지 않는다.
             it("모델에 없는 토큰 필드는 extra 로 보존한다") {
                 val event = codec.single(
                     """{"tokens":[{"text":"안녕","start_ms":0,"end_ms":400,"is_final":true,"speaker":"2","translation_status":"none"}]}""",
@@ -125,7 +122,6 @@ class SonioxRealtimeMessageCodecTest :
                 token.text shouldBe "안녕"
             }
 
-            // extra 는 tokens 열에 모델 필드와 같은 층으로 쓰여, 같은 이름이면 시각·확정 여부를 덮는다. 크기도 묶어 둔다.
             it("extra 는 우리 필드 이름과 겹치거나 스칼라가 아니거나 긴 값을 싣지 않는다") {
                 val long = "x".repeat(201)
                 val event = codec.single(
@@ -137,7 +133,6 @@ class SonioxRealtimeMessageCodecTest :
                 token.startMs shouldBe 0
             }
 
-            // isFinal 과 <end> 는 다른 질문이다. 같은 것으로 보면 저장 구조가 틀어진다.
             it("발화 끝 표시를 토큰으로 읽는다") {
                 val event = codec.single(
                     """{"tokens":[{"text":"<end>","start_ms":900,"end_ms":900,"is_final":true}]}""",
@@ -155,9 +150,8 @@ class SonioxRealtimeMessageCodecTest :
                 (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single().isFinalizeMarker shouldBe true
             }
 
+            // 업체는 종료 응답에 `tokens` 를 같이 싣습니다. tokens 를 먼저 보고 끊으면 finished 에 닿지 못합니다
             it("종료 응답을 읽는다") {
-                // **`tokens` 가 같이 온다.** tokens 를 먼저 보고 끊으면 finished 에 도달하지
-                // 못하고, 종료를 기다리는 stop 이 매번 시간 초과로 죽는다 — 실제로 그랬다
                 codec.single(
                     """{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""",
                 ) shouldBe SonioxRealtimeTranscriptionEvent.Finished
@@ -171,7 +165,6 @@ class SonioxRealtimeMessageCodecTest :
                 error.message shouldContain "invalid api key"
             }
 
-            // 업체가 필드를 늘릴 때마다 죽으면 안 된다.
             it("모르는 메시지는 무시한다") {
                 codec.decode("""{"total_audio_proc_ms":1200}""").shouldBeEmpty()
             }
@@ -191,13 +184,11 @@ class SonioxRealtimeMessageCodecTest :
                 config shouldContain """"enable_speaker_diarization":true"""
             }
 
-            // 이름이 하나만 틀려도 업체가 세션을 거절한다. 값이 아니라 **이름**을 지키는 자리다
             it("설정 메시지에 발화를 끊는 세 값을 싣는다") {
                 val config = codec.configure(soniox, sampleRate = 16_000, channelCount = 1)
 
                 config shouldContain """"endpoint_latency_adjustment_level":1"""
                 config shouldContain """"endpoint_sensitivity":0.3"""
-                // 계약은 ms 다. Duration 을 그대로 실으면 문자열이 나간다
                 config shouldContain """"max_endpoint_delay_ms":1500"""
             }
         }

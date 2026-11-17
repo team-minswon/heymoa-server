@@ -27,7 +27,6 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
             .attributes(mapOf("registration_id" to "google"))
             .build()
 
-        /** 응답에 추가된 특정 이름의 쿠키를 꺼낸다. */
         fun MockHttpServletResponse.cookie(name: String): Cookie? = cookies.firstOrNull { it.name == name }
 
         describe("인가 요청을 저장할 때") {
@@ -112,7 +111,6 @@ class HttpCookieOAuth2AuthorizationRequestRepositoryTest :
         }
 
         describe("returnTo를 정규화할 때 (오픈 리다이렉트 방지)") {
-            // save가 request의 returnTo 파라미터를 정규화해 쿠키로 쓰므로, 그 쿠키 값으로 분기를 검증한다.
             fun normalizedFrom(raw: String?): String {
                 val request = MockHttpServletRequest().apply { if (raw != null) setParameter("returnTo", raw) }
                 val response = MockHttpServletResponse()

@@ -16,7 +16,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 효과 슬롯·같은 root/계약 복합 FK·`SKIP LOCKED` claim 은 실제 PostgreSQL 에서만 보인다. */
 class PaymentAttemptRepositoryIT(
     private val attempts: PaymentAttemptRepository,
     private val billing: BillingFixtures,
@@ -109,7 +108,6 @@ class PaymentAttemptRepositoryIT(
         val claimed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(claimed.status).isEqualTo(AttemptStatus.PROCESSING)
         assertThat(claimed.claimGeneration).isEqualTo(1)
-        // 리스가 살아 있는 동안에는 실행·복구 어느 쪽도 다시 집지 않는다
         assertThat(attempts.claimDue(now, leaseUntil, 10)).isEmpty()
         assertThat(attempts.claimRecoverable(now, leaseUntil, 10)).isEmpty()
     }

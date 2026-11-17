@@ -68,10 +68,8 @@ class CreateNoteServiceTest :
 
                 noteSlot.captured.projectId shouldBe command.projectId
                 noteSlot.captured.title shouldBe "회의"
-                // 만든 사람이 참여자로 함께 저장된다.
                 participantSlot.captured.map { it.userId } shouldBe listOf(command.userId)
                 result.participants.map { it.userId } shouldBe listOf(command.userId)
-                // 접근 검증이 읽은 프로젝트에서 그대로 나온다. 이 둘 때문에 화면이 조회를 한 번 더 사지 않는다.
                 result.workspaceId shouldBe "0HZX2K7M9Q4AW"
                 result.projectName shouldBe "출시"
             }

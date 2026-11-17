@@ -12,7 +12,6 @@ class ProposalRepositoryImpl(
     private val proposalJpaRepository: ProposalJpaRepository,
     private val citationJpaRepository: ProposalCitationJpaRepository,
 ) : ProposalRepository {
-    /** IDENTITY 라 flush 하면 id 가 채워진다. 반환값이 id 를 가진 모델이다. */
     override fun saveChange(change: ProposalChange): ProposalChange =
         changeJpaRepository.saveAndFlush(ProposalChangeEntity.from(change)).toDomain()
 

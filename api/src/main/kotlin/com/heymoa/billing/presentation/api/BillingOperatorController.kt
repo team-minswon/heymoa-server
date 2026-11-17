@@ -31,11 +31,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 import java.time.Clock
 
-/**
- * 운영자 입구(2026-11-11 결정 「환불은 문의로만」). 운영자만 부르고, 아니면 없는 경로와 같은 404 다 — 본문 검증보다
- * 먼저 `OperatorAccessInterceptor` 가 가른다(APP-1615).
- * 계약(OpenAPI)은 `BillingOperatorControllerDocsTest` 가 만들고(APP-1616), DB 까지 이은 동작은 `BillingOperatorControllerApiTest` 가 본다.
- */
 @RestController
 class BillingOperatorController(
     private val requestOperatorRefundService: RequestOperatorRefundService,
@@ -56,7 +51,6 @@ class BillingOperatorController(
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(AppResponse.success(BillingRefundResponse.from(result)))
     }
 
-    /** 사람이 봐야 하는 결제 항목 다섯 종류(APP-1576). 감시의 수동 확인 대기와 같은 조건이다. */
     @GetMapping("/v1/billing/operator/reviews")
     fun getReviews(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -107,7 +101,6 @@ class BillingOperatorController(
         return ResponseEntity.ok(AppResponse.success(BillingOperatorActionResponse.from(resolveRefundService(command))))
     }
 
-    /** 「확인함」 — 회복 불가 등록(SETUP)·격리 거래(REMOTE_TRANSACTION)·키 삭제 수동 확인(KEY_DELETION). 상태는 바꾸지 않는다. */
     @PostMapping("/v1/billing/operator/reviews/{kind}/{id}/acknowledgement")
     fun acknowledge(
         @AuthenticationPrincipal principal: UserPrincipal,

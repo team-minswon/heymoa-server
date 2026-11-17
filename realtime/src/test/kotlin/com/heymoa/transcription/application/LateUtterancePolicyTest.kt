@@ -96,7 +96,6 @@ class LateUtterancePolicyTest :
             }
 
             it("HEARTBEAT_TIMEOUT 이어도 닫을 때 이미 버려진 상태였으면 워치독이 닫은 것이라 거절한다") {
-                // 마지막 생존 시각이 닫은 시각 - abandonAfter 보다 앞이면 버려진 뒤에 닫힌 것이다
                 val ended = start.plus(abandonAfter).plusMillis(1)
                 val session = interruptedAt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, ended)
 

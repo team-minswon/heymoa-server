@@ -27,14 +27,12 @@ import com.heymoa.project.infra.persistence.QProjectEntity.Companion.projectEnti
 import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.projectTaskEntity as projectTask
 import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
 
-/** 할 일은 담당을 조회 시점 모양으로 풀어 내므로 행을 읽은 뒤 [AssigneeHandler] 로 한 번에 풉니다. */
 @Repository
 class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val assignees: AssigneeHandler) :
     ProjectTaskQueryDao {
     private val task = projectTask
     private val revision = projectTaskRevision
 
-    /** 목록이 읽는 할 일의 지금 판. 이력을 읽는 [revision] 과 같은 표라 별칭을 따로 둔다. */
     private val current = QProjectTaskRevisionEntity("currentRevision")
 
     override fun tasks(projectId: String): List<ProjectTaskResult> = tasksWhere(task.projectId.eq(projectId))
@@ -45,9 +43,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         limit: Int?,
         after: WorkspaceTaskCursor?,
     ): WorkspaceTaskPage {
-        // 상태와 커서를 뺀 거르기. 상태별 개수가 이 범위를 센다.
         val scope = scope(workspaceId, filter)
-        // 한 건 더 읽어 뒤에 더 있는지 안다. 쪽 크기가 없으면 전건이다.
         val rows = tasksWhere(
             *scope,
             filter.status?.let { task.taskStatus.eq(it) },
@@ -58,7 +54,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         val hasMore = limit != null && rows.size > limit
         val tasks = if (hasMore) rows.take(limit!!) else rows
         val next = if (hasMore) tasks.last().let { WorkspaceTaskCursor(it.due, it.taskId) } else null
-        // 상태를 안 걸고 처음부터 다 읽었으면 행에서 센다. 아니면 한 번 묻는다.
         val grouped = if (filter.status == null && after == null && !hasMore) {
             tasks.groupingBy { it.taskStatus }.eachCount().mapValues { it.value.toLong() }
         } else {
@@ -66,8 +61,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
                 .where(*scope).groupBy(task.taskStatus).fetch()
                 .associate { requireNotNull(it.get(task.taskStatus)) to (it.get(task.id.count()) ?: 0L) }
         }
-        // 목록과 개수는 두 번의 SELECT 라 그 사이 바뀌면 개수가 읽은 수보다 작을 수 있다(READ COMMITTED). 응답이 스스로 모순되지 않게
-        // 읽은 수 밑으로는 내리지 않는다(APP-1039).
+        // 목록과 개수는 두 번의 SELECT 라 그사이 바뀌면 개수가 읽은 수보다 작을 수 있습니다(READ COMMITTED). 읽은 수 밑으로 내리지 않습니다.
         val read = tasks.groupingBy { it.taskStatus }.eachCount()
         fun total(status: KnowledgeTaskStatus) = maxOf(grouped[status] ?: 0L, (read[status] ?: 0).toLong())
         val counts = TaskStatusCounts(
@@ -116,7 +110,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         )
     }
 
-    /** 정렬 `(due 오름차순·기한 없음 뒤, id 오름차순)` 에서 커서 뒤. */
     private fun afterCondition(cursor: WorkspaceTaskCursor): BooleanExpression = if (cursor.due == null) {
         task.due.isNull.and(task.id.gt(cursor.taskId))
     } else {
@@ -124,10 +117,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .or(task.due.eq(cursor.due).and(task.id.gt(cursor.taskId)))
     }
 
-    /**
-     * 조회 시점에 푼 담당이 그 계정인 할 일. 저장된 USER 담당에 더해, 회의 라벨 담당 중 [AssigneeHandler] 가 그 계정으로 푸는 쌍을 든다.
-     * 라벨 쌍의 풀림은 화자 지정을 읽어야 해서 SQL 로 옮기지 않고 후보 쌍(적다)만 풀어 쌍 조건으로 건다.
-     */
     private fun assignedTo(
         workspaceId: String,
         projectId: String?,
@@ -135,7 +124,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         projectIds: Set<String>?,
         candidateIds: List<String>?,
     ): BooleanExpression {
-        // 지워진 계정이면 담당이 null 로 풀리므로 어느 할 일도 그 계정 것이 아니다. 저장된 id 만 보면 담당 null 인 행이 걸린다.
         if (assignees.resolve(
                 listOf(Assignee.user(userId)),
                 workspaceId = null,
@@ -190,7 +178,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         limit: Int? = null,
         order: Array<OrderSpecifier<*>> = arrayOf(task.id.asc()),
     ): List<ProjectTaskResult> {
-        // 지금 판(`(task_id, revision)` 유일)과 그 판의 연결을 왼쪽 조인해, 외부 에이전트가 쓴 판인지 한 쿼리로 안다
         val select = query.select(
             task,
             project.name,
@@ -207,7 +194,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             .orderBy(*order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
         val tasks = rows.mapNotNull { it.get(task)?.toDomain() }
-        // 한 프로젝트나 한 워크스페이스로 거른 조회라 모든 행이 같은 워크스페이스다
         val resolved = assignees.resolve(tasks.mapNotNull { it.assignee }, rows.firstOrNull()?.get(project.workspaceId))
         return rows.mapNotNull { row ->
             val found = row.get(task)?.toDomain() ?: return@mapNotNull null
@@ -243,10 +229,6 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
         return revisions.map { ProjectTaskRevisionResult.from(it, resolved, it.delegationId?.let(connections::get)) }
     }
 
-    /**
-     * 판을 바꾼 연결의 이름. 판 이력은 연결에 외래 키가 없어(APP-1461) 연결 행이 없으면 빠진다 — 워크스페이스 삭제로 함께 지워진
-     * 경우뿐이고 그때는 할 일도 없다. 회수된 연결은 행이 남아 이름이 나온다.
-     */
     private fun connections(delegationIds: List<String>): Map<String, TaskChangeConnection> {
         if (delegationIds.isEmpty()) return emptyMap()
         return query.select(delegation.id, delegation.name).from(delegation)

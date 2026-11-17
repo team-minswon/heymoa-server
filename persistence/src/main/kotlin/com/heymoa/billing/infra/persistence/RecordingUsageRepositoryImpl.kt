@@ -34,10 +34,7 @@ interface UsageSessionJpaRepository : JpaRepository<UsageSessionEntity, String> 
     fun findByIdForUpdate(@Param("sessionId") sessionId: String): UsageSessionEntity?
 }
 
-/**
- * 녹음 사용량 저장소. 처음 행(FREE 지급·기간 잔고)은 `ON CONFLICT DO NOTHING` 네이티브로 넣는다 — 동시에 둘이 넣어도 예외 없이 하나이고,
- * 진 쪽의 트랜잭션이 위반으로 깨지지 않는다. 저장은 그 자리에서 flush 한다(결제 저장소 공통 규약).
- */
+/** 처음 행은 `ON CONFLICT DO NOTHING` 네이티브로 넣어, 동시에 넣어도 진 쪽 트랜잭션이 위반으로 깨지지 않습니다. */
 @Repository
 class RecordingUsageRepositoryImpl(
     private val periods: UsagePeriodJpaRepository,
@@ -131,7 +128,6 @@ class RecordingUsageRepositoryImpl(
         return sessions.saveAndFlush(entity).toDomain()
     }
 
-    // 열린 세션은 노트당 하나(uk_transcription_sessions_note_open 부분 인덱스)라 전 공간을 합쳐도 동시 녹음 수만큼이다
     override fun countOpenRecordingsByWorkspaceId(workspaceId: String): Long = requireNotNull(
         jdbcTemplate.queryForObject(
             """

@@ -24,10 +24,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 
-/**
- * 위임은 맡긴 사람이 소유한다. 연결 화면이 내 연결을 워크스페이스와 상관없이 한 번에 보여야 해서 워크스페이스 경로
- * 아래가 아니라 `/v1/agent-delegations` 에 둔다. 만들 때의 워크스페이스는 본문에 실린다.
- */
 @RestController
 class AgentDelegationController(
     private val createAgentDelegationService: CreateAgentDelegationService,
@@ -69,7 +65,6 @@ class AgentDelegationController(
         return ResponseEntity.noContent().build()
     }
 
-    /** 커서는 둘을 함께 보낸다. 하나만 오면 처음부터다. */
     @GetMapping("/v1/agent-delegations/{delegationId}/usages")
     fun usages(
         @AuthenticationPrincipal principal: UserPrincipal,

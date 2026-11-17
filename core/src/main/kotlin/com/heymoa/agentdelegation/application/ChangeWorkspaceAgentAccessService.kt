@@ -9,18 +9,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 워크스페이스 ADMIN 이 외부 에이전트 연결을 켜고 끈다(APP-939).
- *
- * **끄면 같은 트랜잭션에서 그 워크스페이스의 회수 안 된 위임을 모두 회수한다** — 누가 맡겼는지, 개인 토큰인지 OAuth 인지
- * 상관없다. 위임 만들기 두 길([CreateAgentDelegationService]·[ApproveAgentOAuthConsentService])이 같은 워크스페이스 잠금
- * 뒤에서 허용 여부를 보므로, 끄기와 겹쳐도 끈 뒤에 회수 안 된 위임이 남지 않는다. 그래서 `/mcp` 요청마다 허용 여부를
- * 다시 보지 않는다.
- *
- * 모델은 영속성 컨텍스트에 붙지 않으므로 잠가 읽은 워크스페이스와 위임을 바꾼 뒤 각각 `save` 한다(APP-999).
- *
- * 켜면 허용 여부만 바꾼다. 회수된 위임은 되살리지 않는다 — 되살리면 ADMIN 이 모르는 사이 예전 연결이 다시 열린다.
- */
 @Service
 class ChangeWorkspaceAgentAccessService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,

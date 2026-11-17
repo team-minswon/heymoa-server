@@ -61,7 +61,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.time.Instant
 
-/** 구매 이후의 구독 관리(APP-1559). 서비스는 목이고 계약 스니펫을 만든다. */
 class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var cancelBillingSubscriptionService: CancelBillingSubscriptionService
@@ -80,8 +79,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
 
     @Autowired
     private lateinit var deleteBillingPaymentMethodService: DeleteBillingPaymentMethodService
-
-    // ── 해지 예약·재개 ─────────────────────────────────────────────────────
 
     @Test
     @WithMockMember
@@ -158,8 +155,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     fun `기간이 끝났거나 버전이 바뀌었으면 재개를 다시 확인시킨다`() {
         changeFails(RESUME_PATH, RESUME, "resumeBillingSubscription", BillingStateChangedException(), 409)
     }
-
-    // ── 결제 상세·내 결제 내역 ──────────────────────────────────────────────
 
     @Test
     @WithMockMember
@@ -270,8 +265,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         workspacePaymentsFail(WorkspaceAccessDeniedException(), 403)
     }
 
-    // ── 결제 수단 삭제 ─────────────────────────────────────────────────────
-
     @Test
     @WithMockMember
     fun `구독이 없거나 해지 예약 중인 공간의 카드를 삭제한다`() {
@@ -309,8 +302,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
     fun `ADMIN 이 아니면 카드를 삭제할 수 없다`() {
         methodFails(WorkspaceAccessDeniedException(), 403)
     }
-
-    // ── 공통 ────────────────────────────────────────────────────────────────
 
     private fun changeCommand() =
         ChangeBillingSubscriptionCommand(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID, REQUEST_KEY, 3)
@@ -439,7 +430,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** [workspaceList] 면 공간 결제 내역의 항목이다 — 카드 표시값이 없고 결제자 이름이 있다. */
     private fun paymentFields(prefix: String, workspaceList: Boolean = false): Array<FieldDescriptor> = listOfNotNull(
         tsidField("${prefix}paymentId", "결제(승인 시도) 식별자", PAYMENT_ID),
         tsidField("${prefix}workspaceId", "결제한 공간 식별자. 지운 공간일 수 있다", DocsFixtures.WORKSPACE_ID),
@@ -575,7 +565,6 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         const val MY_PAYMENTS_PATH = "/v1/me/billing/payments"
         const val METHOD_PATH = "/v1/workspaces/{workspaceId}/billing/payment-methods/{methodId}"
 
-        /** 설정 기본값을 그대로 쓴다 — 가격을 바꾸면 예시도 따라온다. */
         val PRO_AMOUNT_KRW = BillingProperties.Plan().amountKrw
 
         const val SUBSCRIPTION_ID = "0HZX2K7M9Q4C1"

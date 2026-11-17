@@ -51,10 +51,7 @@ class WorkspaceControllerApiTest(
         assertThat(createdMember?.role).isEqualTo(WorkspaceMemberRole.ADMIN)
     }
 
-    /**
-     * NBSP 는 Java 의 `isBlank()` 가 공백으로 안 봐서 `@NotBlank` 를 통과한다. 도메인의
-     * `singleLine` 은 Kotlin `trim()` 이라 지운다 — 그 틈으로 들어오던 값이다.
-     */
+    /** NBSP 는 Java 의 `isBlank()` 가 공백으로 안 봐서 `@NotBlank` 를 통과합니다. 도메인의 Kotlin `trim()` 은 지웁니다. */
     @Test
     fun `이름이 줄바꿈 없는 공백뿐이면 DTO 가 막는다`() {
         val myWorkspace = fixtures.workspace("내 워크스페이스")
@@ -70,7 +67,6 @@ class WorkspaceControllerApiTest(
             .body("error.code", equalTo("BAD_REQUEST"))
     }
 
-    /** 배선까지 올려서 본다. 단위 검사는 핸들러를 직접 부르므로 실제 검증 결과가 실리는지는 못 본다. */
     @Test
     fun `이름과 설명이 동시에 틀리면 두 칸을 모두 알려준다`() {
         val myWorkspace = fixtures.workspace("내 워크스페이스")

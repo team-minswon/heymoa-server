@@ -48,7 +48,6 @@ class GetInternalNoteContextServiceIT(
     private val segmentLabels: SegmentSpeakerAssignmentRepository,
 ) : AbstractIntegrationTest() {
 
-    /** 채팅이 「누가 말했나」를 답하려면 줄마다 사람 이름이 있어야 한다. 이름은 조회 때 푼다 — 지정은 분석 뒤에 바뀐다. */
     @Test
     fun `전사 줄마다 조회 시점의 화자 이름을 싣는다`() {
         val f = fixtures.memberWithNote()
@@ -136,10 +135,6 @@ class GetInternalNoteContextServiceIT(
             .contains("\"candidates\":[]")
     }
 
-    /**
-     * 챗봇 프롬프트는 문자열을 받는다. 구조화 레코드가 원본이고 markdown은 렌더링해서 만든다 —
-     * 근거(segmentId)는 넣지 않는다.
-     */
     @Test
     fun `항목 목록을 kind별 markdown 문자열로 렌더한다`() {
         val fixture = fixtures.memberWithNote()
@@ -152,7 +147,6 @@ class GetInternalNoteContextServiceIT(
         assertThat(analysis.decisions).isEqualTo("- 결제부터 본다")
     }
 
-    /** 항목이 하나도 없는 분석에서도 예외 없이 빈 문자열을 준다 — 예전 requireNotNull이 있던 자리다. */
     @Test
     fun `항목이 없는 성공 분석은 빈 문자열을 준다`() {
         val fixture = fixtures.memberWithNote()

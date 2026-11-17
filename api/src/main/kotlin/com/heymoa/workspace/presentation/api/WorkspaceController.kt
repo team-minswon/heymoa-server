@@ -84,9 +84,6 @@ class WorkspaceController(
         return ResponseEntity.ok(AppResponse.success(UpdateWorkspaceResponse.from(result)))
     }
 
-    /**
-     * 관리자만(PRO-69, APP-1380). 본문의 이름이 맞으면 모든 멤버의 접근이 즉시 막히고 실제 삭제는 비동기다. 녹음 중이면 409.
-     */
     @DeleteMapping("/v1/workspaces/{workspaceId}")
     fun deleteWorkspace(
         @AuthenticationPrincipal principal: UserPrincipal,

@@ -11,10 +11,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/**
- * 외부 에이전트 요청 흔적의 JPA 매핑이다. 쓰고 나면 바뀌지 않아 감사 기반 클래스를 쓰지 않고 `reflect` 도 없다.
- * 시각은 상한 판정과 같은 시계([occurredAt])로 찍는다.
- */
 @Entity
 @Table(name = "agent_delegation_usages")
 class AgentDelegationUsageEntity private constructor(

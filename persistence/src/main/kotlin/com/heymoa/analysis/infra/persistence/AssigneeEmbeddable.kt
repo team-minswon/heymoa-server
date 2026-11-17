@@ -7,7 +7,6 @@ import jakarta.persistence.Embeddable
 import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 
-/** 할 일 담당의 JPA 매핑. 검토 항목·프로젝트 할 일·할 일 판이 `assignee_*` 열로 같이 쓴다. 도메인 값은 [Assignee] 다. */
 @Embeddable
 data class AssigneeEmbeddable(
     @Enumerated(EnumType.STRING) @Column(name = "assignee_type", length = 16) val type: AssigneeType,

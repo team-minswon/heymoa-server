@@ -17,17 +17,7 @@ private const val TARGET_ID = "0HZX2K7M9Q4AD"
 private const val PARTICIPANT_ID = "0HZX2K7M9Q4AP"
 private const val LABEL = "A"
 
-/**
- * **락 순서만 본다.** 값 검증은 [AssignNoteSpeakerServiceIT]가 진짜 Postgres에서 한다.
- *
- * 이 경로는 **자식을 먼저 지우고 부모를 쓴다** — 라벨의 발화 단위 지정을 지운 뒤
- * `speaker_assignments`를 쓰고, 그 INSERT의 FK 검사가 노트에 `FOR KEY SHARE`를 잡는다.
- * 노트를 안 잠그면 참여자 전체 교체(노트를 먼저 잠그고 참여자를 CASCADE로 지운다)와 정확히
- * 반대로 물려 PostgreSQL이 한쪽을 죽인다. **재현이 안 되는 실패**라 순서를 여기서 못 박는다.
- *
- * [AssignSegmentSpeakerServiceTest]가 발화 단위 경로에 같은 것을 건다 — 한쪽만 고치면
- * 다른 경로로 같은 500이 남는다.
- */
+/** `speaker_assignments` INSERT 의 FK 검사가 노트에 `FOR KEY SHARE` 를 잡습니다. 노트를 먼저 잠그지 않으면 참여자 교체와 반대로 물려 데드락이 납니다. */
 class AssignNoteSpeakerServiceTest :
     DescribeSpec({
         lateinit var accessHandler: NoteAccessHandler
@@ -43,9 +33,6 @@ class AssignNoteSpeakerServiceTest :
             assignmentRepository = mockk(relaxed = true)
             segmentAssignmentRepository = mockk(relaxed = true)
             diarizationView = mockk()
-            // **핸들러는 진짜를 쓴다.** 이 테스트가 보는 것은 잠금과 삭제의 **순서**이고,
-            // 그 순서는 서비스와 핸들러의 경계를 가로지른다. 핸들러까지 목으로 두면 지키려던
-            // 것이 사라진다.
             service = AssignNoteSpeakerService(
                 accessHandler,
                 AssignSpeakerLabelHandler(
@@ -86,10 +73,7 @@ class AssignNoteSpeakerServiceTest :
                 }
             }
 
-            // 참여 기록으로 가리키면 새 참여자를 안 넣지만, 지정 행 자체가 note_id FK 를
-            // 가지므로 INSERT 의 FK 검사가 노트를 잠근다. 순서는 같아야 한다
             it("참여 기록으로 가리켜도 노트를 먼저 잠근다") {
-                // 참여 기록 경로도 이제 핸들러를 지난다 — 임시 참여자 것이면 그 행을 잠근다
                 every { joinHandler.resolveExisting(CALLER_ID, NOTE_ID, PARTICIPANT_ID) } returns
                     PARTICIPANT_ID
 

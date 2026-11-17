@@ -3,7 +3,6 @@ package com.heymoa.note.presentation.api.dto
 import com.heymoa.note.application.dto.NoteAgendasResult
 import com.heymoa.note.domain.Agenda
 
-/** 노트의 안건 목록. 회의 중과 회의 뒤가 같은 모양이고, 웹과 ai 가 함께 읽습니다. */
 data class NoteAgendasResponse(val asOfSequence: Long?, val agendas: List<AgendaResponse>) {
     data class AgendaResponse(
         val agendaId: String,

@@ -15,16 +15,6 @@ import java.math.BigInteger
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
-/**
- * 맡긴 사람의 이름으로 할 일을 만들고 고치는 도구들(APP-1461). 할 일 변경을 허용한 연결에서만 돈다([McpToolFactory.writeTool]).
- *
- * **항목마다 따로 반영하고 입력 순서대로 결과를 돌려준다.** 한 항목의 실패가 나머지를 막지 않는다. 사유는 `CONFLICT`(읽은 판이
- * 지금 판과 다름) · `NOT_FOUND`(없거나 맡은 워크스페이스 밖) · `INVALID`(담당·내용 규칙 위반) 셋이다. 형식이 틀린 입력(날짜가
- * 없는 날, 같은 할 일 두 번)은 호출 전체를 거절한다.
- *
- * 고치기는 에이전트가 읽은 판(`revision`)이 지금 판일 때만 반영한다. 앱 안 에이전트처럼 덮어쓰지 않는다 — 오래된 값으로 사람의
- * 최신 수정을 덮지 않게.
- */
 @Configuration
 class TaskTools(private val tools: McpToolFactory) {
     @Bean
@@ -146,10 +136,7 @@ class TaskTools(private val tools: McpToolFactory) {
         value
     }
 
-    /**
-     * 판은 정확히 옮긴다. JSON 정수는 임의 정밀도라 `Number.toLong()` 은 Long 을 넘는 값을 접어(2^64 + 1 → 1) 판 충돌 검사를
-     * 비켜 간다. 범위는 스키마도 보지만 변환이 범위를 지키게 둔다.
-     */
+    /** JSON 정수는 임의 정밀도라 `Number.toLong()` 은 Long 을 넘는 값을 접어(2^64 + 1 → 1) 판 충돌 검사를 비켜 갑니다. */
     private fun exactLong(value: Any?): Long? = when (value) {
         is Int -> value.toLong()
         is Long -> value
@@ -157,7 +144,6 @@ class TaskTools(private val tools: McpToolFactory) {
         else -> null
     }
 
-    /** 형식(YYYY-MM-DD)은 스키마가 봤다. 2월 30일처럼 없는 날만 여기서 걸린다. */
     private fun date(value: String): LocalDate? = try {
         LocalDate.parse(value)
     } catch (_: DateTimeParseException) {

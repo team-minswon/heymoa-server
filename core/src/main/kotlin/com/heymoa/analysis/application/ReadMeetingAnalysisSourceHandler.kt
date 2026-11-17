@@ -7,7 +7,6 @@ import com.heymoa.shared.application.exception.ProjectNotFoundException
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 
-/** 호출자가 원본 전체를 읽는 REPEATABLE_READ 트랜잭션을 제공합니다. */
 @Component
 class ReadMeetingAnalysisSourceHandler(
     private val access: NoteAccessHandler,

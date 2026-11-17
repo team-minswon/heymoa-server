@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 앱 안 에이전트가 사용자 이름으로 읽는 워크스페이스 사람들. 공개 경로를 거울로 옮겼습니다. */
 @AgentApi
 @RestController
 class InternalWorkspaceAgentController(
@@ -32,7 +31,6 @@ class InternalWorkspaceAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    /** 쪽을 나누지 않고 전건을 돌려줍니다. 응답은 공개 경로와 같은 모양이라 `hasMore` 는 늘 false 입니다. */
     @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/guests")
     fun getWorkspaceGuests(

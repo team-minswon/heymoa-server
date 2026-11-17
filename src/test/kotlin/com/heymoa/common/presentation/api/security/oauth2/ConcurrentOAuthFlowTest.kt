@@ -82,7 +82,6 @@ class ConcurrentOAuthFlowTest :
         fun complete(state: String, jar: MutableMap<String, Cookie>): MockHttpServletResponse {
             val request = callback(state, jar)
             val response = MockHttpServletResponse()
-            // 실제 OAuth2LoginAuthenticationFilter는 AuthenticationManager보다 먼저 제거한다.
             repository.removeAuthorizationRequest(request, response)
             success.onAuthenticationSuccess(request, response, authentication)
             applyCookies(jar, response)

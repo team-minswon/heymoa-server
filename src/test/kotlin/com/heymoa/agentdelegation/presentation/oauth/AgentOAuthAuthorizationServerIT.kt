@@ -22,12 +22,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.UUID
 
-/**
- * 인가 서버 체인을 실제 포트로 부른다. SAS 엔드포인트는 서블릿 필터라 리다이렉트·헤더를 그대로 봐야 한다.
- *
- * 시험 서버는 임의 포트에서 뜨고 설정의 공개 주소(`app.api.base-url`)는 `http://localhost:8080` 이다 — 메타데이터가 요청
- * 주소가 아니라 설정에서 만들어지는지가 그대로 드러난다.
- */
+/** 실제 포트로 부릅니다. SAS 엔드포인트는 서블릿 필터라 리다이렉트·헤더를 그대로 봐야 합니다. */
 class AgentOAuthAuthorizationServerIT(
     private val clients: RegisteredClientRepository,
     private val tokenProvider: TokenProvider,
@@ -163,7 +158,6 @@ class AgentOAuthAuthorizationServerIT(
         }
     }
 
-    /** 동의는 쿠키 체인의 동의 API 로만 받는다(APP-886) — SAS 동의 제출로는 워크스페이스 없이 코드가 나간다. */
     @Test
     fun `SAS 동의 제출과 토큰 조회·철회는 열지 않는다`() {
         val client = client("http://127.0.0.1/callback")
@@ -172,7 +166,6 @@ class AgentOAuthAuthorizationServerIT(
         val introspect = post("/oauth2/introspect", "token=x")
         val revoke = post("/oauth2/revoke", "token=x")
 
-        // 인코딩한 경로도 SAS 는 같은 엔드포인트로 읽는다 — 닫는 필터가 같은 매처로 봐야 한다
         val encoded = post("/oauth2/%61uthorize", "client_id=${client.clientId}&state=x&scope=mcp%3Aread", USER)
 
         assertThat(consent.statusCode()).isEqualTo(403)
@@ -333,7 +326,6 @@ class AgentOAuthAuthorizationServerIT(
 
     private fun send(builder: HttpRequest.Builder, userId: String?): HttpResponse<String> {
         userId?.let {
-            // 토큰 검증이 없는(또는 탈퇴한) 사용자를 거절한다(PRO-69) — 쿠키의 사람이 실제로 있어야 한다
             jdbcTemplate.update(
                 "INSERT INTO users (id, name, email, created_at, updated_at) VALUES (?, '동의자', ? , now(), now()) " +
                     "ON CONFLICT (id) DO NOTHING",

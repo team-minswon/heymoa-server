@@ -22,7 +22,6 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
-/** 요금제 조회·등록 열기의 접근 규칙을 실제 보안 체인과 DB 로 본다. 업무 분기는 `*ServiceIT`, 계약은 DocsTest 가 본다. */
 class BillingControllerApiTest(
     private val fixtures: Fixtures,
     private val enforced: EnforcedBillingWorkspaces,
@@ -73,7 +72,6 @@ class BillingControllerApiTest(
         given().post("/v1/workspaces/${workspace.id}/billing/setups/0HZX2K7M9Q4AD/card").then().statusCode(401)
     }
 
-    /** 같은 사람이 두 공간의 ADMIN 이어도 경로의 공간이 아닌 등록은 없는 등록이다(root 일치). 그 등록은 그대로다. */
     @Test
     fun `다른 공간의 등록은 그 공간의 ADMIN 이 연 것이어도 이 공간 경로로 카드 제출·취소할 수 없다`() {
         val here = scenario.team()
@@ -99,10 +97,6 @@ class BillingControllerApiTest(
         assertThat(requireNotNull(setups.findById(theirs.setupId)).status).isEqualTo(SetupStatus.CREATED)
     }
 
-    /**
-     * V04 25번 역할 행렬. 구매 시작(`purpose=PURCHASE`)과 카드 변경(`purpose=REPLACE`)을 역할마다 실제 보안 체인과 DB 로 연다. 비멤버 404·멤버
-     * 403 이고 등록이 생기지 않는다. 유료 구독에서 ADMIN 의 카드 변경은 열리고 구매 시작은 업무 판정(이미 유료)에서 막힌다.
-     */
     @Test
     fun `구매 시작과 카드 변경은 비멤버 404, 멤버 403 이고 ADMIN 만 업무 판정까지 간다`() {
         val team = scenario.team(admins = 2)
@@ -129,7 +123,6 @@ class BillingControllerApiTest(
             .isEqualTo(SetupPurpose.REPLACE)
     }
 
-    /** 시도 상한(사용자 10분 5회)은 PG 발급까지 간 제출만 센다. 모양 검사에서 끝난 400 은 몇 번이어도 다음 제출을 막지 않는다. */
     @Test
     fun `입력 오류 400 으로 끝난 카드 제출은 시도 상한에 세지 않는다`() {
         val team = scenario.team()

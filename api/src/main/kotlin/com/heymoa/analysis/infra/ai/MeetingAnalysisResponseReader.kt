@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.readValue
 
-/** callback 을 영수증으로 읽습니다. 받은 원문은 검사하고, 수신이 검사해 저장한 원문은 다시 검사하지 않습니다. */
 @Component
 class MeetingAnalysisResponseReader(mapper: JsonMapper, private val validator: Validator) :
     MeetingAnalysisResponseReadPort {

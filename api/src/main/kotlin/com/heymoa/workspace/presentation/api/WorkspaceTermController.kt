@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/** 워크스페이스 전사 용어 사전. 멤버 전원이 읽고 고친다. 항목 단위라 동시에 고쳐도 서로의 추가가 사라지지 않는다. */
 @RestController
 class WorkspaceTermController(
     private val getWorkspaceTermsService: GetWorkspaceTermsService,
@@ -41,7 +40,7 @@ class WorkspaceTermController(
         return ResponseEntity.ok(AppResponse.success(WorkspaceTermListResponse.from(result)))
     }
 
-    /** 같은 용어(대소문자 무시)가 이미 있으면 새로 만들지 않고 그 항목을 200 으로 돌려준다. 새로 만들면 201. */
+    /** 같은 용어(대소문자 무시)가 이미 있으면 그 항목을 200 으로, 새로 만들면 201 로 돌려줍니다. */
     @PostMapping("/v1/workspaces/{workspaceId}/terms")
     fun addTerm(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -53,10 +52,7 @@ class WorkspaceTermController(
         return ResponseEntity.status(status).body(AppResponse.success(WorkspaceTermResponse.from(result.term)))
     }
 
-    /**
-     * 용어 여러 개를 한 번에 더한다(최대 100개). 한도를 넘어도 409 로 막지 않고 들어갈 만큼 넣은 뒤 나머지는 `rejected` 에 사유와 함께 돌려준다.
-     * 이미 있던 용어는 `existing` 이다. 항상 200.
-     */
+    /** 한도를 넘어도 409 로 막지 않고 못 넣은 것은 `rejected`, 이미 있던 것은 `existing` 에 담아 늘 200 입니다. */
     @PostMapping("/v1/workspaces/{workspaceId}/terms/batch")
     fun addTerms(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -67,7 +63,6 @@ class WorkspaceTermController(
         return ResponseEntity.ok(AppResponse.success(WorkspaceTermBatchResponse.from(result)))
     }
 
-    /** 이미 없는 용어를 지워도 204 다. */
     @DeleteMapping("/v1/workspaces/{workspaceId}/terms/{termId}")
     fun deleteTerm(
         @AuthenticationPrincipal principal: UserPrincipal,

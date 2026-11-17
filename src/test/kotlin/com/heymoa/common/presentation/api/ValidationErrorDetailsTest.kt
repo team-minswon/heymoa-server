@@ -29,16 +29,6 @@ import java.util.Locale
 
 private const val REJECTED = "sk-live-0000-secret-value"
 
-/**
- * ★ **틀린 칸을 알려 주지 않으면 화면은 아무것도 못 한다.**
- *
- * 오류 봉투에 `details` 자리가 있고 계약도 그것을 선언하는데, 검증 실패가 타는 핸들러가 채우는
- * 코드를 가진 적이 없었다 — 문서화된 400 예시가 전부 `details: null` 이었다(APP-669).
- *
- * 값이 새지 않는 것이 이 변경의 조건이다. APP-662 에서 **로그의** 예외 메시지를 통째로 뺀 이유가
- * 그것이 거부된 값을 물고 오기 때문인데, 응답은 로그보다 더 넓게 퍼진다. 싣는 것은 **위반
- * 메시지**이지 예외 메시지가 아니다.
- */
 class ValidationErrorDetailsTest :
     DescribeSpec({
         val handler = GlobalExceptionHandler()
@@ -133,8 +123,6 @@ class ValidationErrorDetailsTest :
                 .validate(Sample("", emptyList(), null, "너무긴닉네임입니다", 0, 11, "not-an-email", "!!!"))
                 .associate { it.propertyPath.toString() to it.message }
 
-            // 문장을 박는다. `"must" 가 없다`로 두면 다른 로케일로 폴백해도 통과해서, 이 검사가
-            // 지키려는 것(번들이 실제로 먹혔나)을 못 지킨다.
             listOf(
                 "name" to "비울 수 없습니다.",
                 "tags" to "비울 수 없습니다.",

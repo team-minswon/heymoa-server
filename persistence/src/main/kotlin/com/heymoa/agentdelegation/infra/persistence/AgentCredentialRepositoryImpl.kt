@@ -19,7 +19,6 @@ class AgentCredentialRepositoryImpl(
     override fun findByOauthAuthorizationId(authorizationId: String): AgentCredential? =
         jpaRepository.findByOauthAuthorizationId(authorizationId)?.toDomain()
 
-    /** 인가 기록은 자격이 가리키므로 자격보다 먼저 지운다. SAS 표는 엔티티가 없어 JDBC 로 지운다. */
     override fun deleteByDelegationIds(delegationIds: Collection<String>): Int {
         if (delegationIds.isEmpty()) return 0
         val ids = mapOf("ids" to delegationIds)

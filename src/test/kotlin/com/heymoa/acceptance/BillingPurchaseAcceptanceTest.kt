@@ -11,11 +11,6 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 결제 첫 구매 흐름 — 주문서 → PG 카드 인증 callback → complete → worker tick → 권한. 엔드포인트 하나하나의 계약·오류는
- * `BillingControllerDocsTest`·`BillingReturnControllerApiTest` 가, 발급·승인 분기는 `RunBillingTickServiceIT` 가 이미 본다.
- * 여기서는 그 API 들을 이어 붙였을 때 **구독·권한이 멤버 화면까지** 기대대로 움직이는지를 본다.
- */
 class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private val pg: ScriptedBillingProvider) :
     AbstractAcceptanceTest() {
     @BeforeEach
@@ -29,7 +24,6 @@ class BillingPurchaseAcceptanceTest(private val 결제: BillingSteps, private va
 
         val 등록 = 결제.주문서를_만든다(관리자, 공간)
         결제.카드를_제출한다(관리자, 공간, 등록).body("data.stage", equalTo("PAYMENT"))
-        // 승인은 worker 만 한다 — 카드 제출은 빌키 발급까지다
         결제.요금제를_조회한다(관리자, 공간).body("data.status", equalTo("FREE"))
         결제.결제_worker_가_돈다()
 

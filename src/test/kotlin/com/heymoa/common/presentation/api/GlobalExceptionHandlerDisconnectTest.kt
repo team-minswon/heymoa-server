@@ -19,25 +19,6 @@ import org.springframework.web.context.request.async.AsyncRequestNotUsableExcept
 import tools.jackson.core.exc.JacksonIOException
 import java.io.IOException
 
-/**
- * ★ **브라우저가 끊은 것은 서버 고장이 아니다.** 그리고 끊김은 **응답 형식마다 다른 껍데기**를
- * 입고 온다.
- *
- * | 응답 | 캐치올에 닿는 타입 |
- * |---|---|
- * | SSE | `AsyncRequestNotUsableException` (컨테이너의 끊김 통지) |
- * | JSON | `HttpMessageNotWritableException` ← Jackson 3 가 `IOException` 을 `JacksonIOException` 으로 감싸고 Spring 7 컨버터가 다시 감싼다 |
- * | 바이트·문자열 | Tomcat 의 `ClientAbortException` 이 맨몸으로 |
- *
- * 타입별 핸들러로 쪼개면 하나를 놓친다 — 실제로 JSON 경로가 Boot 4 배포 뒤 ERROR 로 새어
- * `#alert` 를 울렸다(APP-662). 그래서 판정은 캐치올 맨 앞 **한 곳**이고, 원인 사슬을 타는
- * `DisconnectedClientHelper` 에 맡긴다.
- *
- * **전부 INFO 로 내리지는 않는다.** `AsyncRequestNotUsableException` 은 스프링이 세 자리에서
- * 던진다 — 끊김 통지, `ServletOutputStream` 쓰기 실패, 응답 오류. 원인이 끊김일 때만 INFO 다.
- * 그리고 `HttpMessageNotWritableException` 은 **진짜 직렬화 실패**(순환 참조·getter 예외)로도
- * 오므로, 끊김이 아니면 그렇게 읽히는 ERROR 여야 한다.
- */
 class GlobalExceptionHandlerDisconnectTest :
     DescribeSpec({
         val handler = GlobalExceptionHandler()
@@ -52,13 +33,11 @@ class GlobalExceptionHandlerDisconnectTest :
 
         fun request(method: String, uri: String) = MockHttpServletRequest(method, uri)
 
-        /** SSE. 운영에서 실제로 오던 모양 — 컨테이너가 끊김을 통지하고, 뿌리는 broken pipe 다. */
         fun sseDisconnected() = AsyncRequestNotUsableException(
             "Servlet container error notification for disconnected client",
             IOException("Broken pipe"),
         )
 
-        /** JSON. Boot 4 에서 오는 세 겹 — 실제 운영 알람의 모양이다. */
         fun jsonDisconnected() = HttpMessageNotWritableException(
             "Could not write JSON: Broken pipe",
             JacksonIOException.construct(IOException("Broken pipe")),
@@ -146,9 +125,6 @@ class GlobalExceptionHandlerDisconnectTest :
         }
 
         describe("서버 쪽 스트림 실패가 끊김 이름을 안고 와도") {
-            // 스프링 헬퍼는 사슬 어디에든 `EOFException` 이라는 이름이 있으면 참이라고 한다.
-            // 제외 목록은 네 가족뿐이라 SDK 예외 같은 것이 그 이름을 안고 오면 서버 쪽 실패가
-            // 「클라이언트가 끊었다」로 접히고, 본문 없는 200 이 나가며 ERROR 는 한 줄도 안 남는다.
             val serverSide = IllegalStateException("S3 스트림을 다 못 읽었습니다", java.io.EOFException())
 
             it("★ 끊김으로 접지 않는다 — 조용한 삼킴이 시끄러운 소음보다 나쁘다") {

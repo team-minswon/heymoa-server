@@ -13,7 +13,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 
-/** 외부 에이전트의 할 일 쓰기 도구(APP-1461). 화면과 같은 저장소에 쓰고, 읽은 판이 지금 판일 때만 고친다. */
 class TaskToolsApiTest(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val updateProjectTaskService: UpdateProjectTaskService,
@@ -180,7 +179,6 @@ class TaskToolsApiTest(
             ),
         )
 
-        // 2^64 + 1 은 Long 으로 접으면 1 이 되어 판 검사를 비켜 간다
         val wrapped = mcp.json(
             mcp.callTool(
                 connection.token,
@@ -211,13 +209,11 @@ class TaskToolsApiTest(
             due?.let { put("due", it) }
         }
 
-    /** 화면이 부르는 할 일 목록. 도구가 쓴 것이 같은 저장소에서 바로 보이는지 본다. */
     private fun screenTasks(f: MemberWithNote): List<Map<String, Any?>> =
         given().cookie(cookieName(), accessToken(f.user))
             .get("/v1/workspaces/${f.workspaceId}/projects/${f.projectId}/tasks")
             .then().statusCode(200).extract().jsonPath().getList("data.tasks")
 
-    /** 도구를 부르고 성공한 결과의 `structuredContent` 를 꺼낸다. */
     private fun call(token: String, tool: String, vararg arguments: Pair<String, Any>): JsonNode {
         val response = mcp.json(mcp.callTool(token, tool, mapOf(*arguments)))
         assertThat(response.at("/result/isError").asBoolean()).`as`(response.toString()).isFalse()

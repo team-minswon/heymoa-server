@@ -14,14 +14,11 @@ class ProjectNoteDeletionCleanup(
 ) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
         preservePeople(noteId)
-        // 프로젝트 → 회의 잠금을 잡은 뒤입니다.
         val approved = entityManager.createNativeQuery(
             "SELECT EXISTS (SELECT 1 FROM meeting_approvals WHERE note_id = :noteId)",
             Boolean::class.java,
         ).setParameter("noteId", noteId).singleResult == true
         if (approved) {
-            // 요약 생성은 멈췄고 코드도 걷었지만(APP-1541) 표와 옛 행은 남아 있습니다. 요청 스냅샷에도 삭제할 회의 내용이
-            // 있으므로 결과와 요청을 함께 걷습니다. 표를 지우는 마이그레이션이 나가면 이 두 줄도 같이 지웁니다.
             update("DELETE FROM project_concept_summaries WHERE project_id = :projectId", "projectId", projectId)
             update("DELETE FROM project_analysis_requests WHERE project_id = :projectId", "projectId", projectId)
         }
@@ -54,7 +51,6 @@ class ProjectNoteDeletionCleanup(
             projectId,
         )
         entityManager.refresh(entityManager.find(ProjectEntity::class.java, projectId))
-        // 회의 라벨은 삭제 뒤 사람으로 해석할 수 없습니다. 독립한 할 일은 남기고 사라질 회의 참조만 비웁니다.
         update(
             """
             UPDATE project_tasks SET assignee_type = NULL, assignee_id = NULL, assignee_label = NULL
@@ -71,7 +67,6 @@ class ProjectNoteDeletionCleanup(
             "noteId",
             noteId,
         )
-        // 항목 자체는 독립 자산입니다. 삭제 회의에서 나온 관계와 그 발화에만 연결된 근거는 끊습니다.
         update(
             """
             DELETE FROM knowledge_relations WHERE approval_id IN (
@@ -84,7 +79,6 @@ class ProjectNoteDeletionCleanup(
             "noteId",
             noteId,
         )
-        // 승계 노드는 그대로 둡니다. 회의에만 속한 항목은 검토본과 함께 지웁니다.
         update(
             """
             DELETE FROM meeting_review_items i USING meeting_reviews r
@@ -95,7 +89,6 @@ class ProjectNoteDeletionCleanup(
             "noteId",
             noteId,
         )
-        // 원래 명제·안건·화자 라벨은 회의 소유입니다. 독립 항목의 내용과 종료 상태만 남깁니다.
         update(
             """
             UPDATE meeting_review_items SET proposal_id = NULL, proposal_revision = NULL,
@@ -118,7 +111,6 @@ class ProjectNoteDeletionCleanup(
             noteId,
         )
         update("DELETE FROM meeting_reviews WHERE note_id = :noteId AND approval_id IS NULL", "noteId", noteId)
-        // 확정 요청의 원문도 삭제 회의 참조를 포함합니다. 프로젝트 승인 식별자와 판만 보존합니다.
         update("UPDATE meeting_approvals SET request_body = '{}' WHERE note_id = :noteId", "noteId", noteId)
     }
 
@@ -126,7 +118,6 @@ class ProjectNoteDeletionCleanup(
         entityManager.createNativeQuery(sql).setParameter(parameter, value).executeUpdate()
     }
 
-    /** 조회에서 한 사람으로 풀리던 담당은 회의 라벨 출처를 지워도 같은 사람으로 유지합니다. */
     private fun preservePeople(noteId: String) {
         val labels = entityManager.createNativeQuery(
             """

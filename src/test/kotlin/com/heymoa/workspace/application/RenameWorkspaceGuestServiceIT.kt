@@ -13,7 +13,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** 임시 참여자 이름 변경 (APP-1193). 화자 지정이 그대로인지는 AssignNoteSpeakerServiceIT 가 고정한다. */
 class RenameWorkspaceGuestServiceIT(
     private val renameWorkspaceGuest: RenameWorkspaceGuestService,
     private val getWorkspaceGuests: GetWorkspaceGuestsService,

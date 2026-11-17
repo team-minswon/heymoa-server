@@ -35,10 +35,6 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/**
- * 운영자 전액 환불(2026-11-11 「환불은 문의로만」). 사용자 명령이던 입구를 운영자 명령으로 바꿨고, 환불 worker 는 보상 환불과 같은 것
- * (origin=OPERATOR)을 쓴다. 아래 늦은 결과·경합 시험은 사용자 명령 시절의 것을 준비 단계만 바꿔 그대로 둔다.
- */
 class RequestOperatorRefundServiceIT(
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val runBillingTickService: RunBillingTickService,
@@ -60,7 +56,6 @@ class RequestOperatorRefundServiceIT(
     @BeforeEach
     fun reset() {
         pg.reset()
-        // 운영자는 고객 공간의 멤버가 아니다
         operatorId = requireNotNull(fixtures.user().id).also(operators::allow)
     }
 
@@ -73,7 +68,6 @@ class RequestOperatorRefundServiceIT(
         val (root, paid) = purchased(team)
 
         val requested = requestOperatorRefundService(command(paid, "refund-1"))
-        // 의도를 기록하는 즉시 다음 갱신이 멈춘다
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).cancelAtPeriodEnd).isTrue()
         runBillingTickService()
 
@@ -89,14 +83,9 @@ class RequestOperatorRefundServiceIT(
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.REFUNDED)
-        // 종료 알림은 갱신 거절로 끝날 때만이다(APP-1560)
         assertThat(count("notifications WHERE type = 'SUBSCRIPTION_ENDED_UNPAID'")).isZero()
     }
 
-    /**
-     * 환불 접수는 감사 한 줄을 같은 TX 에 남긴다. 그 줄을 쓰지 못하면(같은 키의 다른 운영 기록) 환불 의도·갱신 중단도 남지 않는다
-     * (V03 G10).
-     */
     @Test
     fun `환불을 접수하면 감사 기록 한 줄이 같은 트랜잭션에 남는다`() {
         val team = scenario.team()
@@ -131,7 +120,6 @@ class RequestOperatorRefundServiceIT(
         val team = scenario.team()
         val (root, paid) = purchased(team)
 
-        // 그 공간의 ADMIN 이어도 운영자가 아니면 못 부른다
         assertThatThrownBy {
             requestOperatorRefundService(command(paid, "refund-1").copy(operatorUserId = team.adminId))
         }
@@ -194,17 +182,12 @@ class RequestOperatorRefundServiceIT(
         assertThat(count("billing_refunds")).isZero()
     }
 
-    /**
-     * 갱신 시도가 정해지기 전에는 이전 결제의 환불을 받지 않는다(BILLING_IN_PROGRESS). 갱신이 확정 거절되면 미납 유예를 거쳐 ENDED/UNPAID 로
-     * 끝나고(APP-1623), 그 뒤 이전 결제를 환불하면 그 결제의 지급만 거둔다 — 이미 끝난 구독의 종료 사유는 미납 그대로다.
-     */
     @Test
     fun `갱신 거절로 끝난 뒤 이전 결제를 환불하면 지급만 거두고 종료 사유는 미납 그대로다`() {
         val team = scenario.team()
         val (root, paid) = purchased(team)
         val end = requireNotNull(root.currentPeriod).end
         runBillingRenewalTickService(end)
-        // 갱신 시도가 아직 정해지지 않았다(PENDING — 결과 불명과 같은 미정산)
         assertThatThrownBy { requestOperatorRefundService(command(paid, "refund-1")) }
             .isInstanceOf(BillingInProgressException::class.java)
 
@@ -225,11 +208,6 @@ class RequestOperatorRefundServiceIT(
         assertThat(cycles.findOpenBySubscriptionId(requireNotNull(root.id))).isNull()
     }
 
-    /**
-     * codex 4회차 9번. 위 시험은 늦은 응답이 「이미 반영된 같은 사실」로 무효과라 current paid cycle 비교에 닿지 않는다. 여기서는 아직 반영되지
-     * 않은 원 환불(이전 결제 대상)의 취소 완료가 current paid cycle 이 바뀐 뒤에 처음 도착한다 — 환불 행을 도메인 팩토리로 남기고 실제 환불
-     * worker 로 보낸다. 원 cycle·지급은 정리하되 지금 구독은 끝내지 않는다.
-     */
     @Test
     fun `지금 유료 cycle 이 바뀐 뒤 처음 도착한 이전 결제의 환불 결과는 지금 구독을 끝내지 않는다`() {
         val team = scenario.team()
@@ -288,11 +266,9 @@ class RequestOperatorRefundServiceIT(
         requestOperatorRefundService(command(paid, "refund-1"))
         val first = CompletableFuture.supplyAsync { runBillingTickService() }
         pg.awaitCancelHeld()
-        // 첫 작업자가 PG 응답을 붙든 사이 리스가 지나 복구 조회가 환불을 확정한다
         recoverBillingTickService(Instant.now() + Duration.ofMinutes(3))
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
             .isEqualTo(SubscriptionStatus.ENDED)
-        // 새로 구독한다
         scenario.completed(team)
         runBillingTickService(Instant.now() + Duration.ofMinutes(4))
         val resubscribed = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
@@ -338,7 +314,6 @@ class RequestOperatorRefundServiceIT(
         requestOperatorRefundService(command(paid, "refund-1"))
         runBillingTickService()
         assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
-        // 복구 조회에도 PG 가 취소를 아직 보여 주지 않는다
         pg.cancelLookupVisible = false
         val charges = pg.chargeRequests.get()
 
@@ -349,13 +324,11 @@ class RequestOperatorRefundServiceIT(
         val ended = requireNotNull(subscriptions.findById(requireNotNull(root.id)))
         assertThat(ended.status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(ended.closedReason).isEqualTo(SubscriptionClosedReason.EXPIRED)
-        // 삭제 의도는 남지만 금액이 정해지지 않은 거래가 있어 PG 에 보내지 않는다
         assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isEqualTo(1)
         assertThat(pg.deleteRequests.get()).isZero()
         assertThat(count("billing_payment_methods WHERE billing_key_ciphertext IS NOT NULL")).isEqualTo(1)
     }
 
-    /** 기간 끝을 넘겨 갱신·실행·복구 tick 을 차례로 돌린다. */
     private fun afterPeriodEnd(root: Subscription) {
         val end = requireNotNull(root.currentPeriod).end
         runBillingRenewalTickService(end + Duration.ofSeconds(1))

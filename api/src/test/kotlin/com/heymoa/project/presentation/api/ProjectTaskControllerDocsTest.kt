@@ -87,10 +87,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
     private val revisionsDescription = "할 일의 판 이력을 판 오름차순으로 조회한다."
     private val due = LocalDate.parse("2026-09-18")
 
-    /**
-     * 전에는 web 이 프로젝트마다 요청을 보내고 결과를 `flatMap` 한 뒤 **`useQueries` 결과
-     * 배열의 인덱스로** 프로젝트를 대조해 이름을 붙였다.
-     */
     @Test
     @WithMockMember
     fun `워크스페이스의 할 일 목록을 조회한다`() {
@@ -142,7 +138,6 @@ class ProjectTaskControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 새 파라미터를 하나도 안 보내는 옛 호출은 지금과 같은 전건이다. */
     @Test
     @WithMockMember
     fun `파라미터 없이 부르면 거르기 없는 전건을 돌려준다`() {

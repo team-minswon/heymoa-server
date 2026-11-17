@@ -27,16 +27,13 @@ class DeleteProjectService(
     @Transactional
     operator fun invoke(userId: String, workspaceId: String, projectId: String) {
         workspaceAccessHandler.requireAdmin(workspaceId, userId)
-        // 노트 생성이 같은 행을 FOR SHARE 로 읽는다. 잠근 뒤에 노트를 세야 커밋 전 노트를 놓치지 않는다(APP-1389)
         val project = projectRepository.findByIdAndWorkspaceIdForUpdate(projectId, workspaceId)
             ?: throw ProjectNotFoundException()
         if (noteRepository.existsByProjectId(projectId)) {
             throw ProjectHasNotesException()
         }
-        // 범위가 이 프로젝트뿐인 대화는 노트 삭제처럼 대화를 지우는 하나의 길로 지운다(APP-1420)
         val chatCount = chats.deleteAllAboutProject(projectId, workspaceId)
         projectRepository.delete(project)
-        // ai 의 프로젝트 지식 색인도 지운다(PRO-69, docs `contracts/server-ai.md`)
         val now = clock.instant()
         outbox.save(
             OutboxEvent.of(

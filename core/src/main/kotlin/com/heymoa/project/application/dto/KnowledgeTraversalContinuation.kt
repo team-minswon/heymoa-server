@@ -2,7 +2,6 @@ package com.heymoa.project.application.dto
 
 enum class KnowledgeTraversalStop { EXHAUSTED, DEPTH, LIMIT, TARGET_FOUND, NODE_LIMIT, QUERY_LIMIT, TIME_LIMIT }
 
-/** 관계 ID 위치와 남은 홉입니다. 서버에 저장하거나 소비하지 않습니다. */
 data class KnowledgeTraversalContinuation(
     val itemIds: List<String>,
     val afterRelationId: String?,

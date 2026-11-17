@@ -9,7 +9,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 결과 메일 수신자 한 명의 JPA 매핑입니다. 바뀌는 값은 `sentAt` 하나입니다. 도메인 모델은 [NoteResultMailRecipient] 입니다. */
 @Entity
 @Table(name = "note_result_mail_recipients")
 class NoteResultMailRecipientEntity private constructor(
@@ -24,7 +23,6 @@ class NoteResultMailRecipientEntity private constructor(
     var sentAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(recipient: NoteResultMailRecipient) {
         sentAt = recipient.sentAt
     }

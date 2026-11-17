@@ -23,11 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 첫 구매의 결과 불명 승인을 망취소로 닫는다(APP-1600). 조회가 「없다」고 답하고 첫 전송 뒤 `billing.net-cancel-after`(90초) 이상
- * `billing.net-cancel-window`(1시간) 미만일 때만 부르고, 「없음」은 확정 거절, 「취소함·이미 취소」는 다시 조회한 취소된 승인으로 보상 환불,
- * 그 밖은 UNKNOWN 이다.
- */
 class ChargeAttemptHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
@@ -89,7 +84,6 @@ class ChargeAttemptHandlerIT(
             }.map { it.properties["reason"] },
         ).containsExactly("not_found")
 
-        // 같은 거절을 다시 반영해도 의도·사건이 늘지 않는다
         applyChargeResultHandler.apply(
             requireNotNull(failed.id),
             failed.claimGeneration,
@@ -101,7 +95,6 @@ class ChargeAttemptHandlerIT(
         assertThat(events.events.filter { it.name == ProductEventName.BILLING_PAYMENT_DECLINED }).hasSize(1)
         assertThat(pg.netCancelRequests.get()).isEqualTo(1)
 
-        // 닫혔으니 새 구매를 받는다(첫 승인의 결과 불명이 건 승인 전송 보류가 지난 뒤)
         pg.nextCharge(Charge.APPROVE)
         scenario.completed(team)
         runBillingTickService(Instant.now() + PAUSE_OVER)
@@ -131,7 +124,6 @@ class ChargeAttemptHandlerIT(
         recoverBillingTickService(sent + Duration.ofMinutes(3))
         assertThat(pg.netCancelRequests.get()).isEqualTo(2)
 
-        // 망취소 유효 시간(1시간) 경계부터는 부르지 않고 조회만 이어 간다
         recoverBillingTickService(sent + Duration.ofHours(1))
         recoverBillingTickService(sent + Duration.ofHours(2))
         assertThat(pg.netCancelRequests.get()).isEqualTo(2)
@@ -148,7 +140,6 @@ class ChargeAttemptHandlerIT(
             CancelCompleted("tx-outside", Instant.now())
 
         recoverBillingTickService(sent + Duration.ofSeconds(45))
-        // 보상 환불은 반영 시각에 실행 예정이고 실행 tick 이 보낸다
         runBillingTickService(sent + Duration.ofMinutes(2))
 
         assertThat(pg.netCancelRequests.get()).isZero()
@@ -157,7 +148,6 @@ class ChargeAttemptHandlerIT(
 
     private fun assertCanceledApprovalCompensated(answer: NetCancelResult?) {
         val (team, sent) = lostPurchase(Charge.LOSE_RESPONSE)
-        // PG 에 승인이 있지만 조회는 세 번 다 못 본다
         pg.lookupVisible = false
         recoverBillingTickService(sent + Duration.ofSeconds(45))
         recoverBillingTickService(sent + Duration.ofSeconds(75))
@@ -168,14 +158,12 @@ class ChargeAttemptHandlerIT(
             assertThat(log.lines("결제 망취소 승인 발견")).singleElement().asString()
                 .contains("result=${(answer ?: NetCancelResult.Canceled).javaClass.simpleName}")
         }
-        // 보상 환불은 반영 시각에 실행 예정이고 실행 tick 이 보낸다
         runBillingTickService(sent + Duration.ofMinutes(2))
 
         assertThat(pg.netCancelRequests.get()).isEqualTo(1)
         assertCompensated(team, pg.cancels.values.single().transactionKey)
     }
 
-    /** 권한·결제 완료 없이 보상 환불이 PG 의 취소를 조회로 확정해 끝났고 환불 완료 메일이 남았으며 새 구매를 받는다. */
     private fun assertCompensated(team: BillingScenario.Team, cancelKey: String) {
         val attempt = onlyAttempt(team)
         assertThat(attempt.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -194,7 +182,6 @@ class ChargeAttemptHandlerIT(
             .containsEntry("origin", RefundOrigin.COMPENSATION.name)
             .containsEntry("remote_transaction_key", cancelKey)
             .containsEntry("requires_manual_review", false)
-        // PG 의 취소는 하나다 — 이미 취소된 결제를 다시 취소하지 않는다
         assertThat(pg.cancels).hasSize(1)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(attempts.existsUnsettledBySubscriptionId(attempt.subscriptionId)).isFalse()
@@ -205,7 +192,6 @@ class ChargeAttemptHandlerIT(
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
     }
 
-    /** 첫 구매의 승인 응답을 잃었다. 공간과 첫 전송 시각을 돌려준다. */
     private fun lostPurchase(script: Charge): Pair<BillingScenario.Team, Instant> {
         val team = scenario.team()
         pg.nextCharge(script)
@@ -218,7 +204,6 @@ class ChargeAttemptHandlerIT(
 
     private fun rootOf(team: BillingScenario.Team) = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
 
-    /** 그 공간의 첫 시도. */
     private fun onlyAttempt(team: BillingScenario.Team): PaymentAttempt = requireNotNull(
         attempts.findById(
             requireNotNull(
@@ -239,7 +224,6 @@ class ChargeAttemptHandlerIT(
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
 
     private companion object {
-        /** 결과 불명 한 번이 거는 승인 전송 보류(1분)보다 뒤. */
         val PAUSE_OVER: Duration = Duration.ofMinutes(2)
     }
 }

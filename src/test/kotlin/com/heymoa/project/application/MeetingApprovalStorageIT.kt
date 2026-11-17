@@ -108,11 +108,6 @@ class MeetingApprovalStorageIT(
         assertThat(approvals.count()).isEqualTo(1)
     }
 
-    /**
-     * 권한이 「회의 시작자」에서 「워크스페이스 멤버」로 넓어져 여기서 403 이 안 난다. 대신
-     * **요청 동일성 검사**가 남아 재전송을 막는다 — 저장된 승인과 다른 요청자는 같은 요청이
-     * 아니다. 권한 게이트가 가려서 안 보이던 자리이고, 이제 이것이 유일한 방어다.
-     */
     @Test
     fun `재전송이 저장된 요청과 다르면 거절합니다`() {
         save()
@@ -156,7 +151,6 @@ class MeetingApprovalStorageIT(
 
     private fun save() = requireNotNull(TransactionTemplate(transactions).execute { record(command) })
 
-    /** 확정 트랜잭션의 저장 부분만 흉내 낸다. 분석 결과 대조는 [ApproveMeetingReviewServiceIT] 가 본다. */
     private fun record(request: ApproveMeetingReviewCommand): MeetingApprovalResult {
         basisHandler.replay(request)?.let { return it }
         val project = requireNotNull(projects.findByIdAndWorkspaceIdForUpdate(f.projectId, f.workspaceId))

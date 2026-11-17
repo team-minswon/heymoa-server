@@ -13,10 +13,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, String> 
     @Query("select n from NotificationEntity n where n.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): NotificationEntity?
 
-    /**
-     * 같은 `(user_id, dedupe_key)` 가 있으면 0행이다. 유일 제약 위반을 예외로 받으면 부르는 트랜잭션(초대 생성)이 롤백 전용이 되므로
-     * 충돌을 정상 결과로 돌려받는다.
-     */
+    /** 같은 `(user_id, dedupe_key)` 가 있으면 0행입니다. 유일 제약 위반을 예외로 받으면 부르는 트랜잭션이 롤백 전용이 됩니다. */
     @Modifying
     @Query(
         value = "insert into notifications " +
@@ -35,7 +32,7 @@ interface NotificationJpaRepository : JpaRepository<NotificationEntity, String> 
         @Param("now") now: Instant,
     ): Int
 
-    /** 감사 리스너를 거치지 않는 벌크 갱신이라 `updatedAt` 을 직접 쓴다. */
+    /** 감사 리스너를 거치지 않는 벌크 갱신이라 `updatedAt` 을 직접 씁니다. */
     @Modifying
     @Query(
         "update NotificationEntity n set n.readAt = :now, n.updatedAt = :now " +

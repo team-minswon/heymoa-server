@@ -33,16 +33,13 @@ class RecordExpiredAnalysisRequestsHandlerIT(
         )
         val deadline = meeting.createdAt.plus(properties.requestTimeout)
 
-        // 상한과 정확히 같은 시각은 아직 분석 중이다 — expired() 와 같은 경계
         assertThat(handler.record(deadline)).isZero()
 
-        // DB 는 마이크로초까지 저장합니다. 나노초 시계로 만든 시각을 그대로 비교하면 저장 정밀도만큼 어긋납니다
         val first = deadline.plusSeconds(1).truncatedTo(ChronoUnit.MICROS)
         assertThat(handler.record(first)).isEqualTo(1)
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
         assertThat(meetings.findById(answered.id)?.expiredAt).isNull()
 
-        // 스케줄러가 다시 돌아도(다른 인스턴스여도) 값은 처음 것 그대로다
         assertThat(handler.record(first.plusSeconds(60))).isZero()
         assertThat(meetings.findById(meeting.id)?.expiredAt).isEqualTo(first)
     }
@@ -72,7 +69,6 @@ class RecordExpiredAnalysisRequestsHandlerIT(
             MeetingAnalysisRequest.create(TSID.Factory.getTsid().toString(), f.noteId, f.userId, "{}"),
         )
         val late = meeting.createdAt.plus(properties.requestTimeout).plusSeconds(1)
-        // 스윕이 후보로 읽었다고 치고, UPDATE 전에 콜백·거절이 커밋된다
         assertThat(meetings.findExpiryCandidateIds(late)).contains(meeting.id, rejected.id)
         meetings.save(meeting.apply { storeCallback(FAILED_CALLBACK, Instant.now()) })
         meetings.save(rejected.apply { reject(late, "{}") })
@@ -111,7 +107,6 @@ class RecordExpiredAnalysisRequestsHandlerIT(
     }
 }
 
-/** 세 영역이 모두 실패한 종결 원문입니다. 흐름 판정이 원문을 읽으므로 수신이 받아 주는 모양이어야 합니다. */
 private val FAILED_CALLBACK = run {
     val failed = { region: String ->
         """{"region":"$region","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""

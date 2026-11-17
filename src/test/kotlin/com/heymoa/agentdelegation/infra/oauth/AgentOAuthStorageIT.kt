@@ -27,10 +27,6 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
-/**
- * SAS 의 JDBC 저장소가 PostgreSQL 표(`blob` 을 `text`, `timestamp` 를 `timestamptz` 로 바꾼 것)에서 그대로 도는지 본다.
- * 실측(2026-10-05)은 H2 였다. 인가 기록 저장소는 코드·토큰을 digest 로만 남기도록 감싼 것이다(APP-886).
- */
 class AgentOAuthStorageIT(
     private val clients: RegisteredClientRepository,
     private val authorizations: OAuth2AuthorizationService,
@@ -53,11 +49,6 @@ class AgentOAuthStorageIT(
         assertThat(found.clientIdIssuedAt).isEqualTo(client.clientIdIssuedAt)
     }
 
-    /**
-     * 진행 중인 인가 요청은 state 로 다시 찾힌다. 새로 만든 저장소 인스턴스가 읽는 것으로 「다른 ECS 태스크가 이어받는다」를
-     * 대신한다 — 기억이 메모리가 아니라 DB 에 있다는 뜻이다. 주체는 표준 `UsernamePasswordAuthenticationToken` 이라야
-     * Jackson 3 허용 목록을 지나 다시 읽힌다.
-     */
     @Test
     fun `진행 중인 인가 요청을 저장하면 다른 저장소 인스턴스가 state 로 찾는다`() {
         val client = publicClient().also(clients::save)
@@ -92,7 +83,6 @@ class AgentOAuthStorageIT(
         assertThat(restored.additionalParameters).containsEntry("code_challenge_method", "S256")
     }
 
-    /** APP-887: SAS 기본(`reuseRefreshTokens=true`)으로 저장된 등록도 읽으면 교체가 켜져 있다. 저장된 행은 그대로다. */
     @Test
     fun `등록 클라이언트를 읽으면 저장된 설정과 상관없이 refresh 교체가 켜져 있다`() {
         val client = publicClient()
@@ -130,7 +120,6 @@ class AgentOAuthStorageIT(
             .isEqualTo(authorization.id)
     }
 
-    /** DB 에서 샌 digest 를 그대로 토큰처럼 보내도 찾히지 않는다 — 찾을 때는 언제나 digest 를 다시 건다. */
     @Test
     fun `저장된 digest 값으로는 찾히지 않는다`() {
         val authorization =
@@ -145,7 +134,6 @@ class AgentOAuthStorageIT(
         assertThat(authorizations.findByToken(storedAccess, OAuth2TokenType.ACCESS_TOKEN)).isNull()
     }
 
-    /** SAS 는 코드 재사용 때 읽어 온 기록(값이 이미 digest)을 무효로 표시해 다시 저장한다. digest 가 두 번 걸리면 못 찾는다. */
     @Test
     fun `읽어 온 기록을 무효로 표시해 다시 저장해도 원문으로 찾힌다`() {
         authorizations.save(
@@ -161,10 +149,6 @@ class AgentOAuthStorageIT(
         assertThat(requireNotNull(reloaded.accessToken).isInvalidated).isTrue()
     }
 
-    /**
-     * 동의 허락은 위임(JPA)과 인가 코드(SAS JDBC 저장소)를 한 트랜잭션에서 쓴다(APP-886 spec 열린 질문). JDBC 저장소가 JPA
-     * 트랜잭션에 함께 들어야 둘 중 하나가 실패할 때 둘 다 남지 않는다.
-     */
     @Test
     fun `JPA 트랜잭션이 롤백되면 같은 트랜잭션에서 저장한 인가 기록도 남지 않는다`() {
         val client = publicClient().also(clients::save)

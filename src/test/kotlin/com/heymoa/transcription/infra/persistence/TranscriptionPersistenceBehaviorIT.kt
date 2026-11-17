@@ -23,11 +23,6 @@ import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-/**
- * APP-971. 이 저장소는 낙관적 락 어노테이션 없이 조건부 갱신 · 비관적 락 · 읽기 전용 컬럼 · 부분 갱신 · 변경 감지에 기댄다.
- * 그 동작을 JPA 매핑과 SQL 에서 직접 고정한다 — 서비스 시험이 우연히 지나가는 것이 아니라 조건 하나를 지우면 여기서 빨개진다.
- * 동작별로 어느 시험이 지키는지는 `docs/issues/APP-971-persistence-behavior-tests/plan.md` 의 표에 있다.
- */
 class TranscriptionPersistenceBehaviorIT(
     private val sessionJpaRepository: TranscriptionSessionJpaRepository,
     private val sessions: TranscriptionSessionStore,
@@ -64,10 +59,8 @@ class TranscriptionPersistenceBehaviorIT(
             session.recordFinalChunkSeq(3)
             sessions.save(session)
             sessionJpaRepository.recordCaptureOriginIfAbsent(sessionId, 16_000)
-            // 비웠다면 이 세션은 분리돼 앞의 저장이 커밋에 안 실린다
             session.recordFinalChunkSeq(5)
             sessions.save(session)
-            // 실린 엔티티는 갱신을 모른다 — 읽는 쪽이 `findCaptureOriginSamples` 로 따로 읽는 이유다
             assertThat(session.captureOriginSamples).isNull()
             assertThat(sessionJpaRepository.findCaptureOriginSamples(sessionId)).isEqualTo(16_000)
         }
@@ -83,7 +76,6 @@ class TranscriptionPersistenceBehaviorIT(
         val sessionId = requireNotNull(session.id)
         assertThat(inTx { sessionJpaRepository.openHandover(sessionId, 1) }).isEqualTo(1)
 
-        // 넘기기를 열기 전에 실은 스냅샷이다. 엔티티는 읽기 전용이 아닌 열을 전부 UPDATE 한다
         session.attach(null, T0.plusSeconds(5))
         sessions.saveAndFlush(session)
         assertThat(sessions.findById(sessionId).orElseThrow().handoverFromEpoch).isEqualTo(1)
@@ -113,16 +105,12 @@ class TranscriptionPersistenceBehaviorIT(
     fun `조건이 안 맞는 넘기기 갱신은 행을 바꾸지 않는다`() {
         val sessionId = requireNotNull(saveActive().id)
 
-        // 주인 에포크가 다르다
         assertThat(inTx { sessionJpaRepository.openHandover(sessionId, 2) }).isZero()
         assertThat(inTx { sessionJpaRepository.openHandover(sessionId, 1) }).isEqualTo(1)
-        // 연 에포크가 다르다
         assertThat(inTx { sessionJpaRepository.closeHandover(sessionId, 2, 1_000, "네", true) }).isZero()
-        // 지금 주인(1)이 아닌 에포크의 들은 끝은 안 적는다
         assertThat(inTx { sessionJpaRepository.recordHandoverHeard(sessionId, 1, 2, 5_000) }).isZero()
         assertThat(inTx { sessionJpaRepository.closeHandover(sessionId, 1, 1_000, "네", true) }).isEqualTo(1)
 
-        // 자른 뒤에는 넘겨받지도, 들은 끝을 적지도, 거두지도 못한다
         assertThat(inTx { sessionJpaRepository.acceptHandover(sessionId, 2) }).isZero()
         assertThat(inTx { sessionJpaRepository.recordHandoverHeard(sessionId, 1, 1, 5_000) }).isZero()
         assertThat(inTx { sessionJpaRepository.abandonHandover(sessionId, 1) }).isZero()
@@ -158,11 +146,10 @@ class TranscriptionPersistenceBehaviorIT(
             transactionManager,
             held = { sessionJpaRepository.findByIdForUpdate(sessionId) },
             blocked = { tx.execute { sessionRepository.lockNoteThenSession(noteRepository, sessionId) } },
-            // 막힌 쪽은 세션 행에서 줄 서 있다. 회의 행이 이미 잠겨 있어야 노트 → 세션 순서다
             beforeCommit = { seenWhileWaiting = noteRowLockFailure(noteId) },
         )
 
-        // 55P03 = lock_not_available. nowait 이 못 잡았다는 것은 막힌 쪽이 회의 행을 쥐고 있다는 뜻이다
+        // 55P03 = lock_not_available
         assertThat(seenWhileWaiting).isInstanceOf(UncategorizedSQLException::class.java)
         assertThat((seenWhileWaiting as UncategorizedSQLException).sqlException?.sqlState).isEqualTo("55P03")
     }
@@ -217,7 +204,6 @@ class TranscriptionPersistenceBehaviorIT(
 
         tx.execute {
             val loaded = segmentJpaRepository.findById(segmentId).orElseThrow()
-            // 엔티티가 모르는 사이 다른 쓰기가 본문과 토큰을 바꿨다. 전체 UPDATE 라면 이 둘이 엔티티 값으로 되돌아간다
             jdbc.update("update transcript_segments set text = '바뀐 본문', tokens = '[]'::jsonb where id = ?", segmentId)
             loaded.assignSpeaker("A")
             segmentJpaRepository.save(loaded)

@@ -38,7 +38,6 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
     private val noteId = "0K9GVJT2C4Q3B"
     private val connectionId = "0K9GVJT2C4Q4C"
 
-    // 같은 operation의 모든 테스트에서 동일해야 한다.
     private val eventsDescription =
         "사용자 단위 이벤트 스트림(SSE). 무엇이 바뀌었는지만 알리고 값은 싣지 않는다 — 받은 쪽이 해당 REST 를 다시 읽는다. " +
             "구독 등록이 끝난 뒤 ready {v, connectionId, serverTime, maxAgeSec} 가 먼저 오고, 그 뒤에 커밋된 변경은 힌트로 온다. " +
@@ -58,7 +57,6 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `ready 다음에 바뀐 노트를 알린다`() {
         every { registry.open(DocsFixtures.MEMBER_ID, any(), any()) } answers {
-            // 레지스트리는 가상 스레드에서 보낸다. 이 검사가 보는 것은 선에 나가는 모양이다
             thirdArg<SseEmitter>().apply {
                 send(
                     SseEmitter.event().name("ready").data(
@@ -89,7 +87,6 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
-            // 이 헤더가 없으면 프록시가 스트림을 버퍼링해 힌트가 늦게 몰려 온다
             .andExpect(header().string("X-Accel-Buffering", "no"))
             .andExpect(content().string(containsString("event:ready")))
             .andExpect(content().string(containsString("event:note.changed")))
@@ -99,7 +96,6 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { registry.open(DocsFixtures.MEMBER_ID, any(), any()) }
     }
 
-    /** 헤더를 쓴 뒤에는 상태 코드를 못 낸다 — 상한은 스트림을 열기 전에 본다. */
     @Test
     @WithMockMember
     fun `인스턴스 상한을 넘으면 Retry-After 와 함께 503 이다`() {
@@ -121,7 +117,6 @@ class EventStreamControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 기존 연결을 밀어내지 않는다. 거절된 탭은 지금 간격의 폴링으로 돈다. */
     @Test
     @WithMockMember
     fun `사용자당 상한을 넘는 새 연결은 429 다`() {

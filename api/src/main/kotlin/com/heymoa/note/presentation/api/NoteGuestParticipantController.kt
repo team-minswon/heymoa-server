@@ -21,21 +21,11 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 계정 없는 참여자. 계정 참여자의 전체 교체([NoteParticipantController])와 **경로를 나눕니다** —
- * 한 요청에 섞으면 멤버를 하나 바꿀 때마다 임시 참여자가 함께 지워집니다.
- */
 @RestController
 class NoteGuestParticipantController(
     private val createNoteGuestParticipantService: CreateNoteGuestParticipantService,
     private val replaceNoteGuestParticipantsService: ReplaceNoteGuestParticipantsService,
 ) {
-    /**
-     * 이름으로 만들어 이 회의에 곧바로 넣습니다.
-     *
-     * 응답은 그 회의의 참여자 전원과 **방금 만든 참여 기록**입니다. 같은 이름을 막지
-     * 않으므로 목록만으로는 어느 것이 방금 만든 것인지 가릴 수 없습니다.
-     */
     @PostMapping("/v1/notes/{noteId}/participants/guests")
     fun createNoteGuestParticipant(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -48,7 +38,6 @@ class NoteGuestParticipantController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(response))
     }
 
-    /** 이미 있는 임시 참여자로 전체 교체합니다. 빈 배열이면 이 회의의 임시 참여자를 전원 뺍니다. */
     @PutMapping("/v1/notes/{noteId}/participants/guests")
     fun replaceNoteGuestParticipants(
         @AuthenticationPrincipal principal: UserPrincipal,

@@ -28,7 +28,6 @@ class TranscriptionSessionControllerApiTest(
             .body("data.readyExpiresAt", notNullValue())
     }
 
-    // STOMP connect 헤더와 같은 값이고 DB 열 폭이 64 다. 넘으면 도메인에 닿기 전에 막는다
     @Test
     fun `탭 표시는 64자까지 받고 넘으면 400 이다`() {
         val fixture = fixtures.memberWithNote()

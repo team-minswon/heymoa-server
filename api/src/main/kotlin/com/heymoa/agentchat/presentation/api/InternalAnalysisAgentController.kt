@@ -32,10 +32,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 앱 안 에이전트가 사용자 이름으로 읽는 회의 검토와 분석 흐름, 쓰는 검토 항목입니다. 공개 경로를 거울로 옮겼습니다.
- * 항목 추가는 판 없이 잠근 시점의 판으로 더하고, 항목 수정은 판 대신 바뀌기 전 값을 받아 바꾼 필드만 덮어씁니다.
- */
 @AgentApi
 @RestController
 class InternalAnalysisAgentController(
@@ -92,7 +88,6 @@ class InternalAnalysisAgentController(
         return ResponseEntity.ok(AppResponse.success(NoteTidyStatusResponse.from(noteId, status)))
     }
 
-    /** 판 없이 검토를 잠근 시점의 판으로 더합니다. 응답의 `target` 은 새 항목입니다. */
     @ApprovedAgentWrite(AgentWriteOperation.REVIEW_ITEM_CREATE, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PostMapping("/internal/v1/notes/{noteId}/meeting-review/items")
     fun createMeetingReviewItem(
@@ -129,10 +124,6 @@ class InternalAnalysisAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    /**
-     * 한 노트의 검토 항목 여럿을 한 트랜잭션에서 바꾼 필드만 덮습니다. 한 항목이라도 거절되면 아무 항목도 바뀌지 않습니다.
-     * `target` 은 검토, `items` 는 항목마다 덮은 필드입니다.
-     */
     @ApprovedAgentWrite(
         AgentWriteOperation.REVIEW_ITEMS_BATCH_UPDATE,
         scope = AgentScopeTarget.NOTE,

@@ -12,12 +12,6 @@ import com.heymoa.analysis.domain.MeetingReviewSummaryStatus
 import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
 
-/**
- * 보관한 SUMMARY 를 화면 어휘로 다시 조립합니다. 명제 참조를 검토 항목 ID 로 풀고, 주제의 관계는 양 끝이 그 주제 항목 안에 있는
- * 회의 안 관계를 고릅니다 — 요약은 관계를 가리키지 않습니다.
- *
- * 검토본은 처음 저장된 callback 때 원장 명제 전부로 만들어지므로, 요약이 가리키는 명제의 검토 항목이 없으면 불변식 위반입니다.
- */
 @Component
 class MeetingReviewSummaryFactory {
     fun create(
@@ -41,7 +35,6 @@ class MeetingReviewSummaryFactory {
     }
 
     private fun agenda(summary: MeetingAgendaSummaryResult, version: String, items: Items): MeetingReviewSummary {
-        // 옛 모양 섹션은 순번을 늘 싣습니다(요청 DTO 가 봅니다)
         fun ordinalOf(section: MeetingAgendaSummaryResult.Section) =
             checkNotNull(section.ordinal) { "옛 모양 SUMMARY 섹션에 순번이 없습니다." }
 
@@ -77,10 +70,6 @@ class MeetingReviewSummaryFactory {
         return MeetingReviewSummary(MeetingReviewSummaryStatus.SUCCEEDED, version, headline, lead, topics)
     }
 
-    /**
-     * 회의 뒤 안건 확정이 쓴 노트이면 주제를 안건 행(정본)에서 만듭니다. 문장·완료·소속이 행에 있고 SUMMARY 원문은 머리말과
-     * 결정 문장만 줍니다. 검토본에 없는 명제(검토본 뒤에 생겼거나 철회된 것)는 주제에서 빠집니다.
-     */
     private fun settled(
         summary: MeetingAgendaSummaryResult,
         agendas: List<Agenda>,
@@ -154,8 +143,6 @@ class MeetingReviewSummaryFactory {
             .mapNotNull { item -> item.originalProposalRef?.let { it.proposalId to item } }
             .toMap()
 
-        // 사람이 추가한 항목은 명제 참조가 없으므로 저장된 주제를 따라 그 주제 끝에 붙습니다. 안건 id 가 있으면 그것으로,
-        // 없으면(옛 요약에서 더한 항목) 주제 번호로 찾습니다 — 재분석이 안건을 빼도 번호가 밀린 다른 주제에 붙지 않습니다
         private val added = reviewItems.filter { it.originalProposalRef == null && it.topicOrdinal != null }
 
         private fun addedTo(ordinal: Int, agendaId: String?) = added.filter { item ->

@@ -18,10 +18,6 @@ import org.springframework.http.HttpStatus
 import java.time.Duration
 import java.time.Instant
 
-/**
- * `GET …/turns/{turnId}/events`. 검증 → 폴링 → 정산 → 닫기가 한 요청 안에 다 들어가는 유일한 경로다.
- * 실제 소켓으로 연다 — 열어 둔 채 프레임을 쓰고, 중간에 끊는 것이 이 엔드포인트의 본질이다.
- */
 class AgentChatTurnEventsControllerApiTest(
     private val turnRepository: AgentChatTurnRepository,
     private val startHandler: StartAgentChatTurnHandler,
@@ -60,7 +56,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(pump.openStreams).isZero()
     }
 
-    /** APP-879 */
     @Test
     fun `커서를 어디로 줬는지가 attach 카운터의 cursor 라벨로 갈린다`() {
         val t = turn()
@@ -78,7 +73,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 1 */
     @Test
     fun `after 가 없으면 있는 프레임을 순서대로 entry id 와 함께 준다`() {
         val t = turn()
@@ -92,7 +86,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 2 */
     @Test
     fun `after 가 둘째 id 면 셋째만 온다`() {
         val t = turn()
@@ -104,7 +97,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 3 */
     @Test
     fun `after 가 마지막 id 면 아무것도 안 오고 하트비트만 온다`() {
         val t = turn()
@@ -117,7 +109,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 4 */
     @Test
     fun `Last-Event-ID 헤더도 after 와 같은 뜻이고 둘 다 있으면 쿼리가 이긴다`() {
         val t = turn()
@@ -132,7 +123,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 5 — 폴링 주기가 200ms 다. 여유를 두고 1초 안에 온다고 본다. */
     @Test
     fun `열어 둔 채 쓴 프레임이 곧 온다`() {
         val t = turn()
@@ -144,7 +134,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 6 — 정산이 전송보다 먼저다. web 은 message_end 를 받자마자 히스토리를 다시 읽는다. */
     @Test
     fun `message_end 를 받은 시점에 히스토리에 답이 있고 스트림이 닫힌다`() {
         val t = turn()
@@ -165,7 +154,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 7 */
     @Test
     fun `error 뒤에 정산이 쓴 turn_failed 가 이어 오고 닫힌다`() {
         val t = turn()
@@ -178,7 +166,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(turnRepository.findById(t.turnId)?.status).isEqualTo(AgentChatTurnStatus.FAILED)
     }
 
-    /** 8 */
     @Test
     fun `승인 카드를 받으면 닫히고 턴은 승인 대기다`() {
         val t = turn()
@@ -195,7 +182,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(turnRepository.findById(t.turnId)?.status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 9 — ai 가 아직 첫 프레임을 안 썼다. 열어 두고 기다린다. */
     @Test
     fun `키가 없어도 도는 턴이면 200 으로 열리고 뒤에 쓴 프레임이 온다`() {
         val t = turn()
@@ -208,7 +194,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 10 */
     @Test
     fun `키가 없고 턴이 끝났으면 410 이다`() {
         val t = turn()
@@ -220,7 +205,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(stream.errorBody).contains("AGENT_CHAT_STREAM_GONE")
     }
 
-    /** 11 */
     @Test
     fun `키가 있고 턴이 끝났으면 재생하고 message_end 에서 닫힌다`() {
         val t = turn()
@@ -233,7 +217,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 12 */
     @Test
     fun `남의 대화와 다른 대화의 턴은 404 다`() {
         val t = turn()
@@ -249,7 +232,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(crossed.errorBody).contains("AGENT_CHAT_TURN_NOT_FOUND")
     }
 
-    /** 13 — 간격은 테스트 설정에서 1초로 줄였다. */
     @Test
     fun `조용하면 keepalive 주석이 온다`() {
         val t = turn()
@@ -260,14 +242,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /**
-     * 15
-     *
-     * **연결 하나가 풀 슬롯 하나를 문다** — 상한이 실제로 걸리는 근거가 이것이다. 넘겼을 때의 거절은
-     * [com.heymoa.agentchat.infra.AgentChatExecutorConfigIT] 가 「풀이 거부한다」를,
-     * [AgentChatTurnEventsControllerDocsTest] 가 「거부가 503 이 된다」를 본다. **여기서 소켓을
-     * 상한만큼 또 열지 않는다** — 같은 것을 세 번째로 보면서 스위트에서 가장 느린 축이 됐었다.
-     */
     @Test
     fun `클라이언트가 끊으면 서버 스레드가 끝나고 턴은 그대로다`() {
         awaitNoActiveStreams()
@@ -282,7 +256,6 @@ class AgentChatTurnEventsControllerApiTest(
         assertThat(turnRepository.findById(t.turnId)?.status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 16 */
     @Test
     fun `두 클라이언트가 둘 다 전부 받는다`() {
         val t = turn()
@@ -296,7 +269,6 @@ class AgentChatTurnEventsControllerApiTest(
         }
     }
 
-    /** 17 */
     @Test
     fun `turn_cancelled 를 받으면 닫힌다`() {
         val t = turn()

@@ -35,8 +35,6 @@ class SessionAudioBufferTest :
                 stored.lastChunkSeq shouldBe 1
             }
 
-            // 오브젝트 하나가 공백을 품으면 「그대로 들었을 때 소리가 튄다」가 되고,
-            // bytes ÷ 2 가 그 오브젝트의 길이라는 전제가 깨진다.
             it("캡처가 뛰면 그 조각을 넣기 전에 자른다") {
                 val buf = buffer()
                 buf.append(0, 0, ByteArray(3_200), startedAt)
@@ -46,12 +44,9 @@ class SessionAudioBufferTest :
                 val cut = checkNotNull(result.ready)
                 cut.audio.size shouldBe 3_200
                 cut.lastChunkSeq shouldBe 0
-                // 점프한 조각은 새 오브젝트의 첫 조각이 된다
                 checkNotNull(buf.drain()).captureStartSamples shouldBe 1_600 + 16_000
             }
 
-            // 브라우저는 조각을 캡처 좌표 그대로 나른다. 한 샘플이라도 어긋나면 그 사이는 실제로 빈 소리다 —
-            // 품으면 합본이 구멍 뒤를 그만큼 당겨 화자 라벨이 전사와 어긋난다 (분석/05 원칙 2).
             it("조각 하나만 빠져도 그 자리에서 자른다") {
                 listOf(1L, 1_600L, 3_199L).forEach { hole ->
                     val buf = buffer()
@@ -64,8 +59,6 @@ class SessionAudioBufferTest :
                 }
             }
 
-            // 오브젝트의 [first..last] 는 그 사이 번호를 전부 담는다는 뜻이다. 이어진 끝(ACK·durable)과
-            // 에포크 겹침 판정이 그 뜻을 믿는다
             it("번호가 건너뛰면 캡처가 이어져도 자른다") {
                 val buf = buffer()
                 buf.append(0, 0, ByteArray(3_200), startedAt)
@@ -87,7 +80,6 @@ class SessionAudioBufferTest :
                 buf.drain().shouldBeNull()
             }
 
-            // 조각이 끊겨도 5초 안에 올라가야 크래시 유실이 5초에 묶인다. 넣을 때만 보면 마지막 조각이 영영 안 나간다
             it("조각이 안 와도 간격이 지나면 시계만으로 낸다") {
                 val buf = buffer(flushInterval = Duration.ofSeconds(5))
                 buf.append(0, 0, ByteArray(3_200), startedAt)
@@ -100,8 +92,6 @@ class SessionAudioBufferTest :
                 buffer().drain().shouldBeNull()
             }
 
-            // 간격은 조각을 **넣은 뒤에** 본다. 그래서 오브젝트는 30초를 조각 하나만큼 넘는다 —
-            // 넣기 전에 보면 경계에 걸친 조각이 다음 오브젝트로 밀려 오브젝트가 잘게 쪼개진다.
             it("1초 조각이 30초를 넘기는 순간 한 오브젝트로 나온다") {
                 val buf = buffer()
                 var ready: SessionAudioBuffer.PendingObject? = null

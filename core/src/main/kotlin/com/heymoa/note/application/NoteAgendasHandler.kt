@@ -11,10 +11,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 노트 안건을 읽고 통째로 바꿉니다. 회의 중 확정(PUT)과 회의 뒤 분석 callback 이 같이 씁니다.
- * [replace] 는 부르는 쪽이 노트 잠금을 쥔 트랜잭션 안에서 부릅니다.
- */
 @Component
 class NoteAgendasHandler(
     private val notes: NoteRepository,
@@ -55,7 +51,6 @@ class NoteAgendasHandler(
         return NoteAgendasResult(asOfSequence, saved.map { it.without(known.retracted) })
     }
 
-    /** 없는 노트는 404 입니다. 공개 경로는 멤버 확인이 먼저 막고, 내부 경로는 여기서 막습니다. */
     @Transactional(readOnly = true)
     fun read(noteId: String): NoteAgendasResult {
         notes.findById(noteId) ?: throw NoteNotFoundException()

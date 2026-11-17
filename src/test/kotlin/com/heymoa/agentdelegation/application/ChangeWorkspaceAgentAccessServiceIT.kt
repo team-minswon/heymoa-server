@@ -84,7 +84,6 @@ class ChangeWorkspaceAgentAccessServiceIT(
         assertThat(allowedOf(workspace)).isTrue()
     }
 
-    /** 끄기가 워크스페이스를 잠근 채 커밋하기 전에 만들기를 들이민다. 만들기는 끈 값을 읽고 거절돼야 한다. */
     @Test
     fun `끄기가 워크스페이스를 잠근 동안 들어온 개인 토큰 만들기는 끈 뒤에 거절된다`() {
         val workspace = fixtures.workspace()
@@ -128,7 +127,6 @@ class ChangeWorkspaceAgentAccessServiceIT(
         assertThat(unrevokedIn(workspace)).isEmpty()
     }
 
-    /** 반대 순서다. 만들기가 잠근 채 커밋하기 전에 끄기를 들이민다. 끄기는 방금 만든 위임까지 회수해야 한다. */
     @Test
     fun `만들기가 워크스페이스를 잠근 동안 들어온 끄기는 방금 만든 위임까지 회수한다`() {
         val workspace = fixtures.workspace()
@@ -145,10 +143,6 @@ class ChangeWorkspaceAgentAccessServiceIT(
         assertThat(created.revokeReason).isEqualTo(AgentDelegationRevokeReason.AGENT_ACCESS_DISABLED)
     }
 
-    /**
-     * 이름 수정은 행 전체를 다시 쓴다. 수정이 켜짐을 읽고 커밋하기 전에 끄기가 끝나면, 수정이 켜짐으로 덮어 다시 연다.
-     * 수정이 잠근 채 커밋하기 전에 끄기를 들이민다 — 끄기는 수정 뒤에 돌고 꺼짐이 남아야 한다.
-     */
     @Test
     fun `이름 수정과 끄기가 겹쳐도 꺼진 값이 남는다`() {
         val workspace = fixtures.workspace()

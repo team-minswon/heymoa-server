@@ -22,7 +22,6 @@ class ChangeWorkspaceMemberRoleService(
 
     @Transactional
     operator fun invoke(workspaceId: String, actorUserId: String, targetUserId: String, role: WorkspaceMemberRole) {
-        // 락이 권한 검사보다 먼저다 — 검사와 변경 사이가 벌어지면 막으려던 레이스가 열린다
         workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireAdmin(workspaceId, actorUserId)
 

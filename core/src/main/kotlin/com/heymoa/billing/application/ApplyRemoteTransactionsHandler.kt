@@ -21,22 +21,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
 
-/**
- * 거래 대사의 적용 절반(APP-1561). 분류가 적용 대기([RemoteTransactionStatus.PENDING_APPLY])로 둔 두 경우만 금전 효과로 옮긴다 — 일반 복구가
- * 못 닫은 불일치를 맞추는 마지막 안전망이다.
- *
- * **목록은 발견용이고 확정은 단건 조회로 한다.** 목록 행의 금액·상태로 효과를 만들지 않는다. 행마다 「claim TX(`SKIP LOCKED`, 세대+1, 리스) →
- * PG 단건 조회(TX 밖) → 결과 TX」이고, 결과 TX 는 staging 행 → root 순서로 잠근 뒤 세대가 그대로일 때만 반영한다(리스가 지난 옛 작업자의
- * 결과는 버린다). 반영은 기존 결과 handler 가 한다 — 새 PG 호출·새 권한 지급 코드가 없다.
- *
- * - `UNKNOWN_APPROVAL`: `findCharge` 가 승인이면 [ApplyChargeResultHandler] 로 반영(지급·보상 환불은 그 규칙 그대로). 이미 다른 경로가
- *   같은 승인을 반영했으면 효과 없이 [ALREADY_SETTLED]. 조회가 거절·다른 결제 키면 [LOOKUP_MISMATCH] 격리.
- * - `UNKNOWN_CANCEL`: `findCancel` 이 그 취소 키의 완료면, 그 승인의 효과 슬롯 환불(origin 무관)이 있으면 [ApplyRefundResultHandler] 로,
- *   없으면 PG 에 취소를 보내지 않고 RECONCILIATION 환불(처음부터 SUCCEEDED)을 만들어 같은 반영([ApplyRefundResultHandler.settleMoney])을
- *   한다. root 는 지금 유료 cycle 이 그 결제일 때만 끝난다(C03 — 과거 결제의 외부 취소는 금융 사실만 고친다).
- * - 결과 불명·NotFound 는 [BillingCollectionProperties.applyLookupLimit] 번까지 다시 보고 넘으면 [LOOKUP_EXHAUSTED] 격리. 조회 횟수는 행의
- *   `claim_generation` 이다. 격리는 분류와 같이 연결한 시도에 수동 확인을 세운다.
- */
 @Component
 class ApplyRemoteTransactionsHandler(
     private val repository: TransactionCollectionRepository,
@@ -52,7 +36,6 @@ class ApplyRemoteTransactionsHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 적용한(닫았거나 다시 볼 시각으로 돌린) 행 수. **TX 밖에서 부른다.** 한 행의 실패는 삼키고, 그 행은 리스가 지나면 다시 집힌다. */
     fun applyDue(clock: Clock): Int {
         val now = clock.instant()
         return repository.claimApplicable(now, now + properties.lease, properties.applyBatchSize).count { claim ->
@@ -65,7 +48,6 @@ class ApplyRemoteTransactionsHandler(
     }
 
     private fun apply(claim: ApplyClaim, clock: Clock) {
-        // 조회 도중 죽기를 거듭해 한도를 넘었으면 더 묻지 않는다
         if (claim.claimGeneration >
             properties.applyLookupLimit
         ) {
@@ -80,7 +62,6 @@ class ApplyRemoteTransactionsHandler(
     }
 
     private fun applyApproval(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
-        // 이미 승인으로 아는 시도는 묻지 않는다 — 결과 TX 가 잠근 뒤 같은 결제 키인지 다시 본다. 보낸 적 없는 시도는 PG 에 없다
         val dispatchedAt = attempt.firstDispatchedAt
         val found = if (attempt.status == AttemptStatus.SUCCEEDED || dispatchedAt == null) {
             null
@@ -112,7 +93,6 @@ class ApplyRemoteTransactionsHandler(
 
     private fun applyCancel(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
         val approvedAt = attempt.approvedAt
-        // 승인 사실을 아직 모르면(같은 결제의 승인 행이 아직 적용 전) 취소를 확정할 수 없다. 묻지 않고 다시 본다
         val found = if (attempt.status != AttemptStatus.SUCCEEDED || approvedAt == null) {
             null
         } else {
@@ -135,7 +115,6 @@ class ApplyRemoteTransactionsHandler(
         }
     }
 
-    /** root 를 잠근 결과 TX 안. 효과 슬롯 UNIQUE 가 승인 한 건의 환불 효과를 하나로 막는다. */
     private fun settleCancel(
         root: Subscription,
         claim: ApplyClaim,
@@ -156,7 +135,6 @@ class ApplyRemoteTransactionsHandler(
                     !after.requiresManualReview
             return if (applied) closed(EFFECT_APPLIED) else quarantined(APPLY_CONTRADICTION)
         }
-        // 우리 환불이 없는 외부 취소. 잠금은 root → cycle → refund → grant(환불 결과 TX 와 같은 줄)
         val attempt = requireNotNull(attempts.findById(attemptId))
         val cycle = requireNotNull(cycles.findByIdForUpdate(attempt.cycleId))
         val refund = refunds.save(
@@ -166,7 +144,6 @@ class ApplyRemoteTransactionsHandler(
         return closed(EFFECT_APPLIED)
     }
 
-    /** 결과 TX. staging 행 → root 를 잠그고 세대가 그대로일 때만 [decide] 를 반영한다. */
     private fun finish(claim: ApplyClaim, clock: Clock, decide: (Subscription, Instant) -> ApplyOutcome) {
         transactionTemplate.executeWithoutResult {
             if (!repository.lockApplying(claim.id, claim.claimGeneration)) {
@@ -214,7 +191,6 @@ class ApplyRemoteTransactionsHandler(
         return quarantined(LOOKUP_MISMATCH)
     }
 
-    // root 는 결과 TX 가 이미 잠갔다(root → 시도). 시도의 errorCode 는 덮지 않는다 — 까닭은 staging 행이 갖는다
     private fun flagManualReview(claim: ApplyClaim) {
         val attempt = requireNotNull(attempts.findByIdForUpdate(claim.attempt.attemptId))
         if (attempt.requiresManualReview) return

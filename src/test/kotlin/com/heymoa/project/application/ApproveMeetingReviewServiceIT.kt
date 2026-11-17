@@ -522,7 +522,6 @@ class ApproveMeetingReviewServiceIT(
         assertThat(reviews.findByNoteId(f.noteId)?.approvalId).isEqualTo(command.requestId)
         assertThat(approve(command)).isEqualTo(result)
         assertThat(approvalVersion()).isEqualTo(before + 1)
-        // ai 가 색인을 따라잡게 승인 사건이 하나 남고, 같은 요청을 다시 보내도 늘지 않는다(APP-1459)
         val event = approvedEvents().single()
         assertThat(event.aggregateId).isEqualTo(f.projectId)
         assertThat(event.groupKey).isNull()
@@ -682,7 +681,6 @@ class ApproveMeetingReviewServiceIT(
         "확정 본문",
     )
 
-    /** 준비 때의 회의 안 관계에 더해, 출발 항목의 명제에서 옛 노드를 끝내자는 대체 제안을 싣은 최신 분석 요청. */
     private fun analyzeWithReplacements(vararg replacements: Pair<MeetingReviewItem, KnowledgeReference>) =
         fixtures.meetingAnalysis(
             f.note,
@@ -697,7 +695,6 @@ class ApproveMeetingReviewServiceIT(
             ),
         )
 
-    /** 선택 검증을 거치지 않고 저장한 `END`. 정상 흐름에서는 생기지 않는 상태를 만들고 새 검토본 판을 돌려준다. */
     private fun saveEndDirectly(item: MeetingReviewItem, targetId: String): Long {
         val stored = requireNotNull(reviews.findByNoteId(f.noteId))
         val current = stored.items.single { it.itemId == item.itemId }

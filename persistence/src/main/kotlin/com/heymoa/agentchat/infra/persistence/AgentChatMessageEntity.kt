@@ -16,12 +16,6 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
-/**
- * 표시용 메시지 한 행의 JPA 매핑이다. 규칙은 도메인 모델 [AgentChatMessage] 이 갖는다. 한 번 넣으면 바뀌지 않아 `reflect` 가 없다.
- *
- * `turn_id` 가 nullable 인 이유는 `V31` 전에 만들어진 행뿐이다. 턴을 지워도 이 값만 비워지고 행은 남는다(`ON DELETE SET NULL`).
- * `scope` 는 인덱스를 두지 않는다 — 언제나 `chat_id`로 이미 좁혀진 행을 읽고, 스코프로 메시지를 검색하는 요구가 없다.
- */
 @Entity
 @Table(name = "agent_chat_messages")
 class AgentChatMessageEntity private constructor(

@@ -43,7 +43,6 @@ class GetLatestAnalysisServiceIT(
         analysisJobJpaRepository.saveAndFlush(job)
         meetingItemJpaRepository.saveAllAndFlush(
             listOf(
-                // 저장 순서를 kind 순서와 반대로 둔다 — 서버가 순서를 세우는지 보기 위해서다.
                 MeetingItemEntity.create(requireNotNull(job.id), f.noteId, MeetingItemKind.DECISION, 0, "결정"),
                 MeetingItemEntity.create(requireNotNull(job.id), f.noteId, MeetingItemKind.OVERVIEW, 0, "개요"),
             ),
@@ -59,10 +58,6 @@ class GetLatestAnalysisServiceIT(
             .containsExactly(listOf("개요"), emptyList(), listOf("결정"))
     }
 
-    /**
-     * **재요약이 도는 동안 화면이 비면 안 된다.** 요약은 마지막 성공본 그대로 보이고
-     * 진행 중이라는 사실만 [AnalysisResultView.retry]로 온다 (APP-421).
-     */
     @Test
     fun `재요약이 도는 중에는 마지막 성공본에 진행 상태를 얹어 준다`() {
         val f = fixtures.memberWithNote()
@@ -98,7 +93,6 @@ class GetLatestAnalysisServiceIT(
         assertThat(view.retry?.errorCode).isEqualTo("ANALYSIS_TIMEOUT")
     }
 
-    /** 성공본이 하나도 없으면 진행 중·실패한 잡 자체가 화면이다 — 첫 분석이 그렇다. */
     @Test
     fun `성공한 적이 없으면 실패한 잡을 그대로 돌려준다`() {
         val f = fixtures.memberWithNote()
@@ -113,11 +107,6 @@ class GetLatestAnalysisServiceIT(
         assertThat(view.analysisRunning).isFalse()
     }
 
-    /**
-     * **두 조회 사이에 그 잡이 성공할 수 있다.** 확인 없이 얹으면 화면이 **다 만든 요약을
-     * 보여주면서 「다시 만드는 중」**이라고 말한다. 실제 경합은 재현이 어려워 DAO 를 그
-     * 순간의 모양으로 세운다.
-     */
     @Test
     fun `조회 사이에 재요약이 성공하면 재요약 상태를 안 얹는다`() {
         val f = fixtures.memberWithNote()
@@ -163,6 +152,5 @@ class GetLatestAnalysisServiceIT(
         return job
     }
 
-    /** 멤버가 아닌 유저 — 다른 워크스페이스에 만들고 멤버십을 붙이지 않는다. */
     private fun saveOutsiderUser(): User = fixtures.user("외부인")
 }

@@ -17,7 +17,6 @@ import org.springframework.web.bind.annotation.RestController
 
 @RestController
 class NoteParticipantController(private val replaceNoteParticipantsService: ReplaceNoteParticipantsService) {
-    /** 부분 추가·삭제가 아니라 전체 교체다. 빈 배열이면 참여자를 전원 지운다. */
     @PutMapping("/v1/notes/{noteId}/participants")
     fun replaceNoteParticipants(
         @AuthenticationPrincipal principal: UserPrincipal,

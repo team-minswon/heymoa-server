@@ -92,17 +92,12 @@ class WorkspaceMemberConcurrencyIT(
         )
 
         assertThat(listOf(removed, left).count { it.isSuccess }).isEqualTo(1)
-        // 추방이 지면 대상이 없고, 나가기가 지면 비멤버에게 워크스페이스를 숨긴다
         removed.exceptionOrNull()?.let { assertThat(it).isInstanceOf(WorkspaceMemberNotFoundException::class.java) }
         left.exceptionOrNull()?.let { assertThat(it).isInstanceOf(WorkspaceNotFoundException::class.java) }
         assertThat(workspaceMemberStore.findByWorkspaceIdAndUserId(workspaceId, target)).isNull()
         assertThat(workspaceMemberStore.findByWorkspaceIdAndUserId(workspaceId, admin)).isNotNull()
     }
 
-    /**
-     * 수락은 워크스페이스를 잠그지 않습니다. 관리자를 늘리기만 하니 불변식을 깰 수는 없지만, 나가기가 커밋 전 수락을 못 보고
-     * 거절하거나 본 뒤 통과하는 두 갈래가 모두 「관리자 ≥ 1」로 끝나야 합니다.
-     */
     @Test
     fun `관리자 초대 수락과 유일한 관리자의 나가기가 겹쳐도 관리자가 0명이 되지 않는다`() {
         repeat(ROUNDS) {

@@ -34,7 +34,6 @@ class InvitationEmailContentTest :
                 val html = content.html(
                     email(workspaceName = """제품팀</b><a href="https://evil.example">수락</a>"""),
                 )
-                // URL 문자열 자체는 남아도 된다 — 태그로 렌더되지 않는 것이 요점이다
                 html shouldNotContain """<a href="https://evil.example">"""
                 html shouldContain "&lt;a href="
             }
@@ -73,8 +72,6 @@ class InvitationEmailContentTest :
                 content.html(email()) shouldNotContain "text-align:center"
             }
             it("수락 링크에 따옴표가 섞여도 href 속성이 깨지지 않는다") {
-                // 지금은 토큰이 Base64 라 안 나지만, 그 안전은 이 파일 밖 사실(토큰 인코딩·base-url 설정)에
-                // 기대고 있다. 따옴표가 &quot; 로 닫히면 onclick 은 속성값 안의 죽은 글자로 남는다.
                 val html = content.html(email(acceptUrl = "https://heymoa.app/?t=a\" onclick=\"x()"))
 
                 html shouldNotContain "\" onclick=\""
@@ -113,13 +110,11 @@ class InvitationEmailContentTest :
 
         describe("만료 안내") {
             it("HTML은 만료를 실제 시각(KST)으로 알린다 — '1일 후'로는 언제까지인지 알 수 없다") {
-                // 2026-08-04T00:00:00Z = KST 8월 4일 오전 9시
                 val html = content.html(email())
                 html shouldContain "8월 4일"
                 html shouldContain "오전 9시"
             }
             it("분이 있으면 함께 적는다 — 버리면 아직 남은 링크를 끝난 것으로 오해한다") {
-                // 만료는 생성 + 1일이라 정시에 걸리는 일이 거의 없다. 2026-08-05T01:45Z = KST 10:45
                 val html = content.html(
                     email().copy(expiresAt = Instant.parse("2026-08-05T01:45:00Z")),
                 )

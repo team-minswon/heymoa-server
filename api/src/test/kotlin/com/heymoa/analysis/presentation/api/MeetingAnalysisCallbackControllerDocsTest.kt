@@ -51,7 +51,6 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
     }
 
     private fun perform(conflict: Boolean) {
-        // 판 2 모양: 요청 식별 칸 없이 판·실행·입력 버전과 영역만 싣습니다. 옛 모양(판 없음)은 server ② 까지 받지만 계약에는 싣지 않습니다
         val body = mapper.readTree(
             """
             {"schemaVersion":2,"runId":"${DocsFixtures.ANALYSIS_ID}","inputVersion":"input-version","status":"TERMINAL",
@@ -68,8 +67,6 @@ class MeetingAnalysisCallbackControllerDocsTest : AbstractDocsTest() {
             .andDo(
                 document(
                     identifier = "meetingAnalysisCallback_" + if (conflict) "Conflict" else "Success",
-                    // 409 의 응답 스키마를 안 주면 restdocs 가 경로+해시로 이름을 지어내고,
-                    // 그 이름이 같은 모양의 다른 operation 과 합쳐져 엉뚱한 곳을 가리킨다.
                     resourceDetails = resourceDetails().tag("AnalysisCallback").summary("회의 분석 종결 callback")
                         .description(description).requestSchema(Schema("MeetingAnalysisCallbackRequest"))
                         .apply { if (conflict) responseSchema(Schema("AppErrorResponse")) },

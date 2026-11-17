@@ -29,17 +29,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-/**
- * V18이 건 `ON DELETE CASCADE`가 실제로 2단까지 내려가는지 본다.
- *
- * 이 테스트가 없으면 마이그레이션에서 FK 하나를 빠뜨려도 아무도 못 잡는다 — 노트 삭제가
- * 프로덕션에서 FK 위반으로 500을 내거나, 더 나쁘게는 자식 행만 남는다.
- *
- * ★ **채팅은 이제 이 사슬에 없다.** V30이 `agent_chats.note_id`를 걷어 회의록 참조를 끊었다 —
- * 대화가 회의를 가로지르는 것이 이 프로젝트의 요점이라, 회의록을 지웠다고 그것을 언급한
- * 대화까지 사라지면 그 말이 성립하지 않는다. 아래 둘째 테스트가 그 **끊김**을 지킨다.
- * 그 노트만 물은 대화를 지우는 것은 FK 가 아니라 노트 삭제 유스케이스의 정리가 한다(APP-1409, `AgentChatDeletionIT`).
- */
 class NoteDeleteCascadeIT(
     private val noteStore: NoteStore,
     private val transcriptionSessionJpaRepository: TranscriptionSessionStore,
@@ -72,8 +61,6 @@ class NoteDeleteCascadeIT(
             TranscriptGap.create(requireNotNull(session.id), 1, TranscriptGap.Kind.TRIM, 0, 3_000),
         )
         val analysisJob = analysisJobJpaRepository.saveAndFlush(AnalysisJobEntity.create(noteId))
-        // V23의 두 테이블. 항목은 노트와 잡 둘 다에서 CASCADE가 닿고, 근거는 항목과 세그먼트 둘
-        // 다에서 닿는다 — 어느 경로든 노트 삭제 한 번으로 사라져야 한다.
         val meetingItem = meetingItemJpaRepository.saveAndFlush(
             MeetingItemEntity.create(
                 requireNotNull(analysisJob.id),
@@ -107,18 +94,12 @@ class NoteDeleteCascadeIT(
         assertThat(noteParticipantJpaRepository.findById(requireNotNull(participant.id))).isEmpty
     }
 
-    /**
-     * ★ **끊는 것이 목적이다.** 대화가 회의를 가로지른다는 말이 성립하려면, 범위로 언급한
-     * 회의록이 사라져도 대화는 남아야 한다. 죽은 id는 조회 시 재검증이 `unavailable`로 표시한다.
-     * 여기는 FK 수준이다 — 노트 행 삭제가 대화로 번지지 않는다.
-     */
     @Test
     fun `노트를 지워도 그 노트를 범위로 쓰던 대화와 승인은 남는다`() {
         val fixture = fixtures.memberWithNote()
         val chat = fixtures.agentChat(fixture.userId, fixture.workspaceId, "대화")
         val chatId = requireNotNull(chat.id)
         val approvalId = "0HZX2K7M9Q4AZ"
-        // 감사 필드를 persist 시점에만 채우므로 merge가 되는 save 대신 실제 등록 경로를 쓴다.
         toolApprovalRepository.insertIfAbsent(
             ToolApproval.create(approvalId, chatId, null, fixture.userId, "notion.create_page", "회의록 페이지를 만듭니다", null),
         )

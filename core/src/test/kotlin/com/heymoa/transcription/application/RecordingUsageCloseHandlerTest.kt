@@ -46,8 +46,6 @@ class RecordingUsageCloseHandlerTest :
             confirmVerified(sessions, audioObjects, usage)
         }
 
-        // 정산은 세션마다 그 세션의 기간 잔고를 먼저 잠근다. 같은 달 Free → Pro → Free 로 바뀐 공간에서 세션 id(시작) 순은 노트마다
-        // 기간 순서가 달라 두 삭제가 잔고 행을 반대 순서로 잠근다. 기간 id 순이면 어느 노트든 같은 순서다
         it("노트 삭제 직전 정산은 세션 시작 순이 아니라 기간 잔고 id 순(같은 기간이면 세션 id 순)으로 정산한다") {
             val started = listOf("S1" to "P-PRO", "S2" to "P-FREE", "S3" to "P-PRO", "S0" to "P-FREE")
             val sessions = mockk<TranscriptionSessionRepository> {

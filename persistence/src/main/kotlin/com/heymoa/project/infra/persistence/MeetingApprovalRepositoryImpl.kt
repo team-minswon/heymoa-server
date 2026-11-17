@@ -17,7 +17,6 @@ class MeetingApprovalRepositoryImpl(private val approvals: MeetingApprovalJpaRep
     override fun findByNoteId(noteId: String): MeetingApproval? = approvals.findByNoteId(noteId)?.toDomain()
     override fun existsByNoteId(noteId: String): Boolean = approvals.existsByNoteId(noteId)
 
-    /** 확정 기록은 한 번 넣으면 바뀌지 않는다. id 는 요청 ID 로 부르는 쪽이 정한다. */
     override fun save(approval: MeetingApproval): MeetingApproval =
         approvals.save(MeetingApprovalEntity.from(approval)).toDomain()
 }

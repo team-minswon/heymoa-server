@@ -20,7 +20,6 @@ class NoteDeletionReconnectionController(
     private val codec: NoteDeletionReconnectionCodec,
     private val validator: Validator,
 ) {
-    /** 기존 분석 claim-check처럼 보관한 JSON 입력을 봉투 없이 그대로 돌려줍니다. */
     @GetMapping("/internal/v1/note-deletion-reconnections/{requestId}", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun get(@PathVariable requestId: String): ResponseEntity<String> {
         val input = getInput(requestId)

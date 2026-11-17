@@ -15,10 +15,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Clock
 
-/**
- * 녹음 사용량 조회의 접근 규칙을 실제 보안 체인·서비스·DB 로 본다(V04 25번). 문서화 시험(`RecordingUsageControllerDocsTest`)은 서비스 대역이
- * 예외를 던지게 해 멤버 검사 줄을 지워도 통과하므로, 그 검사는 여기서 덮는다. 남은 양·분 환산의 경계값도 응답 그대로 본다.
- */
 class RecordingUsageControllerApiTest(
     private val scenario: BillingScenario,
     private val users: UserRepository,
@@ -41,7 +37,6 @@ class RecordingUsageControllerApiTest(
             authed(it).get(usage(team)).then().statusCode(200)
                 .body("data.enforced", equalTo(true))
                 .body("data.periodKind", equalTo("FREE"))
-                // 약관의 Free 제공량(20시간). 설정 기본값을 되읽지 않는다 — 기본값이 바뀌면 여기서 드러나야 한다
                 .body("data.allowanceMinutes", equalTo(1_200))
         }
     }
@@ -71,7 +66,6 @@ class RecordingUsageControllerApiTest(
     @Test
     fun `분은 샘플을 내림해 답한다`() {
         val team = scenario.team()
-        // 2분에서 한 샘플 모자라게 쓰면 사용은 1분, 남은 것은 (제공 − 2분 + 1샘플) 이라 제공 분 − 2 분이다
         val allowance = useUpTo(team) { 2 * ONE_MINUTE - 1 }
 
         authed(team.memberId).get(usage(team)).then().statusCode(200)
@@ -96,7 +90,6 @@ class RecordingUsageControllerApiTest(
             .body("data.usedSamples", equalTo(0))
     }
 
-    /** 이번 달 Free 기간을 만들고 사용을 [used](제공량을 받아 정한다)로 맞춘다. 제공량을 돌려준다. */
     private fun useUpTo(team: BillingScenario.Team, used: (Long) -> Long): Long {
         val periodId = requireNotNull(usage.prepare(team.workspaceId, clock.instant())).usagePeriodId
         val allowance = requireNotNull(

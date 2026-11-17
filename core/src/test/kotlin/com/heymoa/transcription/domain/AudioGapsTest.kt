@@ -42,7 +42,6 @@ class AudioGapsTest :
                 AudioGaps.derive(sessions).shouldBeEmpty()
             }
 
-            // 번호가 유실 판정의 유일한 근거다. 이어져 있는데 위치가 뛰었다면 브라우저가 못 잡은 것이다.
             it("chunk_seq 가 이어지는데 위치가 뛰면 CAPTURE 다") {
                 val sessions = listOf(
                     session(
@@ -59,7 +58,6 @@ class AudioGapsTest :
                 gap.endedAtMs shouldBe 3_000
             }
 
-            // 전사 발화는 세션에 적힌 원점에서 센다. 공백만 남은 첫 오브젝트에서 세면 같은 소리가 두 좌표를 갖는다
             it("세션에 적힌 원점이 있으면 남은 첫 오브젝트가 아니라 그 원점에서 센다") {
                 val sessions = listOf(
                     AudioGaps.SessionView(
@@ -94,7 +92,6 @@ class AudioGapsTest :
                 AudioGaps.derive(sessions).single().kind shouldBe AudioGaps.Kind.UPLOAD
             }
 
-            // 캡처 축의 원점이 0 이 아니다. 첫 오브젝트 위치를 빼지 않으면 회의 축이 통째로 밀린다.
             it("첫 오브젝트의 캡처 위치를 원점으로 잡는다") {
                 val sessions = listOf(
                     session(
@@ -131,7 +128,6 @@ class AudioGapsTest :
                 AudioGaps.derive(sessions).single().gapId shouldBe AudioGaps.derive(sessions).single().gapId
             }
 
-            // D-25. 끊겨 닫힌 세션 뒤는 멈춤이 아니다. 화면이 이 구간을 「받아쓰지 못했어요」로 그린다
             it("버려져 닫힌 세션은 마지막 소리부터 리스가 식은 자리까지를 UPLOAD 로 남긴다") {
                 val abandoned = session(
                     id = "0HZX2K7M9Q4AB",

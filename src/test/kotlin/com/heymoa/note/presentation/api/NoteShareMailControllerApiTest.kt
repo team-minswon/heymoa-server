@@ -21,7 +21,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 진입부터 DB 까지 — 오류 코드별 거절이 아무것도 남기지 않는지, 접수가 메일·수신자·outbox·PDF 를 함께 남기는지. */
 class NoteShareMailControllerApiTest(
     private val fixtures: Fixtures,
     private val sendNoteShareMail: SendNoteShareMailService,

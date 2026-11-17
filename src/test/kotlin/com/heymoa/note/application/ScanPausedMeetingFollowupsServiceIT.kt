@@ -39,7 +39,6 @@ class ScanPausedMeetingFollowupsServiceIT(
     private val requesters: ResolveMeetingAnalysisRequesterHandler,
     private val members: WorkspaceMemberRepository,
 ) : AbstractIntegrationTest() {
-    // 목 14:00 KST. 처음 실제로 켜면 eligible_since 는 3영업일 전인 월 14:00 이다
     private val now = kst("2026-10-22T14:00")
     private val recently = kst("2026-10-21T15:00")
 
@@ -81,7 +80,6 @@ class ScanPausedMeetingFollowupsServiceIT(
         assertThat(row["pause_session_id"]).isEqualTo(sessionId)
         assertThat(row["recipient_user_id"]).isEqualTo(fixture.userId)
         assertThat(instant(row["paused_at"])).isEqualTo(kst("2026-10-21T22:30"))
-        // 수 22:30 + 1영업일 = 목 22:30, 허용 시간 밖이라 금 10:00
         assertThat(instant(row["reminder_due_at"])).isEqualTo(kst("2026-10-23T10:00"))
         assertThat(instant(row["reminder_next_attempt_at"])).isEqualTo(kst("2026-10-23T10:00"))
         assertThat(instant(row["base_auto_end_due_at"])).isEqualTo(kst("2026-10-26T22:30"))
@@ -229,7 +227,6 @@ class ScanPausedMeetingFollowupsServiceIT(
         record(fixtures.memberWithNote(), kst("2026-10-20T15:00"))
         scan()
 
-        // 화 15:00 + 1영업일 = 수 15:00 이 기한이고 지금은 목 14:00 이다
         val backlog = repository.reminderBacklog(now, now.minus(properties.queueRetryDeadline))
 
         assertThat(backlog.overdueCount).isEqualTo(1)
@@ -246,13 +243,11 @@ class ScanPausedMeetingFollowupsServiceIT(
         queuedAt(stale, now.minus(properties.queueRetryDeadline).minusSeconds(60))
         queuedAt(fresh, now.minusSeconds(60))
         flag("reminder_produce", false)
-        // 게이지는 전역 레지스트리에 마지막으로 만든 인스턴스 것이 남는다. 다른 컨텍스트의 빈이 갈아 끼웠을 수 있어 여기서 새로 만든다
         val own = MeetingFollowupMetrics(Clock.fixed(now, SERVICE_ZONE))
 
         scan(meters = own)
 
         assertThat(gauge(MeetingFollowupMetrics.REMINDER_STALE_QUEUED_ROWS)).isEqualTo(1.0)
-        // 접수된 행은 「접수되지 않은 행」에서 빠진다 — 두 지표가 겹치지 않는다
         assertThat(gauge(MeetingFollowupMetrics.REMINDER_OVERDUE_ROWS)).isZero()
     }
 
@@ -310,7 +305,6 @@ class ScanPausedMeetingFollowupsServiceIT(
         Clock.fixed(at, SERVICE_ZONE),
     )()
 
-    /** 녹음을 한 번 하고 [pausedAt] 에 중지한다. 노트를 시작(재개)하고 세션을 열고 발화를 남긴다. 중지 세션 id 를 돌려준다. */
     private fun record(
         fixture: MemberWithNote,
         pausedAt: Instant,
@@ -341,7 +335,6 @@ class ScanPausedMeetingFollowupsServiceIT(
         return sessionId
     }
 
-    /** 재개를 눌렀지만 마이크가 붙지 않아 READY 가 만료되고 다시 중지된다. */
     private fun readyExpired(fixture: MemberWithNote, at: Instant) {
         notes.save(note(fixture).apply { startMeetingBy(fixture.userId) })
         val session = sessions.save(TranscriptionSession.create(fixture.noteId, fixture.userId, at))
@@ -349,7 +342,6 @@ class ScanPausedMeetingFollowupsServiceIT(
         notes.save(note(fixture).apply { pauseMeeting() })
     }
 
-    /** 노트는 중지 상태지만 READY 세션이 열려 있다(재개 시도 중). */
     private fun openReady(fixture: MemberWithNote) {
         sessions.save(TranscriptionSession.create(fixture.noteId, fixture.userId, now.plusSeconds(60)))
     }

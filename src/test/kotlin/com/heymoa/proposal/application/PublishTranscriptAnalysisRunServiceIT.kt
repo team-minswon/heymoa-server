@@ -32,13 +32,6 @@ import org.springframework.test.context.event.ApplicationEvents
 import org.springframework.test.context.event.RecordApplicationEvents
 import java.time.Instant
 
-/**
- * **kick 을 끈다.** 여기서 보는 것은 스위퍼를 직접 불렀을 때의 결과인데, kick 이 켜져 있으면
- * apply 커밋 직후 스케줄러 스레드가 먼저 발행해 버려 그것을 되돌리고 시작해야 한다. 그 되돌리기가
- * kick 이 끝나기를 기다리는 일이라, 붐비는 러너에서 kick 이 스레드를 못 잡으면 검사가 깨졌다.
- *
- * kick 자체는 [com.heymoa.proposal.presentation.scheduler.TranscriptAnalysisPublishSchedulerIT] 가 본다.
- */
 @RecordApplicationEvents
 @TestPropertySource(properties = [SharedAlternateContext.NO_PUBLISH_KICK])
 class PublishTranscriptAnalysisRunServiceIT(

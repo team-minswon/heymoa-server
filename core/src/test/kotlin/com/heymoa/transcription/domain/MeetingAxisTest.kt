@@ -8,10 +8,6 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 
 class MeetingAxisTest {
-    /**
-     * **세션 길이의 정본은 소리다.** 벽시계에는 연결 전후의 틈과, 서버가 죽은 뒤 워치독이
-     * 닫기까지의 죽은 시간이 들어간다 — 그만큼 다음 세션이 소리 없이 밀린다.
-     */
     @Nested
     inner class SessionLengthMs {
         private val startedAt = Instant.parse("2026-09-25T04:00:00Z")
@@ -19,7 +15,6 @@ class MeetingAxisTest {
 
         @Test
         fun `봉인된 캡처 길이가 있으면 벽시계 대신 그것을 쓴다`() {
-            // 벽시계 60초, 캡처 58.75초
             assertThat(MeetingAxis.sessionLengthMs(startedAt, endedAt, 940_000, 16_000)).isEqualTo(58_750)
         }
 
@@ -39,7 +34,6 @@ class MeetingAxisTest {
             assertThat(MeetingAxis.sessionLengthMs(endedAt, startedAt, null, 16_000)).isEqualTo(0)
         }
 
-        /** D-25. 끊긴 뒤 리스가 식을 때까지는 녹음 중이어야 했던 시간이다. 빼면 다음 세션이 그만큼 당겨진다. */
         @Test
         fun `버려져 닫힌 세션은 소리가 끊긴 뒤 리스가 식을 때까지를 길이에 넣는다`() {
             val abandonedUntil = startedAt.plusSeconds(90)
@@ -67,7 +61,6 @@ class MeetingAxisTest {
             val reason = TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
 
             assertThat(MeetingAxis.abandonedUntil(reason, endedAt, leaseUntil)).isEqualTo(leaseUntil)
-            // 같은 탭이 리스가 살아 있는 채로 새로 시작해 닫았다
             assertThat(MeetingAxis.abandonedUntil(reason, leaseUntil, endedAt)).isEqualTo(leaseUntil)
             assertThat(MeetingAxis.abandonedUntil(reason, endedAt, null)).isEqualTo(endedAt)
         }
@@ -90,14 +83,12 @@ class MeetingAxisTest {
 
         @Test
         fun `두 번째 세션은 앞선 세션들의 길이만큼 밀린다`() {
-            // 앞 세션이 10분이었다
             assertThat(MeetingAxis.toMeetingMs(16_000, 16_000, 600_000))
                 .isEqualTo(601_000)
         }
 
         @Test
         fun `나눠떨어지지 않으면 내림한다`() {
-            // 1 샘플 = 0.0625ms
             assertThat(MeetingAxis.toMeetingMs(1, 16_000, 0)).isEqualTo(0)
             assertThat(MeetingAxis.toMeetingMs(15, 16_000, 0)).isEqualTo(0)
             assertThat(MeetingAxis.toMeetingMs(16, 16_000, 0)).isEqualTo(1)
@@ -105,13 +96,11 @@ class MeetingAxisTest {
 
         @Test
         fun `세션마다 레이트가 달라도 각자의 값으로 변환한다`() {
-            // 16 kHz 를 못 여는 기기가 48 kHz 로 열렸다
             assertThat(MeetingAxis.toMeetingMs(48_000, 48_000, 0)).isEqualTo(1_000)
         }
 
         @Test
         fun `한 시간짜리 회의에서도 오차가 안 쌓인다`() {
-            // 정수 샘플로 한 번에 나누므로 누적 오차가 없다
             val oneHourSamples = 16_000L * 3_600
             assertThat(MeetingAxis.toMeetingMs(oneHourSamples, 16_000, 0))
                 .isEqualTo(3_600_000)
@@ -157,7 +146,6 @@ class MeetingAxisTest {
 
         @Test
         fun `순서와 상관없이 끝이 가장 늦은 세션의 끝이다`() {
-            // 원점이 길이 합보다 늦게 굳은 옛 세션 뒤라 합(60초)보다 길다
             val spans = listOf(span(70_000, 100, 20), span(0, 0, 40))
 
             assertThat(MeetingAxis.lengthMs(spans)).isEqualTo(90_000)

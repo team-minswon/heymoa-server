@@ -56,7 +56,6 @@ class NotificationSettingsControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var changeMarketingConsentService: ChangeMarketingConsentService
 
-    /** 선택 메일을 모두 끄고 중지된 회의 메일을 끈 상태. 선택 값(enabled)과 실제 수신(effective)이 갈리는 모습을 보인다. */
     private val customized = NotificationSettings(
         muteAll = false,
         muteEmail = true,

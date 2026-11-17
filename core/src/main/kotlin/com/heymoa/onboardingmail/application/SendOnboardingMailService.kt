@@ -15,19 +15,9 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Instant
 
-/** 큐에서 받은 첫 가입 안내 메일 한 통. [queuedAt] 은 접수 표식이다 — 행의 표식과 다르면 이미 처리된 중복 배달이다. */
 data class SendOnboardingMailCommand(val userId: String, val queuedAt: Instant, val eventId: Long? = null)
 
-/**
- * 첫 가입 안내 메일 한 통을 **최대 한 번** 보낸다(PRO-73). SES 에는 멱등 키가 없어 중복과 누락을 둘 다 막을 수 없다 — 안내 메일은 두 번
- * 가는 쪽이 더 나쁘므로 누락을 받아들인다.
- *
- * 1. 트랜잭션 하나에서 행을 잠그고 재확인한다. `QUEUED` 이고 이 메시지의 표식이 아니면 버린다(중복 배달·이미 시도함). 발송 창 밖이면
- *    접수를 거두고(`PENDING`) 다음 평일 아침을 기다린다. 탈퇴·메일 끔이면 `SKIPPED`. 통과하면 `SENDING` 을 **커밋하고 나서** 보낸다.
- * 2. SES 호출은 트랜잭션 밖이다 — 응답을 기다리는 동안 DB 연결·잠금을 쥐지 않는다.
- * 3. 보냈으면 `SENT`. 받는 주소 탓 거절은 `SKIPPED`(`recipient_invalid`). 그 밖의 실패는 SES 가 받았는지 모르므로 `FAILED`
- *    (`send_failed`)로 마감하고 던지지 않는다 — 재배달해도 `SENDING` 을 만나 보내지 않는다. 운영자가 확인 뒤 `PENDING` 으로 되돌릴 수 있다.
- */
+/** 최대 한 번 보냅니다. SES 에는 멱등 키가 없어 중복과 누락을 둘 다 막을 수 없고, 누락을 받아들입니다. */
 @Service
 class SendOnboardingMailService(
     private val schedules: OnboardingMailScheduleRepository,

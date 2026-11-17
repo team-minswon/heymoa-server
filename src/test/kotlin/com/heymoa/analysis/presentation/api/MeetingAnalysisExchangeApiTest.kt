@@ -28,7 +28,6 @@ class MeetingAnalysisExchangeApiTest(
         val noteId = request["inputs"]["noteId"].stringValue()
         val projectId = request["inputs"]["projectId"].stringValue()
         val fixture = fixtures.memberWithNote()
-        // 교환한 본문의 ID 자체가 검증 대상이므로, ID를 바꾸지 않고 합성 소속 행을 복원합니다.
         jdbc.update(
             "INSERT INTO projects(id, workspace_id, name, created_at, updated_at) VALUES (?, ?, ?, now(), now())",
             projectId,

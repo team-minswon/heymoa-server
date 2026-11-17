@@ -14,7 +14,6 @@ import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 
-/** provider(Linear/GitHub) OAuth2 token endpoint로 authorization-code 교환·refresh grant를 수행한다. */
 @Component
 class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val properties: IntegrationProperties) :
     OAuthTokenPort {
@@ -32,10 +31,7 @@ class OAuthTokenClient(restClientBuilder: RestClient.Builder, private val proper
         return post(config.tokenUri, form, provider)
     }
 
-    /**
-     * provider 가 refresh grant 를 4xx(`invalid_grant` 등)로 거절하면 refresh token 이 폐기된 것이라 재연동만이 답이다 —
-     * 재인증 예외로 바꾼다. 429·5xx·네트워크 실패는 일시 오류라 [OAuthExchangeException] 그대로 둔다.
-     */
+    /** refresh grant 의 4xx(`invalid_grant` 등)는 refresh token 폐기라 재인증 예외로 바꾸고, 429·5xx·네트워크 실패는 일시 오류로 둡니다. */
     override fun refreshAccessToken(provider: ToolProvider, refreshToken: String): TokenResponse {
         val config = properties.provider(provider)
         val form = LinkedMultiValueMap<String, String>().apply {

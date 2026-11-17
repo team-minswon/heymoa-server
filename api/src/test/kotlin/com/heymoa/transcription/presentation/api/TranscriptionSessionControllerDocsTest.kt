@@ -168,29 +168,24 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
                 "ACTIVE_TRANSCRIPTION_SESSION",
                 "ActiveTranscriptionSessionException",
             ),
-            // 남의 녹음이 열려 있지만 그 기기의 리스가 식었다. 워치독이 곧 닫으니 화면은 「잠시 뒤 다시」를 말한다
             ErrorCase(
                 RecorderDisconnectedException(),
                 409,
                 "RECORDER_DISCONNECTED",
                 "RecorderDisconnectedException",
             ),
-            // 종료된 회의는 다시 녹음하지 않는다 (APP-214). 서버는 이미 이 409를 내고 있었는데
-            // 계약에만 없어서, web의 생성 클라이언트와 MSW 목이 존재를 몰랐다.
             ErrorCase(
                 MeetingAlreadyEndedException(),
                 409,
                 "MEETING_ALREADY_ENDED",
                 "MeetingAlreadyEndedException",
             ),
-            // 중지된 채 기한이 지나 시스템이 끝낸 회의 (APP-1328). 사용자가 끝낸 적이 없어 문구를 가른다
             ErrorCase(
                 MeetingAutoEndedException(),
                 409,
                 "MEETING_AUTO_ENDED",
                 "MeetingAutoEndedException",
             ),
-            // 집행 공간의 FREE 잔여가 0 이면 새 녹음을 만들지 않는다 (APP-1562). 진행 중인 녹음은 끊지 않는다
             ErrorCase(
                 RecordingQuotaExceededException(),
                 409,
@@ -345,8 +340,7 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.BOOLEAN, example = false),
     )
 
-    // 이 응답에서는 항상 null이지만 schema의 example은 "값이 있을 때의 모양"을 뜻한다.
-    // 비워두면 클라이언트 mock 생성기가 난수를 채운다.
+    // 항상 null 이어도 example 을 채웁니다. 비워 두면 클라이언트 mock 생성기가 난수를 채웁니다.
     private fun nullableNullField(
         path: String,
         description: String,
@@ -409,7 +403,6 @@ class TranscriptionSessionControllerDocsTest : AbstractDocsTest() {
     private companion object {
         const val CLIENT_INSTANCE_ID = "c1d2e3f4-5a6b-4c7d-8e9f-0a1b2c3d4e5f"
 
-        /** 같은 operation 의 스니펫은 설명이 같아야 합쳐진다(`normalizeOpenApi3`). 응답 갈래를 여기 한 번에 적는다. */
         const val START_DESCRIPTION =
             "노트에 실시간 전사 세션을 READY로 생성한다(201). READY는 아직 연결 전이므로 startedAt·endedAt·endReason이 모두 null이다. " +
                 "본문은 선택이다. `clientInstanceId` 는 시작을 누른 탭의 표시(STOMP connect 헤더와 같은 값, 최대 64자)다. " +

@@ -9,7 +9,6 @@ import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** 에이전트의 바꾼 필드만 덮어쓰기가 무엇을 덮었다고 알리는지, 이력에 무엇을 남기는지 봅니다. */
 class PatchProjectTaskHandlerIT(
     private val patch: PatchProjectTaskHandler,
     private val knowledge: ProjectKnowledgeRepository,
@@ -34,7 +33,6 @@ class PatchProjectTaskHandlerIT(
         )
 
         assertThat(patched.overwritten).isEmpty()
-        // 다시 읽어 봅니다 — 명시 저장이 빠지면 할 일도 프로젝트 판도 옛 값입니다
         val task = requireNotNull(knowledge.findTask(f.projectId, taskId))
         assertThat(task.assignee).isEqualTo(other)
         assertThat(task.revision).isEqualTo(2)

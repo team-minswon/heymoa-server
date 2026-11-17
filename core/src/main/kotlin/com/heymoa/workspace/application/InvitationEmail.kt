@@ -18,7 +18,6 @@ data class InvitationEmail(
     override val kind get() = MailKind.INVITATION
     override val referenceId get() = invitationId
 
-    /** 「{초대자} (HeyMoa)」. 주소는 늘 `no-reply@` 이고, 따옴표·꺾쇠는 발송기가 이름 전체를 RFC 2047 로 인코딩해 막습니다. */
     override val fromName: String
         get() = singleLine(inviterName).let { if (it.isEmpty()) "HeyMoa" else "$it (HeyMoa)" }
 }

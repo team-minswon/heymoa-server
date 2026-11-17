@@ -15,13 +15,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/**
- * 도구 승인 카드 한 행의 JPA 매핑이다. 규칙은 도메인 모델 [ToolApproval] 이 갖는다.
- *
- * id 는 AI 가 발급하는 approvalId 라 `@Tsid` 가 아니다. 행을 처음 넣는 것은 `ON CONFLICT DO NOTHING` 네이티브 INSERT
- * (`ToolApprovalJpaRepository.insertIfAbsent`)이고, 이 엔티티는 읽고 확정 값(`status`·`resolvedAt`)을 반영하는 데 쓴다.
- * `PENDING` ↔ `RESOLVING` 전이와 `decision`·`requestHash` 는 조건부 UPDATE 가 합니다.
- */
 @Entity
 @Table(name = "agent_chat_approvals")
 class ToolApprovalEntity private constructor(
@@ -50,13 +43,11 @@ class ToolApprovalEntity private constructor(
     var status: ToolApprovalStatus = ToolApprovalStatus.PENDING
         protected set
 
-    /** claim 이 쓰고 되돌리기가 비웁니다. 조건부 UPDATE 만 쓰는 열이라 [reflect] 가 건드리지 않습니다. */
     @Enumerated(EnumType.STRING)
     @Column(length = 20, insertable = false, updatable = false)
     var decision: ToolApprovalDecision? = null
         protected set
 
-    /** 쓰기 가드의 `bindRequest` 만 쓰는 열이라 [reflect] 가 건드리지 않습니다. */
     @Column(name = "request_hash", length = ToolApproval.REQUEST_HASH_LENGTH, insertable = false, updatable = false)
     var requestHash: String? = null
         protected set
@@ -65,7 +56,6 @@ class ToolApprovalEntity private constructor(
     var resolvedAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(approval: ToolApproval) {
         status = approval.status
         resolvedAt = approval.resolvedAt

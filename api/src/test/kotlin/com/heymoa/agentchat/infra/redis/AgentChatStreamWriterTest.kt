@@ -15,7 +15,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** 취소 키가 정본이고 알림은 가속이다 (PRO-72). 키 먼저, 알림 나중, 알림 실패는 취소를 실패시키지 않는다. */
 class AgentChatStreamWriterTest {
     private val turnId = "0K9GVJT2C4Q3B"
     private val now = Instant.parse("2026-11-09T08:00:00Z")

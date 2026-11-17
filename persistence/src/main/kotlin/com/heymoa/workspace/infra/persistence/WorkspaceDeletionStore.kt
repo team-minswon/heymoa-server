@@ -7,19 +7,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Instant
 
-/**
- * 워크스페이스 삭제가 다른 도메인의 표를 읽고 지우는 SQL(PRO-69, APP-1380). 원칙은 docs 「연관관계·삭제 원칙」이다 — 애그리거트
- * 안 자식은 FK CASCADE, 애그리거트 사이는 여기서 순서대로 지우고 DB 밖(ai·S3)은 부르는 쪽의 아웃박스가 맡는다.
- *
- * [purge] 의 순서(노트는 이미 노트마다 지웠다):
- * 1. 데스크톱 인증 흐름(FK 없이 워크스페이스 id 를 든다)
- * 2. 외부 에이전트 위임 — 바뀐 refresh·OAuth 인가 기록(FK 없음) → 자격·사용 내역 → 위임
- * 3. 도구 연동(개인 채팅은 부르는 쪽이 `AgentChatPurgePort` 로 먼저 지운다, APP-1415)
- * 4. 프로젝트에 남은 확정 검토본(노트 삭제가 note_id 를 끊고 남긴 승인 노드) — 승인 기록을 NO ACTION 으로 가리켜 먼저 지운다
- * 5. 프로젝트(할 일·관계·승인·분석 요청·요약은 CASCADE), 워크스페이스 행(멤버·초대·용어·게스트는 CASCADE)
- *
- * 남기는 것: 그 워크스페이스의 알림 행(PRO-67 결정, 사용자 것), 사용자 행.
- */
 @Repository
 class WorkspaceDeletionStore(private val entityManager: EntityManager) : WorkspaceDeletionStorePort {
     override fun hasOpenRecording(workspaceId: String): Boolean = exists(

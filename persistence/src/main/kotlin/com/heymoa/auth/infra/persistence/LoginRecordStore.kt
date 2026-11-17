@@ -6,7 +6,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Instant
 
-/** 덧붙이기만 하는 기록이라 엔티티를 두지 않는다(PRO-69, APP-1382). */
 @Repository
 class LoginRecordStore(private val entityManager: EntityManager) : LoginRecordRepository {
     override fun record(userId: String, at: Instant) {

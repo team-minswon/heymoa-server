@@ -109,9 +109,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
     private val turnId = "0K9GVJT2C4Q3B"
     private val approvalId = "0K9GVJT2C4Q7F"
 
-    /** 턴 하나의 필드. `activeTurn`·`lastTurn` 이 같은 모양이라 한 곳에서 만든다. */
     private fun turnFields(prefix: String, description: String) = arrayOf(
-        // **키는 언제나 나가고 값만 null 이다.** `.optional()` 만 두면 생성 계약에서 키 자체가 생략 가능해진다.
         fieldWithPath(prefix).description(description).optional()
             .docsField(JsonFieldType.OBJECT, nullable = true, contractRequired = true),
         tsidField("$prefix.turnId", "턴의 13자리 TSID", turnId),
@@ -161,14 +159,12 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         ).docsField(JsonFieldType.BOOLEAN, example = "true"),
     )
 
-    /** 실패로 굳은 턴. 엔티티에 전이 메서드가 없어서(불변식이 SQL 에 산다) 목으로 만든다. */
     private fun failedTurn(): AgentChatTurn = mockk<AgentChatTurn>().also {
         every { it.id } returns turnId
         every { it.status } returns AgentChatTurnStatus.FAILED
         every { it.failureCode } returns TurnFailureCode.UPSTREAM_ERROR
     }
 
-    // 같은 operation의 모든 테스트에서 동일해야 한다.
     private val createChatDescription =
         "워크스페이스 아래에 대화를 하나 만든다. 제목을 생략하면 기본값(\"새 대화\")으로 만든다. " +
             "**범위(어느 회의록·프로젝트를 볼지)는 대화가 아니라 메시지마다 붙는다.** " +
@@ -404,10 +400,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /**
-     * 범위 상한(20)과 null 원소는 **타입으로 못 막는 자리**라 검증이 본다. 항목의 모양은 안 본다 —
-     * 없는 노트·프로젝트는 접수 뒤 조회가 거른다.
-     */
     @Test
     @WithMockMember
     fun `범위 상한을 넘거나 항목이 null 이면 접수 전에 400이다`() {
@@ -434,7 +426,7 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        // Jackson 의 코틀린 모듈은 `List<String>` 안의 null 원소를 통과시킨다 — 검증 코드까지 흘러가면 500 이 된다.
+        // Jackson 의 코틀린 모듈은 `List<String>` 안의 null 원소를 통과시킵니다. 검증 코드까지 흘러가면 500 이 됩니다.
         mockMvc.perform(
             post("/v1/agent-chats/{chatId}/messages", chatId)
                 .contentType(MediaType.APPLICATION_JSON)
@@ -458,7 +450,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         )
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.error.code").value("SCOPE_OUT_OF_WORKSPACE"))
-            // 어느 id가 밖이었는지는 안 싣는다 — 갈라 답하면 남의 워크스페이스 존재가 샌다.
             .andExpect(jsonPath("$.error.message").value(not(containsString(DocsFixtures.NOTE_ID))))
             .andDo(
                 document(
@@ -477,7 +468,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** **409는 실패가 아니라 재진입 신호다.** `activeTurnId` 가 계약에 없으면 화면이 그 구분을 못 한다. */
     @Test
     @WithMockMember
     fun `도는 중에 또 보내면 409 이고 도는 턴의 id 가 실린다`() {
@@ -510,7 +500,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 몰림의 두 거절. 턴 행이 안 남고 `Retry-After` 가 실린다 — 화면은 입력을 되살리고 그 뒤에 다시 보낸다. */
     @Test
     @WithMockMember
     fun `ai 에 자리가 없으면 접수 전에 503 이고 다시 보낼 시각이 실린다`() {
@@ -671,7 +660,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 0) { renameAgentChatService(any(), any(), any()) }
     }
 
-    /** 길이는 양끝 공백을 걷고 잰다 — 100자는 통과하고 101자는 400 이다. */
     @Test
     @WithMockMember
     fun `100자를 넘는 이름은 400 이다`() {
@@ -728,7 +716,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
         Instant.parse("2026-07-22T00:00:00Z"),
     )
 
-    /** 같은 path·method·status 의 업무 예외를 생략하지 않는다 — 둘 다 404지만 코드가 다르다. */
     @Test
     @WithMockMember
     fun `남의 대화의 턴을 중지하면 대화 없음 404 다`() {
@@ -797,7 +784,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 null,
                 Instant.parse("2026-07-22T00:00:00.500Z"),
             ),
-            // 지워졌거나 권한을 잃은 항목은 title이 null이다 — 둘을 갈라 말하지 않는다.
             AgentChatMessageResult(
                 turnId,
                 AgentChatMessageRole.ASSISTANT,
@@ -814,7 +800,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 ToolEventResult("linear.create_issue", null, "success", "https://linear.app/heymoa/issue/APP-123"),
                 Instant.parse("2026-07-22T00:00:02Z"),
             ),
-            // 확정된 승인 기록은 그 카드를 든다 — 새로고침 뒤에도 승인·거절된 카드를 다시 그린다.
             AgentChatMessageResult(
                 turnId,
                 AgentChatMessageRole.TOOL,
@@ -846,7 +831,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                 Instant.parse("2026-07-22T00:00:01.500Z"),
             ),
         )
-        // 도는 턴이 없고 앞 답이 실패로 끝난 상태. 화면이 「다시 시도」 배너를 그리는 모양이다.
         every { getAgentChatMessagesService(DocsFixtures.MEMBER_ID, chatId) } returns AgentChatHistoryResult(
             messages = messages,
             activeTurn = null,
@@ -934,7 +918,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
                                     "data.lastTurn",
                                     "이 대화의 마지막 턴(확정 여부 무관). 도는 턴이 있으면 activeTurn 과 같은 행을 가리킨다",
                                 ),
-                                // nullable≠optional — 값이 null 이어도 키는 항상 있으므로 계약은 required 다.
                                 fieldWithPath("data.cursor").description(
                                     "도는 턴의 스트림에 붙을 때 GET …/turns/{turnId}/events?after= 에 **그대로** 넣는 재생 시작점. " +
                                         "**messages 가 어디까지 실렸는지와 한 몸이다** — 도는 턴의 안 굳은 구간은 이미 messages 에 " +
@@ -1269,7 +1252,6 @@ class AgentChatControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 없는 워크스페이스와 남의 워크스페이스를 **같은 오류로 접는다** — 갈라 답하면 존재가 샌다. */
     @Test
     @WithMockMember
     fun `대화 목록의 쪽 크기나 커서 시각이 범위를 벗어나면 잘못된 요청을 응답한다`() {

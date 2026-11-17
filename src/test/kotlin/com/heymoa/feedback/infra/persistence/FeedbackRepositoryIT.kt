@@ -18,7 +18,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 읽음 처리는 일괄 갱신 쿼리라 JPA 매핑만으로는 안 보인다. 실제 DB 에서 범위·멱등·답 고침을 본다. */
 class FeedbackRepositoryIT(
     private val feedbacks: FeedbackRepository,
     private val markAnswersSeen: MarkFeedbackAnswersSeenService,
@@ -31,7 +30,6 @@ class FeedbackRepositoryIT(
     private fun feedback(userId: String): String =
         requireNotNull(feedbacks.save(Feedback.receive(userId, FeedbackKind.QUESTION, "질문")).id)
 
-    // 운영자가 DB 에 답을 넣는 것과 같다.
     private fun answer(feedbackId: String, at: Instant) {
         jdbcTemplate.update(
             "UPDATE feedbacks SET answer = '답', answered_at = ? WHERE id = ?",
@@ -40,12 +38,10 @@ class FeedbackRepositoryIT(
         )
     }
 
-    // 운영자가 DB 에서 `now()` 로 답을 고친 것과 같다. 앞선 읽음 처리 트랜잭션보다 늦다.
     private fun reanswerNow(feedbackId: String) {
         jdbcTemplate.update("UPDATE feedbacks SET answer = '고친 답', answered_at = now() WHERE id = ?", feedbackId)
     }
 
-    // 서비스 빈을 거쳐 운영 경로의 트랜잭션까지 본다.
     private fun mark(userId: String) = markAnswersSeen(userId)
 
     private fun seen(userId: String) = feedbacks.findRecentByUserId(userId, 50).associate { it.id to it.answerSeen }
@@ -90,7 +86,6 @@ class FeedbackRepositoryIT(
         mark(me)
         assertThat(seen(me)[id]).isFalse()
 
-        // 운영자가 시각을 바로잡으면, 그 전에 연 것은 이미 본 것으로 친다.
         answer(id, now.minusSeconds(60))
         assertThat(seen(me)[id]).isTrue()
     }

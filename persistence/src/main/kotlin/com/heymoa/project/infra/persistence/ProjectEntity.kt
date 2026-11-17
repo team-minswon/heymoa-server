@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 프로젝트의 JPA 매핑이다. 규칙은 도메인 모델 [Project] 가 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "projects")
 class ProjectEntity private constructor(@Column(length = 13, nullable = false) val workspaceId: String) :
@@ -34,7 +33,6 @@ class ProjectEntity private constructor(@Column(length = 13, nullable = false) v
     var approvalVersion: Long = 0
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(project: Project) {
         name = project.name
         description = project.description

@@ -38,7 +38,6 @@ class ReadMeetingApprovalBasisHandler(
     private val approvals: MeetingApprovalRepository,
     private val recorded: MeetingApprovalResultQueryDao,
 ) {
-    /** 같은 요청 재전송이면 저장한 결과를 돌려줍니다. 다른 본문·다른 요청 ID 의 재확정은 충돌입니다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun replay(command: ApproveMeetingReviewCommand): MeetingApprovalResult? {
         val project = lock(command)
@@ -53,11 +52,6 @@ class ReadMeetingApprovalBasisHandler(
         return requireNotNull(recorded.find(existing.id))
     }
 
-    /**
-     * 검토본 판과 흐름이 검토 가능인지만 봅니다. 분석 뒤 검토본을 고쳤거나 원장 명제가 검토본 뒤에 바뀌었다는 이유로 거절하지
-     * 않습니다. RELATIONS 가 실패했거나 요약만 있는 채로 만료되어도 검토 가능이므로, 그때는 프로젝트 대비 제안 없이 확정합니다.
-     * 다만 현재 주기의 프로젝트 대비가 진행 중이면 요청 B 보관 전에도 그 결과를 기다립니다.
-     */
     @Transactional(propagation = Propagation.MANDATORY)
     operator fun invoke(command: ApproveMeetingReviewCommand): MeetingApprovalBasis {
         val project = lock(command)
@@ -68,17 +62,14 @@ class ReadMeetingApprovalBasisHandler(
         val reviewable = primary != null && flows.statusOf(primary) == MeetingAnalysisFlowStatus.REVIEWABLE
         reject(
             MeetingApprovalConflictReason.REVIEW_ID_MISMATCH to (review.id != command.reviewId),
-            // 화자 분리로 지연된 첫 요청 B 도 기다립니다. 먼저 확정하면 그 제안이 빠집니다
             MeetingApprovalConflictReason.ANALYSIS_NOT_READY to
                 (!reviewable || flows.relationsPending(command.noteId)),
         ) { ProjectKnowledgeConflictException(it) }
-        // 현재 주기의 관계 결과만 읽습니다. 건너뛰었거나 실패했으면 제안 없이 확정합니다
         val relations = flows.currentRequest(command.noteId, MeetingAnalysisRegion.RELATIONS)
             ?.callbackBody?.let(results::relations) ?: MeetingRelationsResult(emptyList(), emptyList())
         return MeetingApprovalBasis(project, review, relations)
     }
 
-    /** 권한 → 프로젝트 행 → 회의 순서로 잠급니다. 재전송과 최초 확정이 같은 순서를 밟아야 교착이 없습니다. */
     private fun lock(command: ApproveMeetingReviewCommand): Project {
         val projectId = notes.findById(command.noteId)?.projectId ?: throw NoteNotFoundException()
         val workspaceId = projects.findById(projectId)?.workspaceId ?: throw ProjectNotFoundException()

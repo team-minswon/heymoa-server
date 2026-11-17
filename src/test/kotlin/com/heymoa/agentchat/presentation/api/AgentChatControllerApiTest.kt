@@ -37,7 +37,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 명령 셋 — 질문·승인·중지 — 과 히스토리. 프레임을 나르는 SSE 는 `AgentChatTurnEventsControllerApiTest` 가 본다. */
 class AgentChatControllerApiTest(
     private val messageStore: AgentChatMessageStore,
     private val toolApprovalStore: ToolApprovalStore,
@@ -91,7 +90,6 @@ class AgentChatControllerApiTest(
         .get("/v1/agent-chats/{chatId}/messages", chatId)
         .then()
 
-    /** 1 */
     @Test
     fun `질문하면 202 로 turnId 를 주고 턴 행과 질문 행이 서며 ai 에 turnId·크리덴셜·범위가 실린다`() {
         val f = fixtures.memberWithNote()
@@ -127,7 +125,6 @@ class AgentChatControllerApiTest(
             .contains("\"noteIds\":[\"${f.noteId}\"]")
     }
 
-    /** 2 */
     @Test
     fun `ai 가 500 이면 202 이고 턴은 UPSTREAM_ERROR 로 굳으며 스트림에 turn_failed 가 있다`() {
         val f = fixtures.memberWithNote()
@@ -144,7 +141,6 @@ class AgentChatControllerApiTest(
         assertThat(streams.last(turnId)?.name).isEqualTo("turn_failed")
     }
 
-    /** 3 */
     @Test
     fun `ai 가 400 이면 UPSTREAM_REJECTED 로 굳는다`() {
         val f = fixtures.memberWithNote()
@@ -160,13 +156,11 @@ class AgentChatControllerApiTest(
         assertThat(streams.last(turnId)?.data).contains("UPSTREAM_REJECTED")
     }
 
-    /** 4 */
     @Test
     fun `ai 연결이 끊기면 UPSTREAM_ERROR 로 굳는다`() {
         val f = fixtures.memberWithNote()
         val chatId = chat(f)
-        // 요청을 읽고 끊는다. keep-alive 로 재사용된 연결은 DISCONNECT_AT_START 를 안 탄다.
-        // JDK 클라이언트가 POST 를 한 번 재시도하므로 둘을 넣는다.
+        // keep-alive 로 재사용된 연결은 DISCONNECT_AT_START 를 안 탑니다. JDK 클라이언트가 POST 를 한 번 재시도해서 둘을 넣습니다.
         repeat(2) { ai.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)) }
 
         val turnId: String = sendMessage(
@@ -177,7 +171,6 @@ class AgentChatControllerApiTest(
         assertThat(row(turnId).failureCode).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
     }
 
-    /** 5 */
     @Test
     fun `도는 턴이 있으면 409 와 activeTurnId 이고 ai 를 안 부른다`() {
         val f = fixtures.memberWithNote()
@@ -192,14 +185,12 @@ class AgentChatControllerApiTest(
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }
 
-    /** ai 의 자리 없음은 429 다 — 5xx 면 Service Connect 가 바쁜 태스크를 빼 버린다. 사용자에게는 503 으로 바뀐다. */
     private fun busy() = MockResponse()
         .setResponseCode(429)
         .setHeader("Content-Type", "application/json")
         .setHeader("Retry-After", "10")
         .setBody("""{"code":"CAPACITY","message":"동시 턴 자리가 다 찼습니다"}""")
 
-    /** 몰림 1 — 거절은 202 전이다. 받아 놓고 30초 뒤 실패로 알리지 않는다. */
     @Test
     fun `ai 가 두 번 다 자리가 없으면 503 과 Retry-After 이고 턴·질문 행이 안 남는다`() {
         val f = fixtures.memberWithNote()
@@ -215,7 +206,6 @@ class AgentChatControllerApiTest(
         assertThat(contents(chatId, AgentChatMessageRole.USER)).isEmpty()
     }
 
-    /** 몰림 2 — 한 태스크가 찼다고 전체가 찬 것은 아니다. */
     @Test
     fun `첫 태스크만 차 있으면 한 번 더 보내 202 다`() {
         val f = fixtures.memberWithNote()
@@ -231,7 +221,6 @@ class AgentChatControllerApiTest(
         assertThat(ai.takeRequest(1, TimeUnit.SECONDS)).isNotNull
     }
 
-    /** 몰림 3 — 바쁜 것은 아픈 것이 아니다. 회로가 열리면 30초 동안 전원이 실패한다. */
     @Test
     fun `자리 없음은 회로를 안 연다`() {
         val f = fixtures.memberWithNote()
@@ -249,7 +238,6 @@ class AgentChatControllerApiTest(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 6 */
     @Test
     fun `남의 대화에는 404 이고 ai 를 안 부른다`() {
         val theirs = fixtures.memberWithNote()
@@ -264,7 +252,6 @@ class AgentChatControllerApiTest(
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }
 
-    /** 7 */
     @Test
     fun `승인하면 202 로 turnId 를 주고 턴은 IN_PROGRESS 승인은 RESOLVING 이며 ai 에 decision 이 실린다`() {
         val f = fixtures.memberWithNote()
@@ -283,7 +270,6 @@ class AgentChatControllerApiTest(
         assertThat(recorded.body.readUtf8()).contains("\"decision\":\"APPROVED\"").contains("\"turnId\":\"$turnId\"")
     }
 
-    /** 8 */
     @Test
     fun `ai 가 404 면 APPROVAL_NOT_FOUND 이고 claim 이 되돌아간다`() {
         val f = fixtures.memberWithNote()
@@ -297,7 +283,6 @@ class AgentChatControllerApiTest(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 몰림 6 — 승인 재개도 자리가 없으면 202 전에 돌려준다. 카드는 살아 있고 잠시 뒤 다시 누른다. */
     @Test
     fun `승인 재개도 두 번 다 자리가 없으면 503 과 Retry-After 이고 카드는 살아 있다`() {
         val f = fixtures.memberWithNote()
@@ -314,7 +299,6 @@ class AgentChatControllerApiTest(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 9 */
     @Test
     fun `ai 가 500 이면 오류 응답이고 카드는 살아 있다`() {
         val f = fixtures.memberWithNote()
@@ -329,7 +313,6 @@ class AgentChatControllerApiTest(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 10 */
     @Test
     fun `더블 클릭하면 하나만 202 이고 ai 는 한 번 불린다`() {
         val f = fixtures.memberWithNote()
@@ -344,7 +327,6 @@ class AgentChatControllerApiTest(
         assertThat(ai.takeRequest(300, TimeUnit.MILLISECONDS)).isNull()
     }
 
-    /** 11 */
     @Test
     fun `중지하면 204 이고 부분 답이 남으며 취소 키와 turn_cancelled 가 생긴다`() {
         val f = fixtures.memberWithNote()
@@ -360,7 +342,6 @@ class AgentChatControllerApiTest(
         assertThat(streams.last(turnId)?.name).isEqualTo("turn_cancelled")
     }
 
-    /** 12 */
     @Test
     fun `두 번 중지해도 둘 다 204 이고 행과 프레임은 한 벌이다`() {
         val f = fixtures.memberWithNote()
@@ -375,7 +356,6 @@ class AgentChatControllerApiTest(
         assertThat(streams.names(turnId)).containsExactly("token", "turn_cancelled")
     }
 
-    /** 13 */
     @Test
     fun `승인 대기 턴을 중지하면 승인 행은 그대로이고 히스토리에 카드가 없다`() {
         val f = fixtures.memberWithNote()
@@ -389,10 +369,6 @@ class AgentChatControllerApiTest(
         history(f, chatId).statusCode(200).body("data.activeTurn", nullValue())
     }
 
-    /**
-     * 14 — ★ **밀린 것을 히스토리가 한 덩어리로 준다.** 안 그러면 재접속마다 그 턴이 쌓은
-     * 프레임을 하나씩 전부 다시 받는다. 커서가 마지막 프레임인 것과 한 몸이다.
-     */
     @Test
     fun `도는 턴이면 밀린 것이 실리고 cursor 가 마지막 프레임이다`() {
         val f = fixtures.memberWithNote()
@@ -409,7 +385,6 @@ class AgentChatControllerApiTest(
             .body("data.messages.findAll { it.role == 'ASSISTANT' }.content", hasItem("안"))
     }
 
-    /** 15 */
     @Test
     fun `카드 뒤 재개 중이면 재개 구간이 실리고 cursor 가 그 끝이다`() {
         val f = fixtures.memberWithNote()
@@ -422,12 +397,10 @@ class AgentChatControllerApiTest(
 
         history(f, chatId)
             .statusCode(200)
-            // 카드까지는 정산이 이미 DB 에 넣었다. 재구성은 그 뒤 구간만이고 커서도 거기서 끝난다.
             .body("data.cursor", equalTo(resolvedId))
             .body("data.messages.findAll { it.role == 'TOOL' }.toolEvent.decision", hasItem("APPROVED"))
     }
 
-    /** 16 */
     @Test
     fun `도는 턴이 없으면 cursor 가 null 이다`() {
         val f = fixtures.memberWithNote()
@@ -436,7 +409,6 @@ class AgentChatControllerApiTest(
         history(f, chatId).statusCode(200).body("data.activeTurn", nullValue()).body("data.cursor", nullValue())
     }
 
-    /** 17 — 재생을 처음부터 하면 된다. 겹치면 web 이 히스토리로 접는다. */
     @Test
     fun `Redis 가 던져도 히스토리는 200 이고 cursor 가 null 이다`() {
         val f = fixtures.memberWithNote()

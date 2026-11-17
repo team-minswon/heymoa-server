@@ -14,11 +14,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * 질문 → (ai 가 스트림에 쓴다) → 브라우저가 붙는다 → 끝날 때 정산 — 을 잇는 흐름.
- * 조각은 각자 검사가 보고, 여기서 보는 것은 **API 사이의 이음매**다: `202` 의 turnId 로 스트림을 열 수
- * 있는가, `GET /messages` 의 cursor 가 그 스트림의 좌표인가, 정산이 히스토리에 나타나는가.
- */
 class AgentChatAcceptanceTest(private val 채팅: AgentChatSteps) : AbstractAcceptanceTest() {
     @Test
     fun `답이_흐르는_중에_새로고침하면_이어받는다`() {
@@ -39,7 +34,6 @@ class AgentChatAcceptanceTest(private val 채팅: AgentChatSteps) : AbstractAcce
         val 뒤 = 채팅.프레임을_쓴다(턴ID, AgentChatFrames.token(" 배포는"), AgentChatFrames.token(" 금요일"))
 
         채팅.스트림을_연다(사용자, 대화ID, 턴ID, after = 받은둘.last().id).use { 다시 ->
-            // 앞 둘은 다시 안 오고, 끊긴 뒤의 것부터 전부 온다.
             assertThat(다시.events(4).map { it.id }).isEqualTo(앞.drop(2) + 뒤)
             채팅.프레임을_쓴다(턴ID, AgentChatFrames.messageEnd("이번 주 배포는 금요일"))
             assertThat(다시.nextEvent()?.event).isEqualTo("message_end")
@@ -139,7 +133,6 @@ class AgentChatAcceptanceTest(private val 채팅: AgentChatSteps) : AbstractAcce
         채팅.히스토리를_조회한다(사용자, 대화ID)
             .statusCode(200)
             .body("data.lastTurn.status", equalTo("COMPLETED"))
-            // 생각 행은 카드 정산이 이미 넣었다. 재개 정산이 또 넣으면 여기가 둘이 된다.
             .body("data.messages.findAll { it.role == 'THINKING' }", hasSize<Any>(1))
             .body("data.messages.findAll { it.role == 'TOOL' }", hasSize<Any>(2))
             .body("data.messages[-1].content", equalTo("만들었습니다"))
@@ -164,7 +157,6 @@ class AgentChatAcceptanceTest(private val 채팅: AgentChatSteps) : AbstractAcce
             .body("data.lastTurn.failureCode", equalTo("UPSTREAM_ERROR"))
     }
 
-    /** 리더 둘과 워치독이 같은 종료 프레임을 동시에 본다 — 다른 인스턴스에서 굳히는 것과 같은 모양이다. */
     @Test
     fun `다른_인스턴스에서_굳혀도_한_번이다`() {
         val (사용자, 대화ID) = 채팅.사용자와_대화를_준비한다("질문자", "twice@example.com")

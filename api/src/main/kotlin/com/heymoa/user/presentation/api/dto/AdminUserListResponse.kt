@@ -42,7 +42,7 @@ data class AdminUserResponse(
     }
 }
 
-/** 다음 쪽은 [nextCreatedAt]·[nextUserId] 를 둘 다 `afterCreatedAt`·`afterUserId` 로 넘긴다. [hasMore] 가 false 면 둘 다 null 이다. */
+/** 다음 쪽은 [nextCreatedAt]·[nextUserId] 를 둘 다 넘깁니다. [hasMore] 가 false 면 둘 다 null 입니다. */
 data class AdminUserListResponse(
     val users: List<AdminUserResponse>,
     val hasMore: Boolean,

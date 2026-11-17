@@ -30,7 +30,6 @@ class ScheduledTaskErrorHandlerTest :
             }
         }
 
-        // 1초 주기 작업이 장애 동안 판마다 실패한다. 줄마다 남기면 진짜 오류가 묻힌다
         it("같은 작업의 같은 실패는 억제 시간 안에 한 번만 남기고, 지나면 다시 남긴다") {
             var now = 0L
             val handler = ScheduledTaskErrorHandler(repeatAfter = Duration.ofMinutes(10), nanoTime = { now })
@@ -39,7 +38,6 @@ class ScheduledTaskErrorHandlerTest :
                     handler.handleError(IllegalStateException("깨진 상태"))
                     now += Duration.ofMinutes(4).toNanos()
                 }
-                // 0분에 남기고 4·8분은 억제한다. 억제가 시각을 밀지 않으므로 12분에는 다시 남긴다
                 logs.lines(event, Level.ERROR) shouldHaveSize 1
                 handler.handleError(IllegalStateException("깨진 상태"))
                 logs.lines(event, Level.ERROR) shouldHaveSize 2

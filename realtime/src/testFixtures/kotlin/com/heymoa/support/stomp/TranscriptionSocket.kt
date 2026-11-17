@@ -25,16 +25,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/**
- * 전사 STOMP 엔드포인트에 붙는 테스트 클라이언트.
- *
- * `TranscriptionStompControllerApiTest`가 이 배관을 private 메서드로 들고 있었는데, 그러면
- * 전사 흐름을 인수 테스트로 옮길 때 **같은 80줄을 한 벌 더 복사**해야 한다. 테스트 인프라 중
- * 가장 예민한 자리가 두 벌이 되면 한쪽만 고쳐지는 것이 시간 문제라 여기로 뺐다.
- *
- * 포트는 [Environment]에서 **호출 시점에** 읽는다. `@Value`로 주입하면 안 된다 —
- * `local.server.port`는 웹 서버가 뜬 뒤에 환경에 들어가는데 빈 생성은 그보다 먼저다.
- */
+// 포트는 호출 시점에 Environment 에서 읽습니다. `local.server.port` 는 웹 서버가 뜬 뒤에 들어와 빈 생성보다 늦습니다.
 @Component
 class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Environment) {
     private val client = WebSocketStompClient(StandardWebSocketClient()).apply {
@@ -46,12 +37,6 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
         )
     }
 
-    /**
-     * 연결하고 `connect` 액션까지 보낸 소켓을 돌려준다.
-     *
-     * @param cookie `이름=값` 형태의 인증 쿠키. `null`이면 붙이지 않는다 — handshake 거부를 보는 테스트가 쓴다.
-     * @param ticket 연결 티켓(APP-1546). 있으면 주소의 `ticket` 쿼리로 붙인다.
-     */
     fun connect(
         sessionId: String,
         cookie: String?,
@@ -97,7 +82,6 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
         return ready.get(3, TimeUnit.SECONDS)
     }
 
-    /** 같은 인증 handshake로 Note topic SUBSCRIBE frame을 전송한 소켓을 반환한다. */
     fun subscribeNoteTopic(noteId: String, cookie: String): NoteTopicSocket {
         val productMessages = LinkedBlockingQueue<JsonNode>()
         val controlMessages = LinkedBlockingQueue<JsonNode>()
@@ -164,7 +148,6 @@ class TranscriptionSocketClient(mapper: JsonMapper, private val environment: Env
     }
 }
 
-/** 실제 Note topic frame을 보존하며 조건에 맞는 event를 기다리는 테스트 소켓. */
 class NoteTopicSocket internal constructor(
     private val session: StompSession,
     private val productMessages: BlockingQueue<JsonNode>,
@@ -209,7 +192,6 @@ class NoteTopicSocket internal constructor(
 
     val isConnected: Boolean get() = session.isConnected
 
-    /** 서버가 소켓을 닫을 때까지 기다린다. 닫혔으면 true. */
     fun awaitClosed(timeout: Duration): Boolean {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {
@@ -231,10 +213,8 @@ class NoteTopicSocket internal constructor(
     }
 }
 
-/** 연결된 STOMP 소켓 하나. [TranscriptionSocketClient.connect]가 만든다. */
 class TranscriptionSocket internal constructor(
     private val session: StompSession,
-    /** 아직 [await]로 소비하지 않은 event들. "아무것도 안 왔다"를 단언할 때 직접 본다. */
     val messages: BlockingQueue<JsonNode>,
     private val replyId: String,
     private val clientInstanceId: String? = null,
@@ -252,11 +232,6 @@ class TranscriptionSocket internal constructor(
         session.send(headers, payload)
     }
 
-    /**
-     * 조각 좌표를 자동으로 매겨 보낸다 (APP-415·416). 서버가 둘을 필수로 보므로 테스트도 실어야 한다.
-     *
-     * 좌표 자체를 검증하는 테스트는 [send] 로 header 를 직접 만든다.
-     */
     fun sendAudio(sessionId: String, pcm: ByteArray) {
         val headers = StompHeaders().apply {
             destination = "/app/transcription-sessions/$sessionId/audio"
@@ -269,18 +244,15 @@ class TranscriptionSocket internal constructor(
         nextCaptureSamples += pcm.size / 2
     }
 
-    /** 브라우저가 보냈다고 말하는 마지막 번호까지 실어 종료한다. */
     fun sendStop(sessionId: String) {
         val headers = StompHeaders().apply {
             destination = "/app/transcription-sessions/$sessionId/stop"
             contentType = MediaType.APPLICATION_JSON
         }
-        // **객체로 넘긴다.** 문자열이나 ByteArray 로 주면 클라이언트 쪽 Jackson 이 그것을 값으로
-        // 보고 한 번 더 감싼다 — 서버에는 JSON 문자열이나 base64 가 도착한다.
+        // 객체로 넘깁니다. 문자열·ByteArray 는 클라이언트 쪽 Jackson 이 한 번 더 감싸 JSON 문자열·base64 로 도착합니다.
         session.send(headers, mapOf("type" to "stop", "finalChunkSeq" to nextChunkSeq - 1))
     }
 
-    /** 해당 `type`의 event가 올 때까지 기다린다. 그 앞에 온 다른 type은 버린다. */
     fun await(type: String, timeout: Duration = Duration.ofSeconds(3)): JsonNode {
         val deadline = System.nanoTime() + timeout.toNanos()
         while (System.nanoTime() < deadline) {

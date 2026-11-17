@@ -37,11 +37,7 @@ class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analy
         .fetchFirst()
         ?.toView()
 
-    /**
-     * 잡 1건과 항목이 두 쿼리로 나뉜다 — 생성자 프로젝션으로는 중첩 리스트를 못 만들기 때문이다.
-     * 종료 전(PENDING·RUNNING)과 FAILED에는 항목이 있을 수 없으므로 두 번째 쿼리를 아예 안 쏜다.
-     * 이 조회는 3초 폴링이 도는 화면이 부른다.
-     */
+    /** 잡과 항목을 두 쿼리로 나눕니다. 생성자 프로젝션으로는 중첩 리스트를 못 만듭니다. */
     private fun AnalysisJobRow.toView(): AnalysisResultView = AnalysisResultView(
         analysisId = analysisId,
         noteId = noteId,
@@ -64,7 +60,6 @@ class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analy
                 ),
             )
             .from(meetingItem)
-            // 근거 0개 항목은 버리지 않고 칩 없이 남긴다 — left join이어야 그 항목이 살아남는다.
             .leftJoin(meetingItemEvidence).on(meetingItemEvidence.meetingItemId.eq(meetingItem.id))
             .leftJoin(transcriptSegment).on(transcriptSegment.id.eq(meetingItemEvidence.transcriptSegmentId))
             .where(meetingItem.analysisId.eq(analysisId))
@@ -72,7 +67,6 @@ class AnalysisJobQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Analy
             .fetch()
 
         val itemsByKind = rows.groupBy { it.kind }
-        // 섹션 순서는 서버가 고정한다. 없는 kind도 빈 items로 내려 웹이 kind로 쪼개지 않게 한다.
         return MeetingItemKind.entries.map { kind ->
             AnalysisResultView.Section(kind, itemsByKind[kind].orEmpty().toItems())
         }

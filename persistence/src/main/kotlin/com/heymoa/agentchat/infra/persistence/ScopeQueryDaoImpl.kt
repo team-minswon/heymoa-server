@@ -14,7 +14,6 @@ class ScopeQueryDaoImpl(private val queryFactory: JPAQueryFactory) : ScopeQueryD
         return queryFactory
             .select(QScopeTitleRow(noteEntity.id, noteEntity.title))
             .from(noteEntity)
-            // 노트는 워크스페이스를 직접 안 들고 프로젝트를 거친다.
             .join(project).on(project.id.eq(noteEntity.projectId))
             .where(noteEntity.id.`in`(noteIds), project.workspaceId.eq(workspaceId))
             .fetch()

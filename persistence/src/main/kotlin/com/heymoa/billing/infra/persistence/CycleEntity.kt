@@ -17,7 +17,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/** cycle 의 JPA 매핑이다. 금액·상품 열은 [planSnapshot] 에서 처음 저장할 때 한 번만 쓴다(금액·상태를 JSON 안에만 두지 않는다). */
 @Entity
 @Table(name = "billing_cycles")
 class CycleEntity private constructor(

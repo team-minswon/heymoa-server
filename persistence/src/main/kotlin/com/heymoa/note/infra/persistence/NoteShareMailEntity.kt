@@ -11,10 +11,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/**
- * 회의록 공유 메일 한 통의 JPA 매핑입니다. 추가만 하므로 `reflect` 가 없습니다. 도메인 모델은 [NoteShareMail] 입니다.
- * 붙임 종류는 기록용이라 쉼표로 이은 한 열에 둡니다.
- */
 @Entity
 @Table(name = "note_share_mails")
 class NoteShareMailEntity private constructor(

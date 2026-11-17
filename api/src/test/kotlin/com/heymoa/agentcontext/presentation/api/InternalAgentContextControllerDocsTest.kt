@@ -277,7 +277,6 @@ class InternalAgentContextControllerDocsTest : AbstractDocsTest() {
     companion object {
         private const val TOKEN_HEADER = "X-Internal-Token"
 
-        /** application-test.yml의 internal-api.token — 필터가 실제로 대조한다. */
         private const val INTERNAL_TOKEN = "test-internal-token"
     }
 }

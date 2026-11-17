@@ -14,10 +14,7 @@ class CreateFeedbackService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 사용자 요청(APP-1522)에 따라 기존 Grafana → Slack 알림에 본문을 싣습니다. 저장 원문은 유지하고 알림 값만 단일 줄로
-     * 이스케이프해 가짜 로그 줄과 Slack 특수 멘션을 막습니다. 알림이 읽는 접두·kind 키는 유지합니다.
-     */
+    /** 알림이 읽는 접두·kind 키는 유지하고, 알림 값만 단일 줄로 이스케이프해 가짜 로그 줄과 Slack 특수 멘션을 막습니다. */
     @Transactional
     operator fun invoke(userId: String, kind: FeedbackKind, message: String): Feedback {
         if (!rateLimit.trySubmit(userId, Feedback.MAX_PER_WINDOW, Feedback.RATE_WINDOW)) {

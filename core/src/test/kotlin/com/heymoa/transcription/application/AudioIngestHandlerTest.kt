@@ -19,17 +19,12 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
-/**
- * ACK 의 근거는 S3 하나다. 그래서 이 클래스의 계약은 「S3 에 올라갔는가를 참·거짓으로 답하고 던지지 않는다」와
- * 「DB 가 죽어도 그 답이 안 바뀐다」 둘이다.
- */
 class AudioIngestHandlerTest :
     DescribeSpec({
         val noteId = "0HZX2K7M9Q4AF"
         val sessionId = "0HZX2K7M9Q4AC"
         val audio = byteArrayOf(1, 2, 3, 4)
 
-        /** 프로덕션과 같은 방식으로 센 값. 손으로 적은 상수를 두면 그것이 정답인 척한다. */
         val expectedChecksum = MessageDigest.getInstance("SHA-256")
             .digest(audio)
             .joinToString("") { "%02x".format(it) }
@@ -49,7 +44,6 @@ class AudioIngestHandlerTest :
             val keys = mutableListOf<String>()
             var checksum: String? = null
 
-            /** 버킷. 키 → (크기, 메타데이터). S3 처럼 checksum 도 메타데이터에 들어간다. */
             val objects = linkedMapOf<String, Pair<Long, Map<String, String>>>()
             var listFailure: RuntimeException? = null
 
@@ -133,7 +127,6 @@ class AudioIngestHandlerTest :
                 saved.firstChunkSeq shouldBe 3
                 saved.lastChunkSeq shouldBe 32
                 saved.captureStartSamples shouldBe 16_000
-                // 올린 바이트와 남긴 행이 같은 것을 가리키는지 — 다르면 조립이 엉뚱한 것을 읽는다
                 store.checksum shouldBe expectedChecksum
             }
 
@@ -169,7 +162,6 @@ class AudioIngestHandlerTest :
         }
 
         describe("올리기가 깨지면") {
-            // 같은 키에 다른 바이트가 있다. **행을 남기면 조립이 남의 소리를 읽는다** — 잃는 쪽이 낫다
             it("내용이 다른 충돌은 못 올린 것이다") {
                 val repository = FakeRepository()
                 val handler = handler(FakeStore(AudioObjectStore.PutOutcome.CONFLICT), repository)
@@ -191,7 +183,6 @@ class AudioIngestHandlerTest :
             }
         }
 
-        // ACK 는 S3 만 보고 나간다. 행은 줄에 있다가 남는데, 그 사이 프로세스가 죽으면 줄이 사라진다
         describe("행을 남기기 전에 프로세스가 죽으면") {
             it("S3 에 함께 실은 좌표로 행을 되살린다") {
                 val store = FakeStore()
@@ -241,10 +232,6 @@ class AudioIngestHandlerTest :
             }
         }
 
-        /**
-         * 저장이 느린 저장소. 첫 저장은 두 번째 스레드가 잠금 앞에 서거나 저장에 들어올 때까지 붙잡힌다 — 시간이 아니라
-         * 상태로 겹치므로 잠금이 없으면 반드시 두 번 저장한다.
-         */
         class SlowRepository(private val failure: RuntimeException? = null) :
             AudioObjectRepository by FakeRepository() {
             val keys: MutableList<String> = Collections.synchronizedList(mutableListOf())
@@ -285,7 +272,6 @@ class AudioIngestHandlerTest :
             second.join()
         }
 
-        // 드레인은 세션마다 스레드를 띄우고 각자 줄을 비운다. 줄은 프로세스에 하나다
         describe("여러 스레드가 한꺼번에 줄을 비우면") {
             it("같은 행을 한 번만 남기고, 기다린 쪽은 남긴 뒤의 줄을 본다") {
                 val repository = SlowRepository()
@@ -297,7 +283,6 @@ class AudioIngestHandlerTest :
                 repository.keys shouldBe listOf("notes/$noteId/sessions/$sessionId/0-3.pcm")
             }
 
-            // DB 가 죽으면 저장 하나가 연결 대기(5초)를 다 쓴다. 기다린 스레드마다 다시 쓰면 드레인 예산을 줄 서서 넘긴다
             it("기다리는 동안 앞선 스레드가 DB 에 못 닿았으면 다시 두드리지 않는다") {
                 val repository = SlowRepository(IllegalStateException("DB 죽음"))
                 val handler = handler(FakeStore(), repository)
@@ -359,7 +344,6 @@ class AudioIngestHandlerTest :
                 handler.put(noteId, sessionId, 0, pending())
 
                 handler.retryPendingRows()
-                // 행은 이미 남아 줄이 비었다 — 기억해 둔 실패만 다시 시도한다
                 handler.retryPendingRows()
                 handler.retryPendingRows()
 

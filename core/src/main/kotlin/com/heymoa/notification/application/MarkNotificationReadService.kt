@@ -21,7 +21,6 @@ class MarkNotificationReadService(
             throw NotificationNotFoundException()
         }
         notification.markRead(clock.instant())
-        // 도메인 모델은 영속 컨텍스트에 붙어 있지 않다 — 변경 감지가 아니라 명시 저장으로 반영한다
         notificationRepository.save(notification)
         hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
     }

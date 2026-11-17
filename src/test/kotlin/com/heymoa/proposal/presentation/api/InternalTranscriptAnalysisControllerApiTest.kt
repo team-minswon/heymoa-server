@@ -49,11 +49,6 @@ class InternalTranscriptAnalysisControllerApiTest(
         }
     }
 
-    /**
-     * **`runId` 는 조회 키가 아니라 그대로 `transcript_analysis_runs.id` 가 된다**(`VARCHAR(13)`).
-     * 형식을 여기서 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다** — ai 가 무엇을
-     * 잘못 보냈는지 로그로 못 가린다.
-     */
     @Test
     fun `저장될 runId 의 형식을 저장 전에 본다`() {
         val f = fixtures.memberWithNote()
@@ -66,11 +61,7 @@ class InternalTranscriptAnalysisControllerApiTest(
         }
     }
 
-    /**
-     * ★ 이 메서드는 경로 변수에 제약(`@Tsid`)이 붙어 있어서 **본문 검증도 메서드 검증으로 올라온다.**
-     * 그때 본문의 위반은 파라미터 이름(`request`) 이 아니라 실제 필드 이름으로 나가야 한다 —
-     * 화면이 짚을 칸은 `fromSequence` 이지 `request` 가 아니다 (APP-669).
-     */
+    /** 경로 변수에 제약(`@Tsid`)이 붙어 있어 본문 검증도 메서드 검증으로 올라옵니다. 위반은 파라미터 이름이 아니라 실제 필드 이름으로 나가야 합니다. */
     @Test
     fun `본문 검증이 메서드 검증으로 올라와도 실제 필드 이름이 나간다`() {
         val f = fixtures.memberWithNote()
@@ -96,7 +87,6 @@ class InternalTranscriptAnalysisControllerApiTest(
                 .body("""{"fromSequence":1,"toSequence":1,"deltas":[$delta],"drops":[]}""")
                 .put("/internal/v1/notes/${f.noteId}/transcript-analysis-runs/$id")
                 .then().statusCode(422)
-            // 행은 남는다. 같은 runId 로 다시 와도 같은 거절을 돌려줘야 해서 run 이 사유를 안고 굳는다.
             assertThat(runs.findById(id)?.rejectionReason).isNotNull()
         }
     }

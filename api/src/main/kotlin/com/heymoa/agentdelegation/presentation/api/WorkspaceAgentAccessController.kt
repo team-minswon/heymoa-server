@@ -18,11 +18,6 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 워크스페이스 ADMIN 의 외부 에이전트 관리 — 허용 켜기·끄기(APP-939), 살아 있는 연결 목록과 하나 끊기(APP-940). 맡긴 사람
- * 본인의 연결이 아니라 워크스페이스를 다루는 일이라 [AgentDelegationController] 의 `/v1/agent-delegations` 가 아니라
- * 워크스페이스 경로 아래에 둔다.
- */
 @RestController
 class WorkspaceAgentAccessController(
     private val changeWorkspaceAgentAccessService: ChangeWorkspaceAgentAccessService,

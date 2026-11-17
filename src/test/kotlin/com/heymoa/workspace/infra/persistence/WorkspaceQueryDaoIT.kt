@@ -18,11 +18,6 @@ class WorkspaceQueryDaoIT(
     private val workspaceMemberStore: WorkspaceMemberStore,
     private val userStore: UserStore,
 ) : AbstractIntegrationTest() {
-    /**
-     * **정렬 기준이 워크스페이스가 아니라 멤버십이라는 것이 이 테스트의 전부다.**
-     * 먼저 만들어진 워크스페이스에 나중에 합류하도록 일부러 어긋나게 세운다 —
-     * `workspace.createdAt`으로 정렬하면 「오래된 팀」이 앞에 와서 깨진다.
-     */
     @Test
     fun `참여 워크스페이스만 합류한 순서로 조회한다`() {
         val oldWorkspace = workspaceStore.saveAndFlush(Workspace.create("오래된 팀"))
@@ -36,7 +31,6 @@ class WorkspaceQueryDaoIT(
         val firstUserId = requireNotNull(firstUser.id)
         val secondUserId = requireNotNull(secondUser.id)
 
-        // 새 팀에 먼저 합류하고 오래된 팀에 나중에 합류한다
         workspaceMemberStore.saveAndFlush(
             WorkspaceMember.create(newWorkspaceId, firstUserId, WorkspaceMemberRole.ADMIN),
         )

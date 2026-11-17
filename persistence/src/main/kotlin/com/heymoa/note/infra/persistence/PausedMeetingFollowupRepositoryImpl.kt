@@ -19,11 +19,6 @@ import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 
-/**
- * 후속 행과 운영 플래그 표는 엔티티가 없다. 쓰기가 전부 조건부·`ON CONFLICT` 네이티브 문장이고, 읽기는 노트·세션·발화·멤버를
- * 한 번에 엮는 후보 쿼리라 `JdbcTemplate` 으로 둔다. 문장마다 자동 커밋이다 — 행 생성은 유일 키가, 닫기는 조건부 UPDATE 가
- * 여러 인스턴스의 동시 틱을 가른다.
- */
 @Repository
 class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : PausedMeetingFollowupRepository {
     override fun findCandidates(): List<PausedMeetingCandidate> = jdbcTemplate.query(
@@ -57,10 +52,7 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         )
     }
 
-    /**
-     * 후보를 읽은 뒤 노트가 지워졌으면 FK 위반 대신 0행이다. 노트 행을 `FOR KEY SHARE` 로 잠가야 그렇다 — 잠그지 않은 exists 는
-     * 커밋 전 삭제를 못 보고 통과하고, FK 검사만 삭제 커밋을 기다렸다가 실패한다(APP-1395). 잠그면 삭제 커밋을 기다린 뒤 다시 보아 0행이다.
-     */
+    /** 노트 행을 `FOR KEY SHARE` 로 잠가야 지워진 노트에 FK 위반 대신 0행입니다. 잠그지 않은 exists 는 커밋 전 삭제를 못 봅니다. */
     override fun insertIfAbsent(row: NewPausedMeetingFollowup, now: Instant): Int = jdbcTemplate.update(
         """
             insert into paused_meeting_followups (
@@ -120,7 +112,6 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         Timestamp.from(queuedBefore),
     )!!
 
-    /** 회의가 끝난 노트의 마지막 녹음은 중지가 아니라 종료였을 수 있어 뺀다(근사). */
     override fun findPauseResumeGaps(since: Instant): List<PauseResumeGap> = jdbcTemplate.query(
         """
             select g.ended_at, g.next_started_at from (

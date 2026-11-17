@@ -19,9 +19,6 @@ class RestAuthenticationEntryPoint(private val appResponseWriter: AppResponseWri
         response: HttpServletResponse,
         authException: AuthenticationException,
     ) {
-        // 정상 흐름이라 DEBUG입니다. 보호 API 기본값이 authenticated라 만료·누락 쿠키만으로도
-        // 이 경로를 지납니다 — 요청마다 WARN을 남길 사안이 아닙니다. 공격 탐지가 필요하면
-        // 개별 로그가 아니라 401 비율·출처별 급증을 지표로 봅니다.
         log.debug(
             "인증 거절: uri={}, method={}, ua={}, exception={}",
             request.requestURI,

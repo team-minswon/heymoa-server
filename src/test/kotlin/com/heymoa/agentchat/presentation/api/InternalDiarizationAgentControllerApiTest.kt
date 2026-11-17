@@ -13,7 +13,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.Test
 
-/** 에이전트의 화자 지정 세 경로가 지정을 **저장하는지** 다시 읽어 봅니다. 응답 모양은 DocsTest 가 봅니다. */
 class InternalDiarizationAgentControllerApiTest(
     private val fixtures: Fixtures,
     private val speakers: SpeakerAssignmentRepository,

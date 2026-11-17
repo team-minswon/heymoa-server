@@ -45,7 +45,6 @@ class TranscriptGapRecorderTest :
             }
         }
 
-        // 행은 늘어날 때마다 다시 쓰여 기록 줄의 toMs-fromMs 를 더하면 같은 구간을 여러 번 센다. 새로 덮은 만큼만 돌려준다
         it("구간을 더할 때 새로 덮은 길이만 돌려주고 이미 덮은 곳은 다시 세지 않는다") {
             val recorder = TranscriptGapRecorder(sessionId, 3, repository(mutableListOf()))
 
@@ -129,7 +128,6 @@ class TranscriptGapRecorderTest :
             saved.single().endedAtMs shouldBe 1_000
         }
 
-        // 저장은 id 가 채워진 새 모델을 돌려주고 넘긴 모델은 id 가 없는 채다 (APP-954)
         it("저장이 돌려준 모델을 이어 늘리고, 쓰는 사이 늘어난 끝도 그 모델로 옮겨 다시 쓴다") {
             val writes = mutableListOf<Triple<String?, Long, Long>>()
             lateinit var recorder: TranscriptGapRecorder
@@ -147,7 +145,6 @@ class TranscriptGapRecorderTest :
                         java.time.Instant.EPOCH,
                         java.time.Instant.EPOCH,
                     )
-                    // 쓰는 사이 늘어난 끝은 돌려받은 모델에 없다
                     if (writes.size == 1) recorder.add(TranscriptGap.Kind.TRIM, 1_000, 1_500)
                     stored
                 }
@@ -179,8 +176,6 @@ class TranscriptGapRecorderTest :
             saved.single().gap.kind shouldBe TranscriptGap.Kind.UNANSWERED
         }
 
-        // codex 적대적 리뷰 2차 P2: 쓰는 동안 잠금을 쥐면, 늦은 조각을 받는 수신 스레드가 공백을 더하다 DB 를 기다리고, 그 뒤의
-        // 오디오(S3 정본 경로)까지 멈춘다
         it("쓰는 동안에도 공백을 더하는 쪽은 기다리지 않고, 쓰는 사이 늘어난 구간은 다음에 쓴다") {
             val entered = java.util.concurrent.CountDownLatch(1)
             val release = java.util.concurrent.CountDownLatch(1)

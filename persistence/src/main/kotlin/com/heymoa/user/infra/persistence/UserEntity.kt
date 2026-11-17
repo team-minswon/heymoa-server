@@ -10,7 +10,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 사용자의 JPA 매핑이다. 규칙은 도메인 모델 [User] 가 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "users")
 class UserEntity private constructor(
@@ -28,18 +27,13 @@ class UserEntity private constructor(
     var image: String? = null
         protected set
 
-    /**
-     * 화면 언어(`ko`·`en`, PRO-65). 조회 투영만 읽는다. 쓰기는 [UserJpaRepository.changeLanguage] 한 문장이라, 같은 트랜잭션에서
-     * 먼저 읽힌 엔티티가 저장될 때 덮지 않게 INSERT·UPDATE 에서 뺀다.
-     */
+    /** 쓰기는 [UserJpaRepository.changeLanguage] 한 문장이라, 먼저 읽힌 엔티티가 저장될 때 덮지 않게 INSERT·UPDATE 에서 뺍니다. */
     @Column(length = 2, insertable = false, updatable = false)
     val language: String? = null
 
-    /** 탈퇴 시각(PRO-69). 쓰기는 [UserJpaRepository.markDeleted] 한 문장이라 엔티티 저장으로는 안 쓴다. */
     @Column(insertable = false, updatable = false)
     val deletedAt: Instant? = null
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. [name]·[email] 은 처음 저장할 때만 쓰인다. */
     fun reflect(user: User) {
         image = user.image
     }

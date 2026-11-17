@@ -24,7 +24,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 봉투 하나가 수신자별 메일이 되기까지 — 같은 봉투를 또 받아도, 중간에 실패해도 이미 나간 수신자에게는 다시 안 나가는가. */
 class NoteResultMailConsumerIT(
     private val sendNoteResultMail: SendNoteResultMailService,
     private val consumer: NoteResultMailConsumer,
@@ -59,7 +58,6 @@ class NoteResultMailConsumerIT(
         }
         val pool = Executors.newFixedThreadPool(2)
         try {
-            // 첫 소비자가 첫 수신자를 잠근 채 보내는 동안 둘째 소비자가 같은 수신자를 기다리게 합니다
             val first = pool.submit { consumer.consume(envelope(mailId)) }
             assertThat(holding.await(TIMEOUT.seconds, TimeUnit.SECONDS)).isTrue()
             val second = pool.submit { consumer.consume(envelope(mailId)) }
@@ -156,7 +154,6 @@ class NoteResultMailConsumerIT(
         payload = emptyMap(),
     )
 
-    /** 행 잠금을 기다리는 이 DB 의 연결 수입니다. */
     private fun lockWaiters() = jdbcTemplate.queryForObject(
         "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
         Int::class.java,

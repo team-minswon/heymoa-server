@@ -9,10 +9,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/**
- * 동의 기록의 JPA 매핑이다. 읽기만 한다 — 넣는 것은 `ON CONFLICT DO NOTHING` 네이티브 INSERT
- * ([UserConsentJpaRepository.insertIfAbsent]) 하나이고 행은 바뀌지 않는다.
- */
 @Entity
 @Table(name = "user_consents")
 class UserConsentEntity protected constructor() {

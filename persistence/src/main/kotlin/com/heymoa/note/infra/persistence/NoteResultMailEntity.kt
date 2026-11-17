@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 회의 결과 메일 한 통의 JPA 매핑입니다. 추가만 하므로 `reflect` 가 없습니다. 도메인 모델은 [NoteResultMail] 입니다. */
 @Entity
 @Table(name = "note_result_mails")
 class NoteResultMailEntity private constructor(

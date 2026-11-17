@@ -4,7 +4,6 @@ import com.heymoa.proposal.application.dto.TranscriptAnalysisPublishBacklogProje
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-/** Querydsl 이 읽는 행이다. 포트에는 [TranscriptAnalysisPublishBacklogProjection] 으로 나간다. */
 data class TranscriptAnalysisPublishBacklogRow @QueryProjection constructor(
     val pending: Long,
     val oldestCompletedAt: Instant?,

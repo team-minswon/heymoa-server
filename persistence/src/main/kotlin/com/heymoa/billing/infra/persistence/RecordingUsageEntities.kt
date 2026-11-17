@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 기간 잔고의 JPA 매핑이다. 처음 행은 `ON CONFLICT DO NOTHING` 네이티브가 넣어 `from` 이 없다. 바뀌는 것은 사용 합계다. */
 @Entity
 @Table(name = "billing_usage_periods")
 class UsagePeriodEntity protected constructor(
@@ -19,7 +18,6 @@ class UsagePeriodEntity protected constructor(
     val subscriptionId: String,
     @Column(length = 13, nullable = false, updatable = false)
     val grantId: String,
-    /** null = 무제한(PAID). */
     @Column(updatable = false)
     val allowanceSamples: Long?,
 ) : AuditableJpaEntity() {
@@ -34,7 +32,6 @@ class UsagePeriodEntity protected constructor(
     fun toDomain(): UsagePeriod = UsagePeriod.restore(id, subscriptionId, grantId, allowanceSamples, usedSamples)
 }
 
-/** 세션 사용 기록의 JPA 매핑이다. id 는 전사 세션 id(호출자가 정한다)이고 FK 가 없다. */
 @Entity
 @Table(name = "billing_usage_sessions")
 class UsageSessionEntity private constructor(

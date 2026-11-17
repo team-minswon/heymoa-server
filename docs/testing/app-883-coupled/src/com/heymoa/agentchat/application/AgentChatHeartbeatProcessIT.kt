@@ -21,7 +21,6 @@ import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** 실제 AI heartbeat와 자연 만료, 실제 서버 시각을 사용하는 수동 결합 QA입니다. */
 class AgentChatHeartbeatProcessIT(
     private val fixtures: Fixtures,
     private val repository: AgentChatTurnRepository,

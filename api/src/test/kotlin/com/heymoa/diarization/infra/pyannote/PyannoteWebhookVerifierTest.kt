@@ -8,9 +8,6 @@ import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * **서명 검증이 유일한 문지기다.** 경로가 공개라 아무나 POST 할 수 있다.
- */
 class PyannoteWebhookVerifierTest :
     DescribeSpec({
         val secret = "webhook-secret-not-a-real-one"
@@ -24,7 +21,7 @@ class PyannoteWebhookVerifierTest :
 
         fun sign(payload: String, key: String = secret): String = Base64.getEncoder().encodeToString(mac(payload, key))
 
-        /** **업체가 실제로 보내는 모양.** 문서 설명은 base64 인데 코드 예시와 실물은 hex 다. */
+        /** 업체가 실제로 보내는 모양입니다. 문서 설명은 base64 인데 코드 예시와 실물은 hex 입니다. */
         fun signHex(payload: String, key: String = secret): String =
             mac(payload, key).joinToString("") { "%02x".format(it) }
 
@@ -37,8 +34,6 @@ class PyannoteWebhookVerifierTest :
                 verifier.verify(body, sign("v0:$ts:$body"), ts, now) shouldBe true
             }
 
-            // **여기가 급소다.** base64 로만 읽던 동안 정상 webhook 이 전부 401 로 튕겼고,
-            // 워치독이 결과를 대신 주워 와서 아무 신호도 안 남았다.
             it("hex 로 온 서명도 통과한다 — 업체가 보내는 것이 이쪽이다") {
                 val ts = now.epochSecond.toString()
 
@@ -64,8 +59,7 @@ class PyannoteWebhookVerifierTest :
                 verifier.verify(body, sign("v0:$ts:$body", "다른-비밀"), ts, now) shouldBe false
             }
 
-            // **업체는 문서에 「seconds」라고 적어 놓고 밀리초를 보낸다.** 초로 읽으면 서기
-            // 5만 년이 되어 창 검사에서 전부 걸리고, HMAC 이 맞는데도 401 이 된다.
+            // 업체는 문서에 seconds 라고 적어 놓고 밀리초를 보냅니다.
             it("밀리초로 온 타임스탬프도 읽는다 — 업체가 보내는 것이 이쪽이다") {
                 val ms = (now.epochSecond * 1_000).toString()
 
@@ -79,7 +73,6 @@ class PyannoteWebhookVerifierTest :
             }
 
             it("타임스탬프가 창을 벗어나면 거절한다") {
-                // 재생 공격 — 옛 요청을 그대로 다시 보내는 것
                 val old = now.minus(Duration.ofMinutes(10)).epochSecond.toString()
 
                 verifier.verify(body, sign("v0:$old:$body"), old, now) shouldBe false
@@ -100,8 +93,6 @@ class PyannoteWebhookVerifierTest :
             }
 
             it("비밀이 비어 있으면 전부 거절한다") {
-                // 키를 안 넣고 배포하면 아무나 통과하는 것이 아니라 **아무도 못 통과해야** 한다.
-                // 서명은 진짜 비밀로 만든 멀쩡한 값을 준다 — 그래도 막혀야 한다
                 val ts = now.epochSecond.toString()
 
                 PyannoteWebhookVerifier("", Duration.ofMinutes(5))

@@ -7,7 +7,6 @@ import com.heymoa.analysis.application.dto.MeetingReviewSnapshot
 import com.heymoa.analysis.presentation.api.dto.MeetingReviewResponse
 import org.springframework.stereotype.Component
 
-/** 검토 스냅샷에 담당 이름·제안·교체 대상을 풀어 응답으로 조립합니다. 공개 컨트롤러와 에이전트용 내부 컨트롤러가 같이 씁니다. */
 @Component
 class MeetingReviewResponseAssembler(
     private val assignees: AssigneeHandler,

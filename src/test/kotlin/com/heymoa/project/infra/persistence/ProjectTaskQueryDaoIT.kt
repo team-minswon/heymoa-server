@@ -20,13 +20,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 
-/**
- * 워크스페이스 단위 할 일 조회가 **프로젝트 경계를 넘고 워크스페이스 경계는 안 넘는지** 본다.
- *
- * 전에는 web 이 프로젝트마다 요청을 보내고 결과를 `flatMap` 한 뒤 **`useQueries` 결과 배열의
- * 인덱스로** 프로젝트를 대조해 이름을 붙였다 — 요청 하나가 실패해 배열이 밀리면 남의 프로젝트
- * 이름이 붙는다. 이름이 행에 실리는지도 여기서 못 박는다.
- */
 class ProjectTaskQueryDaoIT(
     private val tasks: ProjectTaskQueryDao,
     private val fixtures: Fixtures,
@@ -56,7 +49,6 @@ class ProjectTaskQueryDaoIT(
         assertThat(found.map { it.projectId }).containsExactlyInAnyOrder(launch.id, ops.id)
     }
 
-    /** 프로젝트 단위 조회는 그대로다 — 새 경로가 옛 경로의 결과를 바꾸면 안 된다. */
     @Test
     fun `프로젝트 단위 조회는 그 프로젝트 것만 돌려준다`() {
         val workspace = fixtures.workspace()
@@ -71,7 +63,6 @@ class ProjectTaskQueryDaoIT(
         assertThat(found.single().projectName).isEqualTo("출시")
     }
 
-    /** 정렬 축은 (기한, id) 이고 기한 없음이 뒤다. 쪽을 이어 붙인 것이 한 번에 읽은 것과 같아야 하고, 같은 기한·기한 없음이 쪽 경계를 가른다. */
     @Test
     fun `기한 순으로 쪽을 이어 읽어도 한 번에 읽은 순서와 같고 빠지거나 겹치지 않는다`() {
         val created = fixtures.workspace()
@@ -141,13 +132,11 @@ class ProjectTaskQueryDaoIT(
         assertThat(inOps.totalCount).isEqualTo(1)
         assertThat(inOps.counts).isEqualTo(com.heymoa.project.application.dto.TaskStatusCounts(0, 1, 1))
 
-        // 상태를 안 걸고 전건을 읽으면 행에서 센다. 걸었을 때와 같아야 한다.
         val everything = tasks.workspaceTaskPage(wid, all, null, null)
         assertThat(everything.counts).isEqualTo(com.heymoa.project.application.dto.TaskStatusCounts(3, 2, 1))
         assertThat(everything.totalCount).isEqualTo(6)
     }
 
-    /** 「내 할 일」은 푼 담당이 그 계정인 것이다 — 저장된 USER 와, 라벨이 그 계정으로 풀리는 것. */
     @Test
     fun `내 할 일은 저장된 담당과 라벨이 나로 풀리는 담당을 함께 든다`() {
         val f = fixtures.memberWithNote()
@@ -223,7 +212,6 @@ class ProjectTaskQueryDaoIT(
             .containsExactly("내 것 완료")
     }
 
-    /** 외부 에이전트가 만든 할 일(판 1)과, 그 뒤 멤버가 [content] 로 고친 판. */
     private fun agentTask(projectId: String, userId: String, delegationId: String): String {
         val task = fixtures.task(
             projectId,

@@ -70,7 +70,6 @@ class MarkNotificationReadServiceIT(
         assertThat(latest.inviterName).isEqualTo("둘째초대자")
     }
 
-    // 멤버십은 만들지 않는다 — 알림 조회는 초대 행만 본다.
     private fun fixture(): Fixture {
         val workspace = fixtures.workspace("제품팀")
         val inviterId = requireNotNull(fixtures.user("초대자").id)

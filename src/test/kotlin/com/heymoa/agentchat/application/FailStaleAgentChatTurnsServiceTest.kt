@@ -19,7 +19,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 
-/** APP-879. 워치독 생존·활성 턴 게이지·건별 타임아웃 카운터. */
 class FailStaleAgentChatTurnsServiceTest :
     DescribeSpec({
         val boot = Instant.parse("2026-10-05T00:00:00Z")

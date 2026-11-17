@@ -4,11 +4,9 @@ import com.heymoa.note.application.NoteDeletionCleanup
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 
-/** 삭제 회의를 복사한 이전 입력은 비우고 이미 실행 중인 결과도 받지 않습니다. */
 @Repository
 class MeetingInputNoteDeletionCleanup(private val entityManager: EntityManager) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
-        // 생존 회의의 결과는 보존하고 삭제 회의를 끝점으로 가진 연결 원문만 걷습니다.
         entityManager.createNativeQuery(
             """
             UPDATE meeting_analysis_requests r

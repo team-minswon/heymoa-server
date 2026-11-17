@@ -22,7 +22,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class EndMeetingServiceIT : EndMeetingServiceITBase() {
-    /** data class 동등이라 감사 시각도 DB 가 저장한 그대로(마이크로초)인지까지 본다 (APP-978). */
     @Test
     fun `종료 응답은 직후 노트 조회와 같은 값을 돌려준다`() {
         val fixture = fixtures.memberWithNote()
@@ -55,11 +54,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
             .containsExactly(fixture.note.id)
     }
 
-    /**
-     * **녹음 중에는 아무도 끝내지 못한다.** 전에는 종료가 ACTIVE 세션을 닫고 `TRUNCATED` 로
-     * 봉인했다 — 녹음자 브라우저가 아직 못 보낸 마지막 조각이 남의 종료로 잘렸다. 중지는
-     * 세션 주인만 하므로, 종료를 중지 뒤로 미루면 녹음을 멈출 수 있는 사람이 녹음자 하나가 된다.
-     */
     @Test
     fun `녹음 중인 회의는 시작자도 종료할 수 없다`() {
         val fixture = fixtures.memberWithNote()
@@ -99,7 +93,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.ENDED)
     }
 
-    /** 소켓이 붙는 중이다. 붙는 순간 녹음이 시작되므로 녹음 중과 같다. */
     @Test
     fun `연결 중인 READY 세션이 있으면 종료를 거절한다`() {
         val fixture = fixtures.memberWithNote()
@@ -116,10 +109,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(findNote(fixture).meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
     }
 
-    /**
-     * **시작만 누르고 소켓을 못 붙인 채 떠난 회의다.** 시작이 READY 를 만들며 노트를 IN_PROGRESS 로
-     * 올리고, 워치독은 ACTIVE 만 걷는다. 여기서도 거절하면 이 회의는 아무도 끝내지 못한다.
-     */
     @Test
     fun `만료된 READY 세션만 남은 회의는 종료하고 그 세션을 닫는다`() {
         val fixture = fixtures.memberWithNote()
@@ -146,7 +135,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
         assertThat(analysisRequests.request(noteId)).isNull()
 
-        // 다른 인스턴스의 스트림 버퍼가 회의 종료 뒤에 S3와 DB로 flush되는 순서.
         audioObjectJpaRepository.saveAndFlush(
             AudioObject.create(
                 transcriptionSessionId = sessionId,
@@ -167,11 +155,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
         assertThat(diarizationJobRepository.findByNoteId(noteId)?.id).isEqualTo(jobId)
     }
 
-    /**
-     * **시작자 전용이던 자리다.** 먼저 버튼을 누른 사람이 회의록의 주인이 될 이유가 없었고,
-     * 실사용에서 「회의를 끝낼 사람이 없다」로 나타났다. 남는 제약은 녹음 중에는 녹음자만 멈출 수
-     * 있다는 것이고, 중지된 회의는 누구나 끝낸다.
-     */
     @Test
     fun `중지된 회의는 시작자가 아닌 멤버도 종료한다`() {
         val fixture = fixtures.memberWithNote()
@@ -206,8 +189,6 @@ class EndMeetingServiceIT : EndMeetingServiceITBase() {
             complete.get(5, TimeUnit.SECONDS)
             val endResult = end.get(5, TimeUnit.SECONDS)
 
-            // 노트 잠금을 먼저 잡은 쪽이 이긴다. 완료가 먼저면 PAUSED 가 된 회의를 종료하고,
-            // 종료가 먼저면 녹음 중이라 물러난다. **어느 쪽이든 세션은 종료가 닫지 않는다.**
             assertThat(sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow().status)
                 .isEqualTo(TranscriptionSessionStatus.COMPLETED)
             if (endResult.isSuccess) {

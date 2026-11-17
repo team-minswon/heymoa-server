@@ -5,7 +5,6 @@ import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 
-/** 프로젝트 회의 간 연결. 웹 프로젝트 화면과 채팅 도구가 같은 모양으로 읽습니다. */
 data class ProjectMeetingLinksResponse(
     val notes: List<NoteResponse>,
     val meetingLinks: List<MeetingLinkResponse>,

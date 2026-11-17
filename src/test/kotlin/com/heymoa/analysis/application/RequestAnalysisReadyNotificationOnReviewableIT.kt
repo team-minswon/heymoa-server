@@ -20,7 +20,6 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** 「검토할 결과가 준비되었습니다」 알림 생성(APP-1342). 분석 변경 이벤트를 커밋하는 트랜잭션에서 직접 낸다. */
 class RequestAnalysisReadyNotificationOnReviewableIT(
     private val events: ApplicationEventPublisher,
     private val getNotificationsService: GetNotificationsService,
@@ -58,7 +57,6 @@ class RequestAnalysisReadyNotificationOnReviewableIT(
             "pausedBusinessDays",
         )
         assertThat(item.payload).containsEntry("noteTitle", "주간 회의").containsEntry("autoEnded", false)
-        // 스키마 표식이 없는 옛 web 번들에는 새 종류가 목록에도 개수에도 나오지 않는다
         val legacy = getNotificationsService(userId(f))
         assertThat(legacy.items).isEmpty()
         assertThat(legacy.unreadCount).isZero()
@@ -68,7 +66,7 @@ class RequestAnalysisReadyNotificationOnReviewableIT(
     fun `자동 종료된 노트의 알림은 자동 종료 여부와 중지 영업일 수를 담는다`() {
         produce()
         val f = reviewable("중지된 회의")
-        val pausedAt = Instant.parse("2026-10-12T01:00:00Z") // 월요일
+        val pausedAt = Instant.parse("2026-10-12T01:00:00Z")
         jdbc.update(
             "insert into paused_meeting_followups (id, note_id, pause_session_id, paused_at, reminder_due_at, " +
                 "reminder_status, reminder_settled_at, reminder_next_attempt_at, " +
@@ -104,7 +102,6 @@ class RequestAnalysisReadyNotificationOnReviewableIT(
         )
         becameReviewable(f)
         jdbc.update("delete from notification_preferences where user_id = ?", userId(f))
-        // 나중에 같은 노트의 관계만 다시 받은 콜백 — 요청 A 는 그대로라 이 사건의 원인이 아니다
         jdbc.update(
             "update meeting_analysis_requests set updated_at = ?, settled_at = ? where note_id = ?",
             Timestamp.from(Instant.now().minus(10, ChronoUnit.MINUTES)),

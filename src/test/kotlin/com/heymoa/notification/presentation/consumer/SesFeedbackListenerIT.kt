@@ -54,7 +54,6 @@ class SesFeedbackListenerIT {
                     await().atMost(Duration.ofSeconds(30)).untilAsserted {
                         assertThat(capture.lines("SES 전달 이벤트 수신")).hasSize(1)
                     }
-                    // JSON으로 변환되기 전의 문자열이어야 Jackson 예외가 프레임워크 밖으로 새지 않습니다.
                     client.sendMessage {
                         it.queueUrl(url).messageBody("{private-person@example.com private-body")
                     }.get()

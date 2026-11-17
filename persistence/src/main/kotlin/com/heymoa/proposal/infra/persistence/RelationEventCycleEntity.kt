@@ -11,7 +11,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.io.Serializable
 
-/** 판정 바퀴 응답의 JPA 매핑이다. 한 번 넣으면 바뀌지 않는다. */
 @Entity
 @Table(name = "relation_event_cycles")
 class RelationEventCycleEntity(

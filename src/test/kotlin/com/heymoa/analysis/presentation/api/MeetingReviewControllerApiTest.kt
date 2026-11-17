@@ -150,7 +150,6 @@ class MeetingReviewControllerApiTest(
             .body("data.agendas[0].sentences[0].text", org.hamcrest.Matchers.equalTo("옛 설명 첫 줄\n둘째 줄"))
             .body("data.agendas[0].memberships.size()", org.hamcrest.Matchers.equalTo(0))
             .extract().asString()
-        // 실제 HTTP 응답을 소비자 pair 검사에 넘깁니다. 합성 fixture만 포함합니다.
         Files.createDirectories(Path.of("build/pair"))
         Files.writeString(Path.of("build/pair/legacy-summary.json"), response)
 
@@ -168,8 +167,6 @@ class MeetingReviewControllerApiTest(
         val path = "/v1/notes/${f.noteId}/meeting-review/items"
         val body = """{"expectedReviewVersion":1,"kind":"ACTION_ITEM","content":"직접 추가",
             "assignee":{"type":"USER","id":"${f.userId}"},"due":"2026-09-18"}"""
-        // 시작자가 아닌 멤버의 쓰기는 전에 403 이었다. 이제 통과하고, **그 다음 쓰기가 CAS 로
-        // 막힌다** — 판이 올라갔기 때문이다. 권한 게이트가 가려서 이 경합이 안 보이던 자리다.
         val other = fixtures.addMember(f.workspace)
         given().cookie(cookieName(), accessToken(other)).body(body).post(path).then().statusCode(201)
         given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(409)
@@ -185,7 +182,6 @@ class MeetingReviewControllerApiTest(
         assertThat(item.due).isEqualTo(LocalDate.parse("2026-09-18"))
         given().cookie(cookieName(), accessToken(f.user)).body(body).post(path).then().statusCode(409)
             .body("error.code", org.hamcrest.Matchers.equalTo("MEETING_REVIEW_CONFLICT"))
-        // 통과한 쓰기 둘만 남는다 — 막힌 CAS 쓰기 둘은 아무것도 안 만들었다.
         assertThat(get(f.userId, f.noteId).items).hasSize(2)
     }
 

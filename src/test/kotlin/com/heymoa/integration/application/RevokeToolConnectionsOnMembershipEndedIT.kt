@@ -86,7 +86,6 @@ class RevokeToolConnectionsOnMembershipEndedIT(
             .isNotNull()
     }
 
-    /** 동기 리스너다 — 같은 트랜잭션에서 해제되고, 그 트랜잭션이 롤백되면 해제도 되돌려진다. 커밋 뒤 리스너면 아래 첫 단언이 깨진다. */
     @Test
     fun `추방을 감싼 트랜잭션이 롤백되면 연동 해제도 함께 되돌려진다`() {
         val workspace = fixtures.workspace()

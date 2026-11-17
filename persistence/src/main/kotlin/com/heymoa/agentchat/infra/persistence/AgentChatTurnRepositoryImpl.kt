@@ -60,7 +60,6 @@ class AgentChatTurnRepositoryImpl(private val jpaRepository: AgentChatTurnJpaRep
         failureCode: TurnFailureCode?,
         now: Instant,
     ): Boolean {
-        // 승인 대기로는 실행에서만 간다. 대기 → 대기를 받으면 같은 카드의 정산이 카드까지의 행을 한 벌 더 만든다.
         val from = if (status == AgentChatTurnStatus.WAITING_APPROVAL) IN_PROGRESS_ONLY else AgentChatTurnStatus.LIVE
         return jpaRepository.settleIfLive(id, status, failureCode, now, from) > 0
     }

@@ -9,41 +9,17 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 역할 변경·추방·나가기가 공유하는 불변식 — **워크스페이스에 ADMIN이 최소 한 명**.
- *
- * 이것은 행 사이의 조건이라 유니크 인덱스로 표현되지 않는다(부분 유니크로 표현되는 것은 "최대
- * 한 명"이고 필요한 것의 반대다). 락 없이 개수만 세면 ADMIN 둘이 서로를 동시에 강등할 때 두
- * 트랜잭션이 각각 "2명"을 읽고 통과해 **ADMIN이 0명**이 된다. 그러면 초대도 역할 변경도 추방도
- * 할 수 없는 워크스페이스가 남고 앱 안에서는 복구할 방법이 없다.
- */
 @Component
 class WorkspaceMemberChangeHandler(
     private val workspaceRepository: WorkspaceRepository,
     private val workspaceMemberRepository: WorkspaceMemberRepository,
 ) {
 
-    /**
-     * 멤버십 변경을 워크스페이스 단위로 직렬화한다.
-     *
-     * **호출자는 이것을 권한 검사보다 먼저 불러야 한다.** 검사와 변경 사이에 다른 트랜잭션이
-     * 끼면 막으려던 레이스가 그대로 열린다.
-     *
-     * **트랜잭션 안에서만 부른다** — `Propagation.MANDATORY`로 강제한다. 트랜잭션 없이 부르면
-     * Spring Data가 리포지토리 호출마다 자체 트랜잭션을 열어 `select ... for no key update`가 이 함수
-     * 리턴 전에 커밋되고 락이 조용히 풀린다. 호출자가 트랜잭션을 안 열었으면 예외로 즉시 터뜨린다.
-     */
+    /** 트랜잭션 안에서만 부릅니다(`MANDATORY`). 밖에서 부르면 Spring Data 가 호출마다 트랜잭션을 열어 락이 이 함수가 돌아가기 전에 풀립니다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun lock(workspaceId: String): Workspace =
         workspaceRepository.findByIdForUpdate(workspaceId) ?: throw WorkspaceNotFoundException()
 
-    /**
-     * [member]가 ADMIN 자리에서 빠져도 ADMIN이 남는가. 마지막 한 명이면 거부한다.
-     *
-     * **호출자는 [member]의 역할을 바꾸기 전에 불러야 한다.** 첫 줄 가드가 `member.role`을 확인하는데,
-     * `changeRole()`이 이 값을 메모리상에서 즉시 바꾸기 때문이다. 변경 후에 부르면 가드가 통과해 검사가
-     * 조용히 건너뛰어지고, 결과적으로 ADMIN 0명 상태를 막지 못한다.
-     */
     fun requireAdminRemains(member: WorkspaceMember) {
         if (member.role != WorkspaceMemberRole.ADMIN) return
         val admins =

@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Clock
 
-/** 운영 명령 감사 기록(APP-1576). 추가 전용이라 엔티티 없이 JDBC 로 넣고 읽는다 — 명령 TX(JPA)에 같이 참여한다. */
 @Repository
 class BillingOperatorActionRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate, private val clock: Clock) :
     BillingOperatorActionRepository {

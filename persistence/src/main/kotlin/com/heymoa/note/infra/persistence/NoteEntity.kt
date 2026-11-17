@@ -14,7 +14,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 노트의 JPA 매핑이다. 규칙은 도메인 모델 [Note] 이 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "notes")
 class NoteEntity private constructor(
@@ -72,18 +71,12 @@ class NoteEntity private constructor(
     var contextBackground: String? = null
         protected set
 
-    /** 안건 목록 전체의 기준점이다. 노트 모델은 모르는 열이라 안건 저장소의 조건 없는 UPDATE 만 쓴다. */
     @Column(insertable = false, updatable = false)
     val agendaAsOfSequence: Long? = null
 
-    /**
-     * 회의 뒤 분석이 안건을 마지막으로 쓴 요청. [agendaAsOfSequence] 와 같이 안건 저장소만 쓴다. 배포 전 노트는
-     * 마이그레이션이 callback 을 받은 마지막 요청으로 채워 안건과 무관한 요청일 수 있으니, 있는지만 본다.
-     */
     @Column(insertable = false, updatable = false)
     val agendaAnalysisRequestId: String? = null
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. [projectId] 는 처음 저장할 때만 쓰인다. */
     fun reflect(note: Note) {
         title = note.title
         meetingStatus = note.meetingStatus

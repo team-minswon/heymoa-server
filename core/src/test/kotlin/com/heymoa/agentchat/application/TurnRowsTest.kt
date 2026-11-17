@@ -14,10 +14,6 @@ import io.mockk.verify
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Instant
 
-/**
- * payload 는 heymoa-ai 가 보낸 것이라 서버가 값을 통제하지 못한다. 계약을 벗어난 프레임에서 어떤 행이
- * 생기고 안 생기는지를 못박는다. 승인 row 를 실제로 읽고 쓰는 길은 [ToolApprovalsIT] 가 덮는다.
- */
 class TurnRowsTest :
     DescribeSpec({
         val chatId = "0K9GVJT2C4AP1"
@@ -71,7 +67,6 @@ class TurnRowsTest :
 
         describe("resolved 의 승인이 다른 챗 것이면") {
             it("이 챗의 row 로 취급하지 않고 행만 만든다") {
-                // chatId 검사가 없으면 챗 A 의 스트림이 챗 B 의 승인을 확정한다.
                 every { repository.findById(approvalId) } returns approval(ToolApprovalStatus.PENDING, "0K9GVJT2C4AP9")
 
                 val row = rowOf("tool_approval_resolved", """{"approvalId":"$approvalId","decision":"APPROVED"}""")

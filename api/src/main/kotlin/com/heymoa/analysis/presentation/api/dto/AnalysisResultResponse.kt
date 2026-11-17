@@ -6,23 +6,15 @@ import com.heymoa.analysis.domain.MeetingItemKind
 
 data class AnalysisResultResponse(
     val analysisId: String,
-    /**
-     * 지금 분석이 돌고 있나. **성공본이 있으면 `retry` 쪽, 첫 분석이면 이 응답 자신의 `status`** 라
-     * 화면이 매번 둘을 가르면 한쪽을 빠뜨린다. 서버가 한 값으로 답한다.
-     */
+    /** 지금 분석이 도는지. 성공본이 있으면 `retry` 쪽, 첫 분석이면 이 응답의 `status` 를 서버가 한 값으로 답합니다. */
     val analysisRunning: Boolean,
     val noteId: String,
     val status: AnalysisJobStatus,
-    /** SUCCEEDED면 `OVERVIEW → ACTION_ITEM → DECISION` 세 섹션, 그 밖에는 빈 배열. */
+    /** SUCCEEDED 면 `OVERVIEW → ACTION_ITEM → DECISION` 세 섹션, 그 밖에는 빈 배열입니다. */
     val sections: List<SectionResponse>,
     val errorCode: String?,
     val errorMessage: String?,
-    /**
-     * 이 요약보다 나중에 시도된 재요약의 상태 (APP-421). 없으면 `null`.
-     *
-     * 요약 본문은 언제나 마지막 성공본 하나다. 이 값은 그 위에 「다시 만드는 중」·「다시
-     * 만들지 못했습니다」 한 줄을 만들 뿐 **내용을 싣지 않는다.**
-     */
+    /** 이 요약보다 나중에 시도된 재요약의 상태입니다. 없으면 null 이고 내용은 싣지 않습니다. */
     val retry: RetryResponse? = null,
 ) {
     data class RetryResponse(

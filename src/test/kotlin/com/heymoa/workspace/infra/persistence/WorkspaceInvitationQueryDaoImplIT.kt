@@ -23,7 +23,6 @@ class WorkspaceInvitationQueryDaoImplIT(
         val workspaceId = requireNotNull(workspace.id)
         val inviterId = requireNotNull(fixtures.user("관리자").id)
         val firstInviteeId = requireNotNull(fixtures.user("첫째").id)
-        // 이 이메일만 아래에서 단언하므로 값을 고정한다. 나머지는 UUID 기본값으로 충분하다.
         val secondInviteeId = requireNotNull(fixtures.user("둘째", "second@heymoa.com").id)
         val declinedInviteeId = requireNotNull(fixtures.user("거절자").id)
 

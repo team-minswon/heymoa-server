@@ -8,7 +8,6 @@ import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
-/** 몇 번째 홉에서 닿았는지가 붙은 관계. 근거는 싣지 않는다 — 필요하면 항목 상세가 낸다. */
 data class TraversedRelationResponse(
     val hop: Int,
     val id: String,
@@ -39,7 +38,6 @@ data class TraversedRelationResponse(
     }
 }
 
-/** 돌려준 관계의 끝점 항목. 근거는 싣지 않는다. */
 data class TraversedItemResponse(
     val reference: ApprovedKnowledgeReferenceResponse,
     val kind: ProposalKind,
@@ -62,10 +60,7 @@ data class TraversedItemResponse(
     }
 }
 
-/**
- * `truncated` 는 이어 받을 페이지가 있다는 뜻이 아니라 요청이 과했다는 신호다. 이어 읽기 커서를
- * 두지 않으므로 부르는 쪽이 확장할 항목을 줄이거나 홉을 낮춰 다시 부른다.
- */
+/** `truncated` 는 이어 받을 페이지가 있다는 뜻이 아니라 요청이 과했다는 신호입니다. 항목을 줄이거나 홉을 낮춰 다시 부릅니다. */
 data class ProjectKnowledgeRelationsResponse(
     val approvalVersion: Long,
     val relations: List<TraversedRelationResponse>,

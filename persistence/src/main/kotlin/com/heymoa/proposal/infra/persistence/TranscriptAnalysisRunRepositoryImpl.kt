@@ -21,10 +21,6 @@ class TranscriptAnalysisRunRepositoryImpl(
         now = clock.instant(),
     ) == 1
 
-    /**
-     * 저장된 행을 읽어 종결·발행 값을 반영한다. 행은 [saveIfAbsent] 가 먼저 넣으므로 없으면 호출 순서 오류다.
-     * 같은 트랜잭션에서 이미 잠가 읽은 행이면 그 인스턴스를 그대로 갱신하고, 잠금은 그대로다.
-     */
     override fun save(run: TranscriptAnalysisRun): TranscriptAnalysisRun {
         val entity = requireNotNull(jpaRepository.findByIdOrNull(run.id)) { "run 이 없습니다: id=${run.id}" }
         entity.reflect(run)

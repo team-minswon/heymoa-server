@@ -12,18 +12,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.web.client.RestClient
 
-/**
- * provider OAuth2 토큰 교환을 **실제 소켓**으로 검증한다.
- *
- * 지키는 것은 셋이다 — 실제 소켓을 타는 것, form 인코딩과 필드가 그대로 나가는 것, 4xx와 빈
- * 본문이 `OAuthExchangeException`으로 감싸지는 것. 응답만 enqueue하고 넘어가지 않고
- * `takeRequest()`로 도착한 요청을 단언한다.
- *
- * **APP-217(h2c 업그레이드로 첫 요청 본문 유실)의 재발 방지는 여기서 하지 않는다.** 이 테스트는
- * 프로덕션의 request factory를 태우지 않고(생짜 `RestClient.builder()`를 쓴다), 실제 상대인
- * Linear·GitHub는 HTTPS라 ALPN으로 협상하므로 h2c 대상이 아니다. 평문 대상인 heymoa-ai 는
- * `HeymoaAiClientConfig` 의 HTTP/1.1 고정 factory 를 쓴다.
- */
 class OAuthTokenClientIT {
     private lateinit var server: MockWebServer
 
@@ -92,7 +80,6 @@ class OAuthTokenClientIT {
         assertThatThrownBy { client().exchangeAuthorizationCode(ToolProvider.LINEAR, "bad") }
             .isInstanceOf(OAuthExchangeException::class.java)
 
-        // 4xx 경로도 요청은 나갔다. 본문이 비어서 받은 400을 "provider가 거절했다"로 읽지 않게 한다.
         assertThat(server.takeRequest().body.readUtf8()).contains("code=bad").contains("client_id=linear-client")
     }
 

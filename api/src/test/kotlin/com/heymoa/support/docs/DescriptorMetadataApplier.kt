@@ -103,7 +103,6 @@ internal object DescriptorMetadataApplier {
         }
     }
 
-    // optional은 required에서 제거하되, contractRequired면 snippet상 optional이어도 schema에서는 required를 보장한다.
     private fun applyRequiredness(schema: ObjectNode, descriptor: DescriptorMetadata) {
         val contractRequired = descriptor.attributes.path(DocsAttribute.CONTRACT_REQUIRED).asBoolean(false)
         when {
@@ -182,11 +181,7 @@ internal object DescriptorMetadataApplier {
         if (schema.path("format").asString() in setOf("int32", "int64")) schema.put("type", "integer")
     }
 
-    /**
-     * 배열 원소 스키마를 통째로 다시 쓴다. restdocs-api-spec 은 예시 payload 만 보고
-     * `items` 를 `oneOf[object|boolean|string|number]` 로 만드는데, 그대로 두면 생성
-     * 클라이언트가 `unknown[]` 을 만들어 **런타임이 거부하는 값을 타입이 통과시킨다.**
-     */
+    /** restdocs-api-spec 은 배열 `items` 를 `oneOf[object|boolean|string|number]` 로 만들어 생성 클라이언트가 `unknown[]` 이 됩니다. 통째로 다시 씁니다. */
     private fun applyItemSchema(schema: ObjectNode, attributes: JsonNode) {
         if (!attributes.has(DocsAttribute.ITEM_TYPE)) return
         val items = jsonMapper.createObjectNode()
@@ -194,9 +189,7 @@ internal object DescriptorMetadataApplier {
         copyAttribute(attributes, DocsAttribute.ITEM_PATTERN, items, "pattern")
         copyAttribute(attributes, DocsAttribute.ITEM_EXAMPLE, items, "example")
         copyAttribute(attributes, DocsAttribute.ITEM_ENUM, items, "enum")
-        // 응답 필드는 descriptor 타입이 이미 array 를 준다. **query 파라미터는 못 준다** —
-        // restdocs-api-spec 의 parameter 타입에 array 가 없어서, 반복 파라미터가 단일 문자열로
-        // 생성되고 계약을 읽는 쪽이 목록을 표현할 수 없게 된다.
+        // restdocs-api-spec 의 parameter 타입에 array 가 없어 반복 query 파라미터가 단일 문자열로 생성됩니다.
         schema.put("type", "array")
         schema.set("items", items)
     }
@@ -231,8 +224,6 @@ internal object DescriptorMetadataApplier {
             parameter.put("required", location == "path" || !descriptor.optional)
             val schema = parameter.objectNode("schema")
             applyAttributes(schema, descriptor)
-            // 반복 query 파라미터는 `a=1&a=2` 로 나간다. 기본값과 같지만 계약에 적어야 생성기가
-            // 배열을 그 형태로 직렬화한다.
             if (schema.path("type").asString() == "array" && location == "query") {
                 parameter.put("style", "form")
                 parameter.put("explode", true)

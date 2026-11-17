@@ -63,7 +63,6 @@ class RevokeWorkspaceAgentDelegationServiceIT(
             .isEqualTo(AgentDelegationRevokeReason.USER)
     }
 
-    /** 만료는 시계를 돌릴 수 없어 만료 시각을 지난 값으로 바꿔 만든다. 관리자 회수는 만료된 위임을 회수로 덮지 않는다. */
     @Test
     fun `만료된 위임은 끊지 않아 만료 상태가 그대로다`() {
         val workspace = fixtures.workspace()

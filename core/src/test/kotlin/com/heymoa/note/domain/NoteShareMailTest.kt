@@ -48,7 +48,6 @@ class NoteShareMailTest :
                     workspaceId = "W",
                     requestedBy = "U",
                     noteTitle = "Q4/계획: \"최종\"",
-                    // KST 로는 다음 날
                     meetingAt = Instant.parse("2026-10-15T16:00:00Z"),
                     objectKey = "share-mails/x.pdf",
                     fileSha256 = "0".repeat(64),

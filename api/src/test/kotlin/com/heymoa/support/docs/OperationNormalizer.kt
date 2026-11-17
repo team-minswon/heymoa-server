@@ -52,9 +52,6 @@ internal object OperationNormalizer {
         val normalizedId = currentId.removeSuffix("_").replace(documentSuffix, "")
         operation.put("operationId", normalizedId)
 
-        // heymoa-ai 전용 내부 경로는 쿠키가 아니라 X-Internal-Token으로 인증한다. 경로 접두사로
-        // 판정하고 publicOperations보다 **먼저** 보는 이유: InternalTokenAuthenticationFilter도
-        // 접두사로 걸리므로, 목록에 넣고 빼는 것으로 계약이 실제 인증과 어긋나면 안 된다.
         val internal = key.path.startsWith(INTERNAL_PATH_PREFIX)
         when {
             internal -> operation.putArray("security").addObject().putArray("internalToken")
@@ -112,10 +109,6 @@ internal object OperationNormalizer {
             normalizeExampleKeys(response)
         }
 
-        // 공통 401("인증이 필요합니다")은 보호 operation에만 붙인다. **public operation에 남아
-        // 있는 401은 지우지 않는다** — 공통 401은 위 분기에서만 추가되므로, 여기 있는 401은
-        // DocsTest가 실제로 문서화한 것이다. 지우면 /v1/auth/refresh의 INVALID_REFRESH_TOKEN처럼
-        // 인증 자체가 유스케이스인 경로의 실패 응답이 계약에서 통째로 사라진다 (APP-347).
         if (protected) {
             responses.putObject("401").put("${'$'}ref", "#/components/responses/Unauthorized")
         }

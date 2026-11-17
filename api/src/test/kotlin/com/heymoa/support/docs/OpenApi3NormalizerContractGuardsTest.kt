@@ -13,7 +13,6 @@ class OpenApi3NormalizerContractGuardsTest {
     lateinit var tempDir: Path
 
     private companion object {
-        // restdocs-api-spec이 schema 이름을 못 찾으면 경로 + 해시로 지어낸다 (v1-workspaces-...-1055786918).
         private val GENERATED_SCHEMA_NAME = Regex(".*\\d{6,}$").toPattern()
     }
 
@@ -91,18 +90,6 @@ class OpenApi3NormalizerContractGuardsTest {
             .allSatisfy { name -> assertThat(name).doesNotMatch(GENERATED_SCHEMA_NAME) }
     }
 
-    /**
-     * ★ **지어낸 스키마 이름이 남으면 생성이 멈춘다.**
-     *
-     * 위 검사는 자기가 만든 fixture만 본다 — 그래서 실제 계약에 해시 둘이
-     * (`v1-agent-chats-chatId-messages-…`, `v1-notes-noteId-speakers-label-…`)
-     * 남아 있는 동안에도 초록이었다. **판정을 생성기 안으로 옮겨야** 실제 계약을 본다.
-     *
-     * 이름이 없으면 계약을 읽는 쪽이 그 이름으로 타입을 만들고, 경로가 바뀌면 이름도
-     * 같이 바뀐다. 조용히 넘기는 것보다 여기서 멈추는 쪽이 싸다.
-     */
-    // 이름만 참조하고 스키마를 안 심으면 계약 파일은 멀쩡해 보인다. 깨지는 곳은 읽는 쪽이고,
-
     @Test
     fun `정의 없는 스키마를 참조하면 계약 생성을 멈춘다`() {
         val source = tempDir.resolve("openapi3.yaml")
@@ -174,8 +161,6 @@ class OpenApi3NormalizerContractGuardsTest {
             .hasMessageContaining("requestSchema")
     }
 
-    // 계약 전체에서 properties가 없는 `type: object`를 찾는다. 클라이언트 생성기가 이걸
-    // `{ [key: string]: unknown }`으로 만들어 타입이 사실상 사라지므로 한 건도 남으면 안 된다.
     private fun bareObjectPaths(node: JsonNode, path: String): List<String> = when {
         node.isObject -> {
             val self = if (

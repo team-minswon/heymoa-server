@@ -34,9 +34,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
 import java.util.concurrent.TimeUnit
 
-/**
- * 범위·다시 읽기를 본다. ai 는 대상마다 병렬로 불려 도착 순서가 정해지지 않으므로 경로로 답을 고른다. 답이 없는 경로는 503 이다.
- */
 class SearchAgentKnowledgeServiceIT(
     private val search: SearchAgentKnowledgeService,
     private val fixtures: Fixtures,
@@ -50,7 +47,6 @@ class SearchAgentKnowledgeServiceIT(
     private val tx = TransactionTemplate(transactionManager)
     private val server get() = MockServers.ai
 
-    /** 경로 → 응답 본문. ai 의 결과 모양 그대로다(`rank` 는 준 순서). */
     private fun answer(vararg routes: Pair<String, Any>) {
         val bodies = routes.associate { (target, value) -> "/internal/v1/$target/search" to value }
         server.dispatcher = object : Dispatcher() {
@@ -127,7 +123,6 @@ class SearchAgentKnowledgeServiceIT(
             .isInstanceOf(NoteNotFoundException::class.java)
         assertThatThrownBy { run(f, query(projectId = foreign.projectId)) }
             .isInstanceOf(ProjectNotFoundException::class.java)
-        // 같은 워크스페이스라도 준 프로젝트의 회의가 아니면 없는 회의다
         assertThatThrownBy { run(f, query(projectId = otherProject, meetingIds = listOf(f.noteId))) }
             .isInstanceOf(NoteNotFoundException::class.java)
         assertThat(requests()).isEmpty()
@@ -151,7 +146,6 @@ class SearchAgentKnowledgeServiceIT(
         assertThat(sent.getValue("knowledge")["projectIds"] as List<*>).containsExactly(f.projectId)
     }
 
-    /** ai 는 빈 범위를 400 으로 거절한다. 노트 없는 프로젝트의 노트 대상은 묻지 않고 비어 있다. */
     @Test
     fun `노트가 없는 프로젝트는 노트 대상을 묻지 않고 빈 결과다`() {
         val f = fixtures.memberWithNote()
@@ -190,7 +184,6 @@ class SearchAgentKnowledgeServiceIT(
         assertThat(result.meetingTitles).containsOnlyKeys(f.noteId)
     }
 
-    /** ai 조각은 시작 시각과 본문만 준다. 같은 시각의 앞 발화 ID 를 뒤 발화 본문에 붙이면 따라간 원문이 다르다. */
     @Test
     fun `같은 시각에 시작하는 발화가 여럿이면 조각의 앞머리 본문으로 고르고 못 고르면 뺀다`() {
         val f = fixtures.memberWithNote()

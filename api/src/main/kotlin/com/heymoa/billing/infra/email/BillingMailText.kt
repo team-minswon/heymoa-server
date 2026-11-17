@@ -4,12 +4,7 @@ import com.heymoa.shared.domain.Language
 import java.text.NumberFormat
 import java.util.Locale
 
-/**
- * 결제 완료·환불 완료(APP-1560)·결제 미승인(APP-1600)·갱신 미승인(APP-1623) 메일의 문구 전부. 메일 언어마다 한 벌이고 템플릿·평문은 이 값만 그린다 — 문구를 고칠 때는 이 파일 하나만 본다.
- * 환불 반영까지 걸리는 날수처럼 우리가 정하지 않은 것은 단정하지 않는다.
- */
 object BillingMailText {
-    /** 결제 완료 문구 한 벌. */
     class Completed(
         val title: String,
         val heading: String,
@@ -24,13 +19,12 @@ object BillingMailText {
         val testNotice: String,
         val receiptLabel: String,
         val termsLabel: String,
-        /** 문장 단위. 메일 앱이 낱말 중간에서 줄을 가르지 않게 문장마다 한 덩어리로 그린다. */
+        /** 메일 앱이 낱말 중간에서 줄을 가르지 않게 문장마다 한 덩어리로 그립니다. */
         val autoRenew: List<String>,
         val actionLabel: String,
         val amount: (Long) -> String,
     )
 
-    /** 환불 완료 문구 한 벌. */
     class Refunded(
         val title: String,
         val heading: String,
@@ -47,7 +41,6 @@ object BillingMailText {
         val amount: (Long) -> String,
     )
 
-    /** 결제 미승인 문구 한 벌. 본문은 [paragraphs] 세 문장을 차례로 그린다. */
     class NotApproved(
         val title: String,
         val heading: String,
@@ -61,10 +54,6 @@ object BillingMailText {
         val amount: (Long) -> String,
     )
 
-    /**
-     * 갱신 미승인 문구 한 벌(APP-1623). 본문 [paragraphs] 는 카드 재등록 기한(KST 로 적은 시각)과 등록된 카드로 자동 재시도가 예약됐는지
-     * (APP-1629)를 받아 문장을 만든다.
-     */
     class Declined(
         val title: String,
         val heading: String,
@@ -78,10 +67,6 @@ object BillingMailText {
         val amount: (Long) -> String,
     )
 
-    /**
-     * 결제 메일 맨 아래 판매자 정보(전자상거래법 표시 사항). 빈 값은 그 항목을 그리지 않는다.
-     * 값은 사업자등록증 기준, web `lib/business-info.ts` 와 같이 고친다.
-     */
     class Seller(
         val name: String,
         val owner: String,
@@ -94,7 +79,6 @@ object BillingMailText {
         fun values() = listOf(name, owner, registration, mailOrder, address, phone, email)
     }
 
-    /** 문의 한 줄과 판매자 정보 제목·`라벨 to 값` 줄. 영어 메일도 값은 한국어 그대로다. */
     class SellerInfo(val inquiry: String, val heading: String, val rows: List<Pair<String, String>>)
 
     val SELLER = Seller(
@@ -109,7 +93,6 @@ object BillingMailText {
 
     private const val INQUIRY_EMAIL = "team.minswon@gmail.com"
 
-    // 라벨은 web 푸터(`landing.footer.business`)와 같은 낱말이고 순서는 Seller.values() 와 같다
     private val KO_SELLER_LABELS = listOf("상호", "대표자", "사업자등록번호", "통신판매업 신고번호", "주소", "전화", "전자우편")
     private val EN_SELLER_LABELS = listOf(
         "Company",
@@ -135,7 +118,6 @@ object BillingMailText {
         )
     }
 
-    /** 평문 메일 끝에 붙이는 덩어리. 앞에 빈 줄 하나를 둔다. */
     fun sellerText(language: Language): String {
         val info = seller(language)
         return (listOf("", info.inquiry, "", info.heading) + info.rows.map { "${it.first}: ${it.second}" })

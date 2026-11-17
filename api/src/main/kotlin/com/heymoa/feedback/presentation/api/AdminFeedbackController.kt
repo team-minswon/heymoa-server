@@ -20,16 +20,11 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 
-/**
- * 운영자 전용 문의 목록·답변 등록(APP-1398·APP-1615). 운영자만 부르고, 아니면 없는 경로와 같은 404 다 — 본문 검증보다 먼저
- * `OperatorAccessInterceptor` 가 가른다. 답변은 `scripts/answer-feedback.sh` 로 부른다. 답변이 하나뿐이라 `PUT` 이고 다시 부르면 고친다.
- */
 @RestController
 class AdminFeedbackController(
     private val registerFeedbackAnswerService: RegisterFeedbackAnswerService,
     private val listAdminFeedbacksService: ListAdminFeedbacksService,
 ) {
-    /** 전체 문의를 접수 최신순으로. [answered] 로 답한 것·안 한 것만 거른다. 커서는 둘을 함께 보낸다 — 하나만 오면 처음부터다. */
     @GetMapping("/v1/admin/feedbacks")
     fun listFeedbacks(
         @AuthenticationPrincipal principal: UserPrincipal,

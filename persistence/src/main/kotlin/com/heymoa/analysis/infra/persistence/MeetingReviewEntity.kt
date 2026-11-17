@@ -13,10 +13,6 @@ import jakarta.persistence.OneToMany
 import jakarta.persistence.OrderBy
 import jakarta.persistence.Table
 
-/**
- * 회의 검토본의 JPA 매핑이다. 규칙은 도메인 모델 [MeetingReview] 가 갖고, 여기는 항목 컬렉션의 조기 로딩·cascade·고아 제거·정렬을 안다.
- * 판 확인은 `@Version` 이 아니라 모델의 `requireVersion` 이 한다.
- */
 @Entity
 @Table(name = "meeting_reviews")
 class MeetingReviewEntity private constructor(@Column(length = 13, updatable = false) val noteId: String?) :
@@ -38,10 +34,6 @@ class MeetingReviewEntity private constructor(@Column(length = 13, updatable = f
     @OrderBy("itemId ASC")
     protected val records: MutableList<MeetingReviewItemEntity> = mutableListOf()
 
-    /**
-     * 모델의 판·확정·항목을 옮긴다. 모델에서 빠진 항목은 컬렉션에서 빼 고아 제거로 지우고, 새 항목은 끝에 더해 cascade 로
-     * 저장하며, 남은 항목은 값만 반영한다.
-     */
     fun reflect(review: MeetingReview) {
         revision = review.revision
         approvalId = review.approvalId

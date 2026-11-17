@@ -23,7 +23,6 @@ class ToolApprovalGateTest :
                 ToolApprovalGate.checkApproval(approval(), CHAT, OWNER) shouldBe Verdict.OK
             }
 
-            // 404 가 403 보다 먼저다 — 없는 승인에 403 을 주면 존재가 새어 나간다.
             it("승인이 없으면 소유자가 달라도 404 다") {
                 ToolApprovalGate.checkApproval(null, CHAT, STRANGER) shouldBe Verdict.NOT_FOUND
             }

@@ -6,7 +6,6 @@ import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/** 사람의 노트 제목 수정이 **저장되는지** 봅니다. 모델은 변경 감지로 저장되지 않으므로 다시 읽어 확인합니다. */
 class UpdateNoteServiceIT(
     private val updateNote: UpdateNoteService,
     private val notes: NoteRepository,

@@ -7,16 +7,6 @@ import java.util.Base64
 
 data class IssuedAgentToken(val token: String, val digest: String, val hint: String)
 
-/**
- * 개인 토큰을 발급·해싱한다. 원문은 만드는 응답 한 번에만 실리고 DB·로그에는 digest 와 앞자리만 남는다 —
- * 초대 토큰([com.heymoa.workspace.application.InvitationTokenCodec])과 같은 방식이다.
- *
- * 앞에 [PREFIX] 를 붙여 유출 스캐너와 사람이 HeyMoa 토큰인 줄 알아보게 한다. [hint] 는 접두어와 무작위
- * 몇 글자라 원문을 다시 만들 수 없다.
- *
- * OAuth access 토큰(APP-886)과 refresh 토큰(APP-887)도 같은 무작위 값에 [OAUTH_PREFIX]·[OAUTH_REFRESH_PREFIX] 를
- * 붙여 만든다. 저장은 SAS 인가 기록이 같은 [digest] 로 하고, `/mcp` 는 접두어로 어느 쪽에서 찾을지 가른다.
- */
 @Component
 class AgentTokenCodec {
     private val random = SecureRandom()

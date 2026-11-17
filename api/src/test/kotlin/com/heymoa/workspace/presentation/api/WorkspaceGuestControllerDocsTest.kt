@@ -178,7 +178,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
         every { getWorkspaceGuestsService(DocsFixtures.WORKSPACE_ID, DocsFixtures.MEMBER_ID) } returns
             WorkspaceGuestListPage(emptyList(), 0, false, null)
 
-        // 빈 상태는 오류가 아닙니다. 한 명도 없는 것이 정상이라 화면이 오류로 그리면 안 됩니다.
         performList()
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.guests").isEmpty)
@@ -583,7 +582,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
         performLink("link-preview")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.changedNoteCount").value(CHANGED_COUNT))
-            // **모든 회의가 합쳐진다** (V41). 건너뛰기가 없어져 임시 참여자도 늘 사라진다
             .andDo(
                 document(
                     identifier = "previewWorkspaceGuestLink_Success",
@@ -657,7 +655,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
             .andDo(linkErrorDocument("WorkspaceMemberNotFoundException"))
     }
 
-    /** 삭제되었거나 다른 워크스페이스의 임시 참여자다. 화면이 목록을 다시 읽어야 하는 자리다. */
     @Test
     @WithMockMember
     fun `없는 임시 참여자는 연동할 수 없다`() {
@@ -669,11 +666,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
             .andDo(linkErrorDocument("WorkspaceGuestNotFoundException"))
     }
 
-    /**
-     * **회의를 잠그는 사이 그 사람이 다른 회의에 추가됐다.** 그 회의는 계획 밖이라 잠기지
-     * 않았고, 여기서 더 잠그면 `임시 참여자 → 회의` 순서가 되어 참여자 전체 교체와 엇갈린다.
-     * 물러나고 다시 부르게 한다 — **화면은 실패가 아니라 재시도로 다뤄야 하는 자리다.**
-     */
     @Test
     @WithMockMember
     fun `연동 중에 회의가 늘면 다시 시도하게 한다`() {
@@ -684,11 +676,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.error.code").value("CONCURRENT_GUEST_LINK"))
             .andDo(linkErrorDocument("ConcurrentGuestLinkException"))
     }
-
-    // ── 미리보기의 오류 ──────────────────────────────────────────────────────
-    //
-    // **실행과 같은 문지기를 지난다.** 미리보기만 통과하고 실행에서 막히면 사람이 확인한 것과
-    // 일어나는 일이 어긋나는데, 연동은 되돌릴 수 없어 그 대조가 유일한 사후 확인이다.
 
     @Test
     @WithMockMember
@@ -770,7 +757,6 @@ class WorkspaceGuestControllerDocsTest : AbstractDocsTest() {
         DocsFixtures.OTHER_MEMBER_ID,
     )
 
-    /** **모든 회의가 합쳐진다** (V41) - 건너뛰는 회의가 없어 목록도 하나뿐이다. */
     private fun linkResult() = GuestLinkResult(
         changedNoteCount = CHANGED_COUNT,
         changedNotes = listOf(GuestLinkNote(DocsFixtures.NOTE_ID, DocsFixtures.NOTE_TITLE)),

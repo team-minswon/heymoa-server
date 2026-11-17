@@ -22,10 +22,6 @@ import java.time.ZoneOffset
 
 private const val NOTE_ID = "0HZX2K7M9Q4AB"
 
-/**
- * 콜백이 끝내 안 온 요청의 만료만 본다. 행을 고르는 쿼리와 나머지 갈래는 [ReadMeetingAnalysisFlowHandlerIT] 가 본다 —
- * 그쪽은 시계가 진짜라 30분 뒤를 만들 수 없다.
- */
 class ReadMeetingAnalysisFlowHandlerTest :
     DescribeSpec({
         val timeout = Duration.ofMinutes(30)
@@ -42,7 +38,6 @@ class ReadMeetingAnalysisFlowHandlerTest :
 
         fun failed(region: String) = """{"region":"$region","status":"FAILED","error":{"code":"MODEL","message":"x"}}"""
 
-        // 저장 전 요청의 생성 시각은 EPOCH 다. 시계를 거기서부터 민다
         fun flowAt(elapsed: Duration, callback: String? = null, rejected: Boolean = false): MeetingAnalysisFlowStatus {
             val legacy = mockk<AnalysisJobQueryDao> { every { findLatestResultByNoteId(NOTE_ID) } returns null }
             val reviews = mockk<MeetingReviewRepository> { every { findByNoteId(NOTE_ID) } returns null }
@@ -70,7 +65,6 @@ class ReadMeetingAnalysisFlowHandlerTest :
             return handler(NOTE_ID)
         }
 
-        // 요청 행이 없는 노트. 종료한 지 [sinceEnd] 가 지난 시각에 조회한다
         fun flowWithoutRequest(
             autoRequest: Boolean,
             sinceEnd: Duration,
@@ -135,7 +129,6 @@ class ReadMeetingAnalysisFlowHandlerTest :
             it("종료 시각이 시계 어긋남으로 한참 미래면 틈을 늘리지 않고 요청 전이다") {
                 flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ofMinutes(-10)) shouldBe
                     MeetingAnalysisFlowStatus.NOT_REQUESTED
-                // 태스크 사이의 작은 어긋남은 틈 안으로 본다
                 flowWithoutRequest(autoRequest = true, sinceEnd = Duration.ofMillis(-200)) shouldBe
                     MeetingAnalysisFlowStatus.ANALYZING
             }

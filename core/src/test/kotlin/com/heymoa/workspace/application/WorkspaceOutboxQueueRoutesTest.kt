@@ -13,10 +13,6 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
 
-/**
- * 초대 메일 줄이 **무엇을 어디로** 보내는지만 본다. 보낸 뒤의 일은 [InvitationEmailConsumerIT] 가
- * 본다 -- 둘 사이는 큐이고 이 검사는 그것을 안 건넌다.
- */
 class WorkspaceOutboxQueueRoutesTest :
     DescribeSpec({
         describe("아웃박스 행을 발행하면") {
@@ -36,7 +32,6 @@ class WorkspaceOutboxQueueRoutesTest :
                     it.eventType == event.eventType
                 }.dispatch(event)
 
-                // **큐 이름이 아니라 논리 이름이다.** 실제 이름은 설정이 소유한다
                 sent.captured.destination shouldBe Destination.OUTBOUND
                 sent.captured.groupKey shouldBe "0HZX2K7M9Q4WS"
                 sent.captured.message.eventId shouldBe 42L

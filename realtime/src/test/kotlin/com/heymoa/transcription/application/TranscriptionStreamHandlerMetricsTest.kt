@@ -13,7 +13,6 @@ import io.mockk.verify
 internal class TranscriptionStreamHandlerMetricsTest :
     TranscriptionStreamHandlerSpec({
         describe("지표는") {
-            // SLO 재부착 끊김 ≤3초. 대시보드가 부착 줄의 disconnectedMs 를 regexp 로 뽑던 값이다
             it("다시 붙으면 브라우저가 알린 끊김을 까닭별로 재고 첫 부착은 끊김이 아니라 안 잰다") {
                 MeterCapture().use { meters ->
                     fixture().attach(report = ReconnectReport.INITIAL)
@@ -33,8 +32,6 @@ internal class TranscriptionStreamHandlerMetricsTest :
                 }
             }
 
-            // td:44 드레인 재부착은 소켓을 살린 채 옮기라고 해 브라우저가 알린 끊김이 늘 0 이었다. 사용자는 1.0초를 기다렸다 —
-            // 새 소켓을 열고 이 서버가 대조·부착을 마쳐 connected 를 낼 때까지다
             it("재부착 체감 시간은 브라우저가 알린 끊김에 이 서버에서 소켓이 열린 뒤 connected 까지를 더한다") {
                 MeterCapture().use { meters ->
                     val clock = MutableClock()
@@ -53,7 +50,6 @@ internal class TranscriptionStreamHandlerMetricsTest :
                 }
             }
 
-            // 타이머는 첫 기록에서 계열이 태어나 새 태스크의 첫 재부착을 increase() 가 못 센다. SLO 비율은 0 으로 미리 낸 카운터로 본다
             it("재부착 체감 시간이 3초 안이면 SLO 를 지킨 것으로, 넘으면 놓친 것으로 센다") {
                 MeterCapture().use { meters ->
                     val clock = MutableClock()
@@ -160,7 +156,6 @@ internal class TranscriptionStreamHandlerMetricsTest :
                         ),
                     )
                     utterance(100)
-                    // 받은 소리(200ms) 뒤에 끝난 발화는 그 끝을 실은 조각이 없어 안 잰다. 어느 조각에서 재는지는 ChunkRouterTest 가 본다
                     utterance(5_000)
 
                     meters.timerCount("transcription.final.latency") shouldBe 1

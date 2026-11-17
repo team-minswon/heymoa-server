@@ -13,7 +13,6 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** 운영자 사용자 목록의 항목별 값·탈퇴 제외·정렬·쪽 경계를 실제 DB 로 본다(APP-1615). 뜻은 재방문 메일 대상 쿼리와 같다. */
 class AdminUserDaoImplIT(
     private val dao: AdminUserDao,
     private val fixtures: Fixtures,
@@ -65,10 +64,8 @@ class AdminUserDaoImplIT(
         val project = fixtures.project(other)
         startedAt(requireNotNull(fixtures.endedNote(project, starter).id), 10)
         startedAt(requireNotNull(fixtures.endedNote(project, starter).id), 20)
-        // 시작 시각이 없는 회의는 세지 않는다
         startedAt(requireNotNull(fixtures.endedNote(project, starter).id), null)
 
-        // 나중에 만든 세션보다 먼저 만든 세션이 더 늦게 쓰였다 — 로그인과 활동을 따로 센다
         loginSession("0SESSION00001", member, createdHours = 5, updatedHours = 30)
         loginSession("0SESSION00002", member, createdHours = 8, updatedHours = 9)
         settings.saveMutes(member, muteAll = false, muteEmail = true)
@@ -132,7 +129,6 @@ class AdminUserDaoImplIT(
 
         assertThat(first.map { it.userId } + second.map { it.userId }).containsExactlyElementsOf(expected)
         assertThat(rest).isEmpty()
-        // 시험 공간 목록이 비어도 질의가 깨지지 않고 아무도 시험 공간 소속이 아니다
         assertThat(first.none { it.testWorkspaceMember }).isTrue()
     }
 }

@@ -78,8 +78,6 @@ class RefreshTokensServiceTest :
                 val result = service(RefreshTokensCommand("raw-token", "127.0.0.1", "test-agent"))
 
                 result.accessToken shouldBe "next-access-token"
-                // 받은 원문을 그대로 돌려줘야 컨트롤러가 같은 값으로 Max-Age 만 민다. 이 응답이
-                // 사라져도 브라우저가 든 쿠키는 여전히 이 세션이다.
                 result.refreshToken shouldBe "raw-token"
                 session.token shouldBe "current-hash"
                 session.ipAddress shouldBe "127.0.0.1"
@@ -95,7 +93,6 @@ class RefreshTokensServiceTest :
 
                 service(RefreshTokensCommand("raw-token", null, null))
 
-                // 지우면 그 전에 다른 탭이 보낸 직전 값 요청이 뒤늦게 도착해 401 로 끝난다.
                 session.previousToken shouldBe "previous-hash"
             }
 
@@ -119,7 +116,6 @@ class RefreshTokensServiceTest :
                 result.accessToken shouldBe "next-access-token"
                 result.refreshToken shouldBe "stale-token"
                 session.token shouldBe "current-hash"
-                // 이 브라우저가 든 것은 직전 값이다. 이 응답이 사라져도 같은 값으로 다시 온다.
                 session.previousToken shouldBe "previous-hash"
                 session.expiresAt shouldBe now.plus(Duration.ofDays(30))
                 verify(exactly = 0) { refreshTokenGenerator.generate() }

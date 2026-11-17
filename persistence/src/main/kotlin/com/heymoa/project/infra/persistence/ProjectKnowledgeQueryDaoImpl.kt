@@ -35,10 +35,6 @@ import com.heymoa.project.infra.persistence.QProjectTaskEntity.Companion.project
 import com.heymoa.project.infra.persistence.QProjectTaskRevisionEntity.Companion.projectTaskRevisionEntity as projectTaskRevision
 import com.heymoa.transcription.infra.persistence.QTranscriptSegmentEntity.Companion.transcriptSegmentEntity as transcriptSegment
 
-/**
- * 프로젝트 지식은 표 하나가 아니다. **노드**는 확정된 검토본의 포함 항목 중 할 일이 아닌 것이고, **할 일**은
- * `project_tasks` 다. 둘 다 TSID 라 ID 가 겹치지 않아, 두 질의를 ID 순으로 합쳐 한 목록으로 낸다.
- */
 @Repository
 class ProjectKnowledgeQueryDaoImpl(
     private val query: JPAQueryFactory,
@@ -169,7 +165,6 @@ class ProjectKnowledgeQueryDaoImpl(
         )
         .orderBy(node.itemId.asc()).limit(limit.toLong()).fetch()
         .map { row ->
-            // 인용은 항목 엔티티의 컬렉션이다 — 배치 조회로 쪽마다 몇 번에 나눠 실린다
             val item = requireNotNull(row.get(node)).toDomain()
             MeetingRecordChange(
                 itemId = item.itemId,
@@ -304,7 +299,6 @@ class ProjectKnowledgeQueryDaoImpl(
     private fun merge(nodes: List<ProjectKnowledgeItem>, tasks: List<ProjectKnowledgeItem>, limit: Int?) =
         (nodes + tasks).sortedBy { it.reference.itemId }.let { if (limit == null) it else it.take(limit) }
 
-    /** 노드의 범위. 확정된 검토본(`approval_id` 가 있음)의 포함 항목 중 할 일이 아닌 것이다. */
     private fun nodeScope(projectId: String): BooleanExpression = meetingApproval.projectId.eq(projectId)
         .and(node.projectIncluded())
         .and(node.kind.ne(ProposalKind.ACTION_ITEM))
@@ -343,7 +337,6 @@ class ProjectKnowledgeQueryDaoImpl(
             )
             .orderBy(order)
         val rows = (if (limit == null) select else select.limit(limit.toLong())).fetch()
-        // 프로젝트 전체를 읽을 때는 행 ID 대신 범위 조건으로 근거를 읽는다. IN 목록이 프로젝트 크기만큼 길어지지 않게.
         val wholeProject = ids == null && limit == null
         val evidenceScope = if (wholeProject) nodeScope(projectId) else node.itemId.`in`(rows.map { it.itemId })
         val evidence = if (withEvidence && rows.isNotEmpty()) nodeEvidence(evidenceScope) else emptyMap()
@@ -413,10 +406,6 @@ class ProjectKnowledgeQueryDaoImpl(
         }
     }
 
-    // ponytail: 할 일 ID 를 IN 으로 건다. 프로젝트 전체를 읽는 스냅샷에서 할 일이 수만 개가 되면
-    // PostgreSQL 바인드 파라미터 상한에 닿는다. 그때 task.projectId 조인 조건으로 바꾼다.
-
-    /** 할 일의 근거는 그 할 일로 편입된 검토 항목들이 인용한 발화다. */
     private fun taskEvidence(taskIds: List<String>): Map<String, List<String>> =
         query.select(node.taskId, citation.segmentId)
             .from(node).join(node.citations, citation)
@@ -442,7 +431,6 @@ class ProjectKnowledgeQueryDaoImpl(
                 .where(inWorkspace, node.projectIncluded(), node.itemId.`in`(itemIds)).fetch()
                 .map { requireNotNull(it.get(node.itemId)) to requireNotNull(it.get(meetingReview.noteId)) }
         }
-        // 할 일은 편입된 검토 항목의 회의들이다. 근거([taskEvidence])와 같은 연결을 탄다
         val taskMeetings = if (itemIds.isEmpty()) {
             emptyList()
         } else {
@@ -474,8 +462,6 @@ class ProjectKnowledgeQueryDaoImpl(
                 .where(inWorkspace, noteEntity.id.`in`(meetings.toSet())).fetch()
                 .associate { requireNotNull(it.get(noteEntity.id)) to requireNotNull(it.get(noteEntity.title)) }
         }
-        // 준 판을 누가 썼나. 그 판의 이력 행이 확정 기록이 아니면 그 행의 변경 경로다(열이 생기기 전 행은 멤버). 노드 ID 는 이력
-        // 표에 없어 걸리지 않는다
         val revision = projectTaskRevision
         val revisedBy = if (items.isEmpty()) {
             emptyMap()
@@ -519,7 +505,6 @@ class ProjectKnowledgeQueryDaoImpl(
             if (currentOnly) endpointsCurrent() else null,
             if (kinds.isEmpty()) null else r.kind.`in`(kinds),
             limit = limit,
-            // 확장 조회는 근거를 안 싣는다. 읽어 놓고 버리면 홉마다 조인 질의가 하나씩 헛돈다.
             withEvidence = false,
         )
     }
@@ -583,7 +568,6 @@ class ProjectKnowledgeQueryDaoImpl(
             .fetchFirst() != null
     }
 
-    /** 관계는 닫히지 않았고 두 끝점이 현재면 현재다. 할 일은 끝나지 않으므로 끝난 노드 끝점이 없는지만 본다. */
     private fun endpointsCurrent(): BooleanExpression {
         val r = relation
         val ended = QMeetingReviewItemEntity("endedNode")
@@ -594,19 +578,11 @@ class ProjectKnowledgeQueryDaoImpl(
         )
     }
 
-    /** 방향을 가리지 않고 그 항목이 끝점인 관계. 두 인덱스를 각각 타고 합쳐진다. */
     private fun touches(itemId: String): BooleanExpression {
         val r = relation
         return r.source.id.eq(itemId).or(r.target.id.eq(itemId))
     }
 
-    /**
-     * [evidenceScope] 는 근거를 **행 ID 대신 이 조건으로** 읽게 한다. 프로젝트 전체를 읽는 자리가 쓴다 — 관계 수만큼
-     * 바인드 파라미터를 만들면 프로젝트가 커질수록 IN 목록이 길어진다.
-     *
-     * **끝점 판은 조회 시점의 현재 판이다.** 관계에는 판을 저장하지 않는다. 노드는 동결 판이라 바뀌지 않고, 할 일은
-     * 판이 올라도 끝나지 않은 관계가 늘 현재 판을 가리키게 한다.
-     */
     private fun relationsWhere(
         vararg where: BooleanExpression?,
         limit: Int?,
@@ -640,7 +616,6 @@ class ProjectKnowledgeQueryDaoImpl(
         }
     }
 
-    /** 끝점마다 조회 시점의 판과, 끝난 노드 끝점의 ID 집합. 관계의 현재성은 끝난 노드에 닿지 않았는지로 정한다. */
     private fun endpointStates(rows: List<KnowledgeRelationRow>): Pair<Map<String, Long>, Set<String>> {
         val ends = rows.flatMap { listOf(it.sourceKind to it.sourceId, it.targetKind to it.targetId) }
         val nodeIds = ends.filter { it.first == KnowledgeEndpointKind.NODE }.map { it.second }.toSet()
@@ -662,7 +637,6 @@ class ProjectKnowledgeQueryDaoImpl(
         return revisions.toMap() to ended
     }
 
-    /** [scope] 가 있으면 [ids] 대신 그 조건으로 읽는다. 둘 다 비면 읽을 것이 없다. */
     private fun relationEvidence(ids: List<String>, scope: BooleanExpression?): Map<String, List<String>> {
         if (ids.isEmpty() && scope == null) return emptyMap()
         val r = relation
@@ -672,10 +646,6 @@ class ProjectKnowledgeQueryDaoImpl(
             .groupBy({ requireNotNull(it.get(r.id)) }, { requireNotNull(it.get(evidence)) })
     }
 
-    /**
-     * 프로젝트 지식이 인용한 발화 전부. 근거 ID 는 발화 ID 이고 발화당 한 줄이다 — 같은 발화를 여러 항목이
-     * 인용해도 한 번만 나온다.
-     */
     override fun evidence(projectId: String): List<ProjectKnowledgeEvidence> {
         val cited = nodeEvidence(nodeScope(projectId)).values.flatten() +
             tasks(projectId, currentOnly = false).flatMap { it.evidence } +

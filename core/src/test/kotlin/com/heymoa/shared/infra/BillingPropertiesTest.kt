@@ -44,7 +44,6 @@ class BillingPropertiesTest :
             it("수동 확인 경계를 건너뛰지 않는다") {
                 BillingProperties(unknownAlertAfter = Duration.ofMinutes(7)).offsetsFrom(2, 3, 6, 7) shouldBe
                     listOf(3L, 6L, 7L, 10L)
-                // 이른 조회도 경계를 넘지 않는다
                 BillingProperties(unknownRecheck = Duration.ofMinutes(1), unknownAlertAfter = Duration.ofMinutes(1))
                     .secondsFrom(45) shouldBe listOf(60L)
             }

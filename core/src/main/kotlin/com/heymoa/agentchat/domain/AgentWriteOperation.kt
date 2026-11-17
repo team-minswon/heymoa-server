@@ -1,11 +1,6 @@
 package com.heymoa.agentchat.domain
 
-/**
- * 에이전트 내부 쓰기 경로 하나가 하는 일. 쓰기 가드는 승인 행의 `tool` 이 경로의 작업과 짝인지 봅니다.
- *
- * **[toolName] 이 ai 도구 이름의 정본입니다.** server 가 정하고 ai(APP-929)가 이 이름을 따릅니다. 이름을
- * 바꾸면 그 사이 떠 있던 승인 카드가 짝 검사에서 전부 거절되므로, 바꿀 때는 ai 와 배포 순서를 맞춥니다.
- */
+/** [toolName] 이 ai 도구 이름의 정본입니다. 바꾸면 떠 있던 승인 카드가 짝 검사에서 전부 거절되므로 ai 와 배포 순서를 맞춥니다. */
 enum class AgentWriteOperation(val toolName: String) {
     NOTE_CREATE("heymoa_create_note"),
     NOTE_UPDATE("heymoa_update_note"),

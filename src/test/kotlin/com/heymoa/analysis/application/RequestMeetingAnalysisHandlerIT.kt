@@ -101,11 +101,9 @@ class RequestMeetingAnalysisHandlerIT(
         val event = outboxEvents.findAll().single()
         assertThat(event.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
         assertThat(event.aggregateId).isEqualTo(requestId)
-        // 본문(전사)은 큐에 안 싣는다. ai 가 요청 ID 로 되받아 간다
         assertThat(event.payload.keys).containsExactlyInAnyOrder("requestId", "noteId", "requestedAt")
         assertThat(event.payload["requestId"]).isEqualTo(requestId)
         assertThat(event.payload["noteId"]).isEqualTo(f.noteId)
-        // ai 는 오프셋 없는 시각을 거절한다. DB jsonb 를 거쳐 나온 값도 오프셋을 달고 있어야 한다
         val requestedAt = event.payload["requestedAt"] as String
         assertThat(requestedAt).matches(".+(Z|[+-]\\d{2}:\\d{2})$")
         assertThat(Instant.parse(requestedAt)).isBeforeOrEqualTo(Instant.now())
@@ -180,16 +178,11 @@ class RequestMeetingAnalysisHandlerIT(
                 emptyList(),
             ),
         )
-        // 준비되면 요청 전이고, 자동 요청이 실제로 요청 A 를 보관한다
         assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
         val requestId = requireNotNull(handler.request(f.noteId))
         assertThat(requests.findById(requestId)?.requestedRegions).contains(MeetingAnalysisRegion.SUMMARY)
     }
 
-    /**
-     * 접수 커밋 뒤 서버가 죽은 run 은 IN_PROGRESS 로 남고, heymoa-ai 는 그 run 이 도는 동안 같은 구간을 다시 내지 않는다. 상한 뒤 거절로
-     * 닫으면 늦은 apply 는 거절되고, ai 가 새 run 으로 낸 반영이 종결되면 자동 요청이 보관된다.
-     */
     @Test
     fun `접수만 되고 종결되지 않은 run 을 상한 뒤 거절로 닫으면 새 반영으로 분석을 요청한다`() {
         val f = endedMeeting()
@@ -200,7 +193,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flows(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
         assertThat(handler.request(f.noteId)).isNull()
 
-        // 정각 경계는 RejectAbandonedTranscriptAnalysisRunsServiceIT 가 본다
         assertThat(
             rejectAbandonedAt(Instant.now().plus(analysisProperties.requestTimeout).plusSeconds(60)),
         ).isEqualTo(1)
@@ -213,7 +205,6 @@ class RequestMeetingAnalysisHandlerIT(
         }.isInstanceOfSatisfying(TranscriptAnalysisApplyInvalidException::class.java) {
             assertThat(it.reason).isEqualTo(TranscriptAnalysisRejectReason.RUN_ABANDONED.name)
         }
-        // 거절된 구간은 뒤의 반영이 다시 덮기 전까지 준비 전이다(heymoa-ai 와 같은 규칙)
         assertThat(handler.request(f.noteId)).isNull()
 
         apply(
@@ -229,7 +220,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(requireNotNull(handler.request(f.noteId)).let(requests::findById)?.requestedBy).isEqualTo(f.userId)
     }
 
-    /** 종결 순서상 거절보다 앞선 반영이 같은 구간을 덮었어도 heymoa-ai 는 그 거절을 복구된 것으로 보지 않는다. */
     @Test
     fun `거절된 반영보다 먼저 종결된 반영만 그 구간을 덮으면 요청하지 않는다`() {
         val f = endedMeeting()
@@ -255,10 +245,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
     }
 
-    /**
-     * 밖의 준비 검사를 지난 뒤 잠그기 전에 새 반영이 접수될 수 있다. 노트를 잠근 트랜잭션이 run 을 넣고 커밋할 때까지 자동 요청을
-     * 줄 세운다. 보관은 잠금 안에서 다시 본 판정을 따라야 한다.
-     */
     @Test
     fun `준비 검사 뒤 잠그기 전에 반영이 접수되면 자동 요청은 도는 반영을 본문에 굳히지 않는다`() {
         val f = endedMeeting()
@@ -272,7 +258,6 @@ class RequestMeetingAnalysisHandlerIT(
                 )
             },
             blocked = { assertThat(handler.request(f.noteId)).isNull() },
-            // 요청이 밖의 준비 검사를 지나 노트 잠금 대기에 들어간 것을 DB 로 확인한 뒤 커밋한다. 잠금 전에 잠그는 것은 없다
             beforeCommit = { awaitLockWaiters(jdbc, backendPid(jdbc)) },
         )
 
@@ -280,9 +265,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(outboxEvents.findAll()).isEmpty()
     }
 
-    /**
-     * 입력 준비가 상한을 넘겨 분석 실패로 보이는 것과 실제 분석 실패를 화면이 가르게, 흐름 조회의 retryable 이 수동 재요청과 같은 답을 낸다.
-     */
     @Test
     fun `입력 준비가 상한을 넘겨 분석 실패로 보여도 다시 요청할 수 없다고 말하고 준비되면 받는다`() {
         val f = endedMeeting(endedAt = Instant.now().minus(analysisProperties.requestTimeout).minusSeconds(60))
@@ -313,7 +295,6 @@ class RequestMeetingAnalysisHandlerIT(
         val requestId = handler.requestNowRetryable(f.userId, f.noteId)
         assertThat(requests.findById(requestId)?.requestedRegions).contains(MeetingAnalysisRegion.SUMMARY)
 
-        // 요청 뒤 분석 중이면 다시 요청할 수 없다
         val analyzing = getFlow(f.userId, f.noteId)
         assertThat(analyzing.flow.status).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
         assertThat(analyzing.retryable).isFalse()
@@ -338,7 +319,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(handler.request(noteId)).isNotNull()
     }
 
-    // APP-1482: 제공자가 막은 구간을 ai 가 변경 없이 UNPROCESSABLE 로 닫으면 그 구간이 덮여 분석이 시작된다
     @Test
     fun `ai 가 처리하지 못해 변경 없이 닫은 구간도 반영된 것으로 보고 요청한다`() {
         val noteId =
@@ -385,7 +365,6 @@ class RequestMeetingAnalysisHandlerIT(
     private fun applyAt(noteId: String, deltas: List<ProposalDelta>, drops: List<TranscriptAnalysisDropReason>) =
         apply(ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, deltas, drops))
 
-    /** 내용이 빈 새 명제라 apply 전체가 거절된다(REJECTED_INVALID). */
     private fun invalidDelta(segment: TranscriptSegment) = ProposalDelta(
         CreateOperation,
         null,
@@ -404,7 +383,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(handler.request(noteId)).isNull()
     }
 
-    /** 화자 분리가 끝난 회의의 발화 1..3 을 실행 셋이 빈틈없이 덮고, 가운데 실행만 [middle] 상태다. 버림이 있으면 사유는 [drop] 이다. */
     private fun coveredWith(
         middle: TranscriptAnalysisRunStatus,
         drop: TranscriptAnalysisDropReason = TranscriptAnalysisDropReason.SCHEMA_INVALID,
@@ -456,7 +434,6 @@ class RequestMeetingAnalysisHandlerIT(
         assertThat(flow.regions.single { it.region == MeetingAnalysisRegion.RELATIONS }.state)
             .isEqualTo(MeetingAnalysisRegionState.PENDING)
         assertThat(flows.relationsPending(f.noteId)).isTrue()
-        // 재요청이 아직 답하지 않았으면 다시 요청할 실패가 없습니다
         assertThat(handler.retryRelations(f.noteId)).isNull()
 
         settle(first, """{"region":"RELATIONS","status":"FAILED","error":{"code":"MODEL","message":"x"}}""")
@@ -514,7 +491,6 @@ class RequestMeetingAnalysisHandlerIT(
             .isEqualTo(MeetingAnalysisRegionState.SUCCEEDED)
     }
 
-    /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
     private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
         diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val requestId = TSID.Factory.getTsid().toString()

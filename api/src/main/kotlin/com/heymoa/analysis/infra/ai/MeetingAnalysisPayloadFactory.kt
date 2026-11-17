@@ -21,13 +21,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
     MeetingAnalysisPayloadPort {
     private val analysisZone = ZoneId.of("Asia/Seoul")
 
-    /**
-     * [stage] 의 영역을 요청하고 이전 실행을 재사용하지 않습니다. nullable 필드는 부재와 구분하려고 null 을 그대로 둡니다.
-     * [requestedBy] 와 `workspaceId` 는 AI 가 서버 내부 지식 조회에 쓰는 권한 문맥이라 결과를 바꾸지 않아 `inputs` 밖에 둔다.
-     *
-     * 판 2 는 `schemaVersion` 을 싣고 늘 같은 값이던 `read` 칸 다섯을 뺍니다. 화자 없는 요청 A 는 화자 처리 전 상태로
-     * 보냅니다. 화자 칸을 비우고 `speakerSourceSegmentIds` 도 null 로 둡니다(값이 있으면 heymoa-ai 가 모순으로 거절합니다).
-     */
+    /** 화자 없는 요청 A 는 `speakerSourceSegmentIds` 를 null 로 둡니다. 값이 있으면 heymoa-ai 가 모순으로 거절합니다. */
     override fun create(
         requestId: String,
         source: MeetingAnalysisSource,
@@ -41,7 +35,6 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         val labels = facts.labelAssignments.associate { it.label to it.participantId }
         val speakers = linkedMapOf<String, String?>()
         val utterances = facts.utterances.map { utterance ->
-            // 화자 id 는 지정과 무관하게 라벨이다. AI 담당이 라벨을 가리키면 서버가 조회 때 그 노트의 화자 지정으로 푼다
             val speaker = utterance.speakerLabel?.takeIf { stage.withSpeakers }
                 ?.let { "${MeetingAssigneeReference.LABEL_PREFIX}$it" }
             if (speaker != null) speakers[speaker] = labels[utterance.speakerLabel]?.let { names[it] }
@@ -102,9 +95,8 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
         )
     }
 
-    /** 안건·명제 연결의 입력. 판 2 SUMMARY 와 RELATIONS 요청에 싣습니다. */
     private fun priorNotesOf(stage: MeetingAnalysisStage, notes: List<PriorNote>): Map<String, Any?> {
-        // 앞선 노트가 없으면(설정으로 꺼졌거나 첫 회의) 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 칸을 거절합니다
+        // 앞선 노트가 없으면 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 칸을 거절합니다
         if (stage.schemaVersion == null || notes.isEmpty() ||
             stage.regions.none { it == MeetingAnalysisRegion.SUMMARY || it == MeetingAnalysisRegion.RELATIONS }
         ) {
@@ -151,9 +143,7 @@ class MeetingAnalysisPayloadFactory(private val mapper: ObjectMapper, private va
 
     private fun read(source: MeetingAnalysisSource, ended: Boolean, stage: MeetingAnalysisStage): Map<String, Any?> {
         val facts = source.contents
-        // heymoa-ai 는 화자 처리를 했다면 출처 줄 집합이 요청에 실린 전체 발화 ID 집합과 같아야 받습니다. 화자 분리가 성공했어도
-        // 매핑 뒤 라벨이 바뀌었거나 매핑이 전사 일부만 덮으면 화자 처리 전으로 보내, 같은 이유로 계속 실패하지 않고 화자 없이
-        // 분석하게 합니다
+        // heymoa-ai 는 화자 처리를 했으면 출처 줄 집합이 요청의 전체 발화 ID 집합과 같아야 받으므로, 어긋나면 화자 처리 전으로 보냅니다
         val diarization = facts.diarization
         val sourceSegmentIds = diarization?.speakerSourceSegmentIds?.takeIf { ids ->
             stage.withSpeakers && diarization.outcome == DiarizationOutcome.SUCCEEDED &&

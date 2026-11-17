@@ -24,14 +24,13 @@ class SqsMessageProducer(private val sqsTemplate: SqsTemplate, private val prope
             sqsTemplate.send<OutboxMessage> { to ->
                 to.queue(queue).payload(message)
                 if (queue.endsWith(FIFO_SUFFIX)) {
-                    // 헤더 이름으로 넣으면 일반 메시지 속성이 되고 템플릿이 임의 UUID 를 붙인다 --
-                    // 직렬화도 중복 제거도 안 된다
+                    // 헤더 이름으로 넣으면 일반 메시지 속성이 되고 템플릿이 임의 UUID 를 붙입니다
                     to.messageDeduplicationId(message.eventId.toString())
                     command.groupKey?.let { to.messageGroupId(it) }
                 }
             }
         } catch (e: Exception) {
-            // 템플릿이 SDK 예외를 자기 예외로 감싸 던진다. 시한([SqsSendTimeoutConfig])은 원인 사슬에 있다
+            // 템플릿이 SDK 예외를 자기 예외로 감싸 던집니다. 시한은 원인 사슬에 있습니다
             if (generateSequence<Throwable>(e) { it.cause }.any { it.isTimeout() }) {
                 throw OutboxSendTimeoutException("큐 발행 시한 초과: queue=$queue", e)
             }

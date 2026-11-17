@@ -9,7 +9,6 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Size
 
-/** 탈퇴 화면의 워크스페이스별 처리 목록(PRO-69, APP-1381). */
 data class AccountDeletionPlanResponse(val workspaces: List<AccountDeletionPlanWorkspaceResponse>)
 
 data class AccountDeletionPlanWorkspaceResponse(
@@ -37,16 +36,11 @@ data class AccountDeletionPlanMemberResponse(val userId: String, val name: Strin
     }
 }
 
-/**
- * 탈퇴 요청(PRO-69, APP-1381). [confirmation] 은 「회원 탈퇴」와 앞뒤 공백만 걷고 정확히 같아야 한다. [workspaces] 는 처리 목록에서
- * `TRANSFER_OR_DELETE` 인 워크스페이스마다 하나다.
- */
 data class DeleteAccountRequest(
     @field:NotNull @field:Size(max = 50) val confirmation: String?,
     val workspaces: List<@Valid WorkspaceDecisionRequest> = emptyList(),
     @field:Valid val reason: WithdrawalReasonRequest? = null,
 ) {
-    /** 자유 입력이 로그로 새지 않게 문자열 표현에서 뺀다. */
     override fun toString() = "DeleteAccountRequest(workspaces=$workspaces, reason=${reason?.code})"
 }
 

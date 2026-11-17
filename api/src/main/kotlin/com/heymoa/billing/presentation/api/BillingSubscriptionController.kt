@@ -26,10 +26,6 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 구매 이후의 구독 관리(APP-1559, 12번 설계 「구매 이후의 명령」). 해지 예약·재개·카드 삭제는 PG 를 부르지 않는다 — 빌링키 삭제는 서버 tick 이
- * 한다. 환불은 문의로만 받는다([BillingOperatorController]). 카드 변경은 기존 등록 API(`POST …/billing/setups`, `purpose=REPLACE`)를 쓴다.
- */
 @RestController
 class BillingSubscriptionController(
     private val cancelBillingSubscriptionService: CancelBillingSubscriptionService,

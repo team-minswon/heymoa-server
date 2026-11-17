@@ -49,7 +49,6 @@ class ExpireBillingSetupsHandlerIT(
         assertThat(statusOf(issuing.setupId)).isEqualTo(SetupStatus.ISSUED)
     }
 
-    /** 선점한 카드 제출이 결과를 반영하지 못한 채 리스가 지났다(요청 스레드가 죽음). 늦게 온 결과는 무효과다. */
     @Test
     fun `리스가 지난 발급 중 등록은 결과 불명으로 닫고 늦게 온 발급 결과는 반영하지 않는다`() {
         val team = scenario.team()

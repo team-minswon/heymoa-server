@@ -17,13 +17,6 @@ import org.springframework.context.annotation.Configuration
 import java.time.Instant
 import java.time.format.DateTimeParseException
 
-/**
- * 회의 목록과 회의 하나의 확정 전사를 읽는 도구(APP-843, spec `projects/PRO-54-외부-에이전트-연결/spec/APP-843`).
- * 근거 한 문장으로는 항목이 맞게 뽑혔는지 판단할 수 없어, 앞뒤 원문과 항목으로 남지 않은 논의를 읽게 한다.
- *
- * **전사는 다른 참석자가 한 말이다.** 표시는 발화마다가 아니라 전사 묶음에 한 번(`transcript.by`) 붙이고 `notice` 를
- * 함께 준다 — 응답 전체가 참석자 발화라 발화 300개에 같은 표시를 반복하지 않는다.
- */
 @Configuration
 class MeetingTools(private val tools: McpToolFactory) {
     @Bean
@@ -63,7 +56,6 @@ class MeetingTools(private val tools: McpToolFactory) {
                         put("title", it.title)
                         put("status", it.status.name)
                         put("createdAt", it.createdAt.toString())
-                        // 시작하지 않은 회의는 시작 시각이 없다 — 정렬용 시각을 시작 시각처럼 내보내지 않는다
                         it.startedAt?.let { startedAt -> put("startedAt", startedAt.toString()) }
                         it.endedAt?.let { endedAt -> put("endedAt", endedAt.toString()) }
                         put("recordedDurationMs", page.recordedDurationMs.getValue(it.meetingId))
@@ -98,10 +90,8 @@ class MeetingTools(private val tools: McpToolFactory) {
         ) { delegation, arguments ->
             val meetingId = arguments["meetingId"] as String
             val fromMs = (arguments["fromMs"] as Number?)?.toLong()
-            // 커서를 우선하면 「중간부터」를 청한 에이전트가 남은 커서 때문에 엉뚱한 자리를 받고도 모른다 — 둘 다면 거절한다
             if (fromMs != null && arguments["cursor"] != null) return@readTool ToolOutput.refused(FROM_MS_WITH_CURSOR)
             val cursor = (arguments["cursor"] as String?)?.let { SegmentCursor.parse(it, meetingId) }
-            // fromMs 는 「(fromMs, 순번 없음) 다음」으로 넘긴다 — 순번은 0 이상이라 그 ms 의 첫 발화부터 들어온다
             val page = getTranscript(
                 delegation.userId,
                 delegation.workspaceId,
@@ -171,7 +161,6 @@ class MeetingTools(private val tools: McpToolFactory) {
                 )
             }
             note.meetingStartedBy?.let { put("startedBy", mapOf("name" to it.name)) }
-            // 이메일·사진은 싣지 않는다. 종류는 계정이 있는가로 가른다(화면과 같은 기준)
             put(
                 "participants",
                 note.participants.map {
@@ -262,10 +251,6 @@ class MeetingTools(private val tools: McpToolFactory) {
         ToolOutput(structured, page.items.size)
     }
 
-    /**
-     * 회의 목록의 이어 읽기 자리 — 정렬 축 (시각, ID). 시각은 µs 까지 저장돼 ISO 문자열 그대로 주고받는다.
-     * 프로젝트에 묶는다 — 다른 프로젝트의 커서는 그 시각보다 최근 회의를 조용히 빼므로 형식 오류로 거절한다.
-     */
     private data class MeetingCursor(val projectId: String, val sortedAt: Instant, val meetingId: String) {
         fun encode() = "$projectId,$sortedAt,$meetingId"
 
@@ -338,10 +323,6 @@ class MeetingTools(private val tools: McpToolFactory) {
 
     private fun sentence(sentence: AgentSentence) = mapOf("text" to sentence.text, "itemIds" to sentence.itemIds)
 
-    /**
-     * 회의록 항목의 이어 읽기 자리 — 검토판과 마지막 항목. 승인된 검토본은 바뀌지 않아 판이 다르면 노트가 지워졌다 다시 생긴
-     * 경우뿐이고, 서비스가 형식 오류와 같이 거절한다.
-     */
     private data class RecordCursor(val revision: Long, val itemId: String) {
         fun encode() = "$revision:$itemId"
 
@@ -359,10 +340,6 @@ class MeetingTools(private val tools: McpToolFactory) {
         }
     }
 
-    /**
-     * 전사의 이어 읽기 자리 — 정렬 축 `(startedAtMs, sequence)`. 시각만으로는 같은 ms 발화가 쪽 경계에서 빠진다.
-     * 회의에 묶는다 — 다른 회의의 커서는 빈 전사를 성공으로 돌려줘 그 회의가 비었다고 읽히므로 거절한다.
-     */
     private data class SegmentCursor(val meetingId: String, val startedAtMs: Long, val sequence: Long) {
         fun encode() = "$meetingId:$startedAtMs:$sequence"
 

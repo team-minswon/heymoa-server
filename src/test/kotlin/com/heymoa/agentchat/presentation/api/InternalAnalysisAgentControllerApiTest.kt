@@ -165,20 +165,17 @@ class InternalAnalysisAgentControllerApiTest(
         notes.save(t.f.note)
     }
 
-    /** 끝난 회의의 검토본에 사람이 「처음 내용」 할 일 항목 하나를 더합니다. */
     private fun endedMeetingItem(t: LiveTurn): String {
         endMeeting(t)
         return addItem(t, "처음 내용")
     }
 
-    /** 끝난 회의의 검토본에 사람이 할 일 항목 하나를 더하고 그 항목 ID 를 돌려줍니다. */
     private fun addItem(t: LiveTurn, content: String): String {
         val before = fixtures.meetingReview(t.f.noteId)
         val snapshot = add(t.userId, t.f.noteId, before.revision, ProposalKind.ACTION_ITEM, content)
         return snapshot.items.map { it.itemId }.single { id -> before.items.none { it.itemId == id } }
     }
 
-    /** 항목마다 내용을 카드에 보인 값에서 「에이전트 내용」으로 바꿉니다. */
     private fun batchContentBody(vararg items: Pair<String, String>): String =
         items.joinToString(prefix = """{"items":[""", postfix = "]}") { (itemId, before) ->
             """{"itemId":"$itemId","changes":{"content":{"value":"에이전트 내용","before":"$before"}}}"""

@@ -6,55 +6,6 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 
-/**
- * 도메인 사이 경계를 **소스의 import 줄**로 지킨다. 컴파일로는 도메인 사이 후방 import 와 순환을 못 막고,
- * 모듈이 생기기 전에는 엔티티를 둘 「공용 계층 쪽 위치」도 없다. Spring 컨텍스트 없이 소스 텍스트만 읽는다.
- *
- * 규칙은 넷이다. 도메인 사이를 보되 [UNITS] 의 한 단위 안에서 오가는 import 는 도메인 사이로 안 센다.
- * - `도메인 후방 import` — [LAYER_ORDER] 에서 아래 도메인이 위 도메인을 import 한다
- * - `도메인 순환` — 허용 목록에 없는 import 만으로 도메인 사이에 순환이 생긴다
- * - `층 순서에 없는 도메인` — 새 도메인 폴더가 [LAYER_ORDER] 에 분류되지 않았다
- * - `새 엔티티 선언` — `@Entity`·`@MappedSuperclass`·`@Embeddable` 이 **영속 모듈 밖**의 허용 파일 목록 밖에 있다. 영속 모듈에 두는
- *   것은 막지 않는다. 엔티티를 영속 모듈로 옮기면 허용 목록의 그 줄을 지운다
- *
- * ## 판정 범위
- * - **보는 것**: 모든 모듈(`RepoLayout`)의 `src/main` 의 `com.heymoa.<도메인>/…` 파일의 `import com.heymoa.<다른 도메인>.…` 줄. 줄을 그대로
- *   읽으므로 **본문에서 안 쓰는 import(KDoc 에서만 쓰는 것 포함)도 위반으로 센다.** 그런 import 는 목록에 넣지
- *   않고 지운다 — 컴파일은 안 쓰는 import 도 해석하므로 공용 계층만 따로 컴파일하면 같은 위반이 오류가 된다
- * - **안 보는 것**:
- *   - 같은 도메인 안의 import, 테스트 소스
- *   - 영속 구현(`infra/persistence`)의 다른 도메인 Querydsl `Q*` import(아래 「Q 클래스 교차 조인」)
- *   - `common/presentation/` 이 import 하는 것 — 예외 핸들러·보안 필터는 모든 도메인을 아는 HTTP 가장자리 조립이다.
- *     `common` 의 소속 분류(I20)가 정한다. 그 밖의 `presentation`(`api`·`ws`)은 **본다** — `note` 의 소켓 계층이
- *     `analysis`·`proposal` 의 응답 DTO 를 import 하는 것, `integration` 의 컨트롤러가 `auth` 를 import 하는 것이
- *     끊을 후방 간선 표에 올라 있다
- *   - import 없이 타입 추론이나 전체 이름 표기로만 생기는 의존. 공용 계층 컷의 단독 컴파일이 잡는다
- *   - `presentation → infra`, `application → infra` 같은 계층 규칙. `ModuleBoundaryRuleTest` 가 정한다
- * - **Q 클래스 교차 조인**: `infra/persistence` 가 다른 도메인의 Querydsl `Q*` 를 import 한 것은 센 대상이 아니다. 영속 구현은
- *   모두 영속 모듈에 있고 그 모듈은 `core` 의 엔티티를 도메인 순서와 무관하게 조인한다(I27, APP-989). 허용 목록에도 없다
- *
- * ## 한 단위 — 노트·전사
- * `note` 와 `transcription` 은 한 유스케이스 트랜잭션에서 두 쪽을 함께 바꾸고 잠금 순서(노트 → 세션)가 도메인 계약이라
- * 포트나 이벤트로 가르지 않는다. 애그리거트가 아니라 **한 유스케이스 트랜잭션 경계**다. 그래서 둘을 [UNITS] 로 묶어 둘 사이
- * import(노트 → 전사의 세션 집계 조인·회의 축·소켓 레지스트리)는 후방 간선도 순환도 아니고 같은 경계 안 의존이다.
- * 단위 **밖**으로 나가는 import 는 그대로 센다. 두 도메인을 함께 바꾸는 진입점은 [MEETING_LIFECYCLE_ENTRYPOINTS] 에 선언하고,
- * 잠금 순서는 `NoteSessionLock.kt` 가 적는다. 회의 종료 유스케이스는 `analysis` 에 둔다 — 로거를 선언한 클래스라
- * 패키지를 옮기지 않는 것이 기본이고(rule `logging`), 옮겨 얻는 것이 없다. 선언이 곧 위치의 정본이다.
- *
- * 회의 검토본 확정은 [UNITS] 가 아니다. 한 REPEATABLE_READ 트랜잭션이 분석의 검토본을 읽고 프로젝트 지식을 쓰고 승인을 기록하고
- * 이벤트를 발행하지만(`ApproveMeetingReviewHandler`) 프로젝트 → 분석이라 허용 방향이고, 소속은 프로젝트다(APP-952).
- * 분석 → 프로젝트의 읽기 두 곳(콜백 검증·대체 대상 조회)은 분석이 소유한 포트로 푼다(`ProjectKnowledgeReader`, 구현은 프로젝트
- * application).
- *
- * ## 층 순서
- * 아래가 낮은 층이고 낮은 층은 높은 층을 import 하지 않는다. 도메인 import 그래프에서 후방 간선이 가장 적은
- * 순서이고, 문서의 「끊을 후방 간선」 표와 같은 방향이다(표에 없는 도메인 사이는 이 순서로 정했다). 순서가
- * 필요하면 여기를 고친다 — 목록의 단 하나뿐인 정본이다.
- *
- * ## 허용 목록
- * `boundary/backward-imports.txt`(후방 import)와 `boundary/entity-declarations.txt`(엔티티 선언 파일)다. **줄이기만
- * 하고 늘리지 않는다.** 목록에 있는데 실제로 없는 줄은 실패한다 — 해소한 사람이 그 줄을 지워야 통과한다.
- */
 class BoundaryRuleTest :
     DescribeSpec({
         describe("규칙 자체는") {
@@ -193,7 +144,7 @@ class BoundaryRuleTest :
         }
     })
 
-/** 층 순서. 앞이 낮은 층이다. 낮은 층은 높은 층을 import 하지 않는다. */
+/** 층 순서입니다. 앞이 낮은 층이고 낮은 층은 높은 층을 import 하지 않습니다. 목록의 단 하나뿐인 정본입니다. */
 private val LAYER_ORDER = listOf(
     "shared",
     "common",
@@ -204,10 +155,10 @@ private val LAYER_ORDER = listOf(
     "auth",
     "notification",
     "feedback",
-    // 결제(PRO-75). workspace 가 billing 을 import 하지 않게 위에 두고, 이탈 반응은 workspace 가 내는 이벤트를 billing 이 구독한다
+    // 결제. workspace 가 billing 을 import 하지 않게 위에 두고, 이탈 반응은 workspace 가 내는 이벤트를 billing 이 구독합니다
     "billing",
     "note",
-    // 첫 가입 안내 메일(PRO-73). 평일 계산(note.domain.BusinessDays)을 import 하므로 노트 위에 둔다
+    // 첫 가입 안내 메일. 평일 계산(note.domain.BusinessDays)을 import 하므로 노트 위에 둡니다
     "onboardingmail",
     "proposal",
     "transcription",
@@ -217,17 +168,14 @@ private val LAYER_ORDER = listOf(
     "agentchat",
     "agentcontext",
     "agentdelegation",
-    // 이벤트 스트림(APP-1331). 노트·화자 분리·분석·프로젝트의 사실을 힌트로 바꾸므로 그 위에 둔다. 힌트 포트·타입은 shared 다
+    // 이벤트 스트림. 노트·화자 분리·분석·프로젝트의 사실을 힌트로 바꾸므로 그 위에 둡니다. 힌트 포트·타입은 shared 입니다
     "eventstream",
 )
 
-/** 한 유스케이스 트랜잭션 경계로 묶는 도메인 단위. 단위 안의 import 는 도메인 사이로 세지 않는다. */
+/** 한 유스케이스 트랜잭션 경계로 묶는 도메인 단위입니다. 단위 안의 import 는 도메인 사이로 세지 않습니다. */
 private val UNITS = listOf(setOf("note", "transcription"))
 
-/**
- * 노트와 전사 세션을 함께 바꾸는 진입점. 모두 노트 → 세션 순서로 잠근다(`NoteSessionLock.kt`). 시작·종료·워치독은 S3 정합을
- * 트랜잭션 밖에서 먼저 하고 짧은 잠금 구간을 연다. 회의 종료는 `analysis` 에 남는다.
- */
+/** 노트와 전사 세션을 함께 바꾸는 진입점입니다. 모두 노트 → 세션 순서로 잠급니다(`NoteSessionLock.kt`). */
 private val MEETING_LIFECYCLE_ENTRYPOINTS = listOf(
     "com/heymoa/transcription/application/StartTranscriptionSessionService.kt",
     "com/heymoa/analysis/application/EndMeetingService.kt",
@@ -252,13 +200,11 @@ private data class Back(val kind: String, val path: String, val import: String) 
     val key get() = "$kind $path $import"
 }
 
-/** 소스 루트(`…/kotlin/`) 기준 경로. 모듈로 나뉘어도 같다. */
 private fun relativeSourcePath(path: String) = path.substringAfter("/kotlin/")
 
 private fun domainOf(path: String): String? =
     path.removePrefix(ROOT_PACKAGE).takeIf { it.contains('/') }?.substringBefore('/')
 
-/** 영속 구현이 다른 도메인의 Querydsl `Q*` 를 import 한 교차 조인. 도메인 순서 규칙의 대상이 아니다. */
 private fun isQJoin(path: String, import: String) = "/infra/persistence/" in path && Q_CLASS.containsMatchIn(import)
 
 private fun judged(src: Src) = domainOf(src.path) != null && !src.path.startsWith("${ROOT_PACKAGE}common/presentation/")
@@ -281,7 +227,6 @@ private fun unknownDomains(sources: List<Src>): Set<String> = sources.filter(::j
     listOfNotNull(domainOf(src.path)) + imports(src).map { it.second }.toList()
 }.filter { it !in LAYER_ORDER }.toSet()
 
-/** 허용 목록에 없는 도메인 import 만으로 도메인 사이 순환을 찾는다. 없으면 null. */
 private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
     val edges = mutableMapOf<String, MutableMap<String, String>>()
     sources.filter(::judged).forEach { src ->
@@ -312,7 +257,6 @@ private fun findCycle(sources: List<Src>, allowed: Set<String>): String? {
     return edges.keys.sorted().firstNotNullOfOrNull { if (state[it] == null) visit(it) else null }
 }
 
-/** 영속 모듈 밖(공용 계층·조립 모듈·api·realtime)에서 엔티티를 선언한 파일. 영속 모듈의 선언은 막지 않는다. */
 private fun entityFiles(sources: List<Src>): Set<String> = sources.filter {
     it.module != PERSISTENCE_MODULE && ENTITY.containsMatchIn(it.text)
 }.map { it.path }.toSet()

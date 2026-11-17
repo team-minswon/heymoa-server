@@ -38,8 +38,6 @@ class CreateWorkspaceInvitationServiceIT(
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun resetRecorder() {
-        // 이전 테스트가 큐에 남긴 발송 작업이 reset 뒤에 도착해 기록을 오염시키지 않게,
-        // executor가 빌 때까지 기다린 뒤 지운다
         outboxDrain()
         recordingSender.reset()
     }
@@ -57,7 +55,6 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(notifications).hasSize(1)
         assertThat(notifications.first().type).isEqualTo(NotificationType.WORKSPACE_INVITATION.name)
         assertThat(notifications.first().resourceId).isEqualTo(result.invitationId)
-        // 표시용 값은 원인(초대)이 채우고 사람 이름은 담지 않는다(APP-1338)
         assertThat(notifications.first().dedupeKey).isEqualTo("WORKSPACE_INVITATION:${result.invitationId}")
         assertThat(notifications.first().payload).containsOnlyKeys(
             "invitationId",
@@ -94,7 +91,6 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(notificationJpaRepository.findAll()).isEmpty()
     }
 
-    /** 대상 테이블 INSERT 가 항상 실패하게 트리거를 걸었다가 거둔다. 한 트랜잭션 롤백만 보려는 시험용이다. */
     private fun withFailingInsert(table: String, block: () -> Unit) {
         jdbcTemplate.execute(
             "CREATE OR REPLACE FUNCTION fail_insert() RETURNS trigger AS " +
@@ -121,7 +117,6 @@ class CreateWorkspaceInvitationServiceIT(
 
     @Test
     fun `저장된 이메일에 대소문자가 섞여 있어도 가입자를 찾아 초대한다`() {
-        // users.email은 OAuth 값 그대로 저장된다 — 입력만 정규화하면 조회가 어긋난다
         val f = fixture()
         val mixedId = requireNotNull(fixtures.user("혼합케이스", "Mixed@HeyMoa.com").id)
 
@@ -203,16 +198,11 @@ class CreateWorkspaceInvitationServiceIT(
             .isInstanceOf(DuplicatePendingInvitationException::class.java)
     }
 
-    /**
-     * **진짜로 둘을 동시에 태운다.** 목으로 `findPendingForUpdate` 를 null 로 만들면 경합을
-     * 흉내 내는 것이라, 정작 「부분 유니크 인덱스가 실제로 막는가」를 안 본다.
-     */
     @Test
     fun `동시 생성 경합이 유니크 제약에 걸리면 중복 초대 예외로 변환한다`() {
         val f = fixture()
         val invite = { createWorkspaceInvitationService(f.command(email = "invitee@heymoa.com")) }
 
-        // 잠글 PENDING 행이 아직 없어 둘 다 검사를 통과한다. 막는 것은 인덱스뿐이다.
         val results = runConcurrently(invite, invite)
 
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
@@ -237,7 +227,6 @@ class CreateWorkspaceInvitationServiceIT(
 
     @Test
     fun `같은 주소에 취소하고 다시 초대하기를 되풀이하면 상한에서 막고 메일을 더 쌓지 않는다`() {
-        // 부분 유니크 인덱스는 동시에 PENDING 두 개만 막는다 — 취소하면 다시 만들 수 있어 매번 새 메일이 나갔다
         val f = fixture()
         repeat(rateLimit.perInviterInvitee) {
             cancel(createWorkspaceInvitationService(f.command(email = "loop@heymoa.com")).invitationId)
@@ -250,7 +239,6 @@ class CreateWorkspaceInvitationServiceIT(
 
     @Test
     fun `남이 같은 주소에 취소를 되풀이해도 그 주소를 초대하는 다른 사람은 막히지 않는다`() {
-        // 주소 하나의 전체 상한만 좁게 두면, 아무나 워크스페이스를 만들어 취소 몇 번으로 그 사람의 진짜 팀을 막는다
         val other = newAdmin()
         repeat(rateLimit.perInviterInvitee) {
             cancel(createWorkspaceInvitationService(other.invite("victim@heymoa.com")).invitationId)
@@ -272,7 +260,6 @@ class CreateWorkspaceInvitationServiceIT(
 
     @Test
     fun `한 주소가 받는 초대는 워크스페이스와 초대자를 바꿔도 합산해 넉넉한 상한에서 막는다`() {
-        // 계정을 여럿 만들어 한 사람에게 몰아 보내는 것을 막는다. 대소문자만 바꿔도 같은 주소다
         repeat(rateLimit.perInvitee) { createWorkspaceInvitationService(newAdmin().invite("target@heymoa.com")) }
 
         assertThatThrownBy { createWorkspaceInvitationService(newAdmin().invite("Target@HeyMoa.com")) }
@@ -293,7 +280,6 @@ class CreateWorkspaceInvitationServiceIT(
         assertThat(result.status).isEqualTo(WorkspaceInvitationStatus.PENDING)
     }
 
-    // 피초대자 이메일은 `command(email = ...)`가 그 값으로 사용자를 찾으므로 기본값(UUID)에 맡길 수 없다.
     private fun fixture(inviterRole: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Fixture {
         val workspace = fixtures.workspace()
         val inviterId = requireNotNull(fixtures.addMember(workspace, "초대자", inviterRole).id)
@@ -306,7 +292,6 @@ class CreateWorkspaceInvitationServiceIT(
         return requireNotNull(recordingSender.lastEmail) { "발송 핸들러가 호출되지 않았습니다" }
     }
 
-    /** 새 워크스페이스와 그 ADMIN 하나. 상한 검사는 미가입 주소로 보내므로 피초대자 유저를 만들지 않는다. */
     private fun newAdmin(): Admin {
         val workspace = fixtures.workspace()
         return Admin(

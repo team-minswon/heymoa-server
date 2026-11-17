@@ -17,7 +17,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/** 카드 등록의 JPA 매핑이다. 동의 조건은 [agreementSnapshot] 이 정본이고 금액·버전·안내 열은 처음 저장할 때 그 값에서 한 번 쓴다. */
 @Entity
 @Table(name = "billing_setups")
 class SetupEntity private constructor(

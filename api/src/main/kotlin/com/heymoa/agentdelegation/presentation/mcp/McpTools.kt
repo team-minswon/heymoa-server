@@ -5,10 +5,6 @@ import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecifi
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-/**
- * 외부 에이전트에 여는 도구들. 도구는 컨트롤러와 같은 자리다 — 위임을 받아 application 서비스를 부르고 결과를
- * 옮길 뿐이다. 프로젝트 기억을 읽는 도구는 [ProjectKnowledgeTools] 에 있다.
- */
 @Configuration
 class McpTools(private val tools: McpToolFactory) {
     @Bean

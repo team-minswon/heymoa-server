@@ -6,18 +6,12 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 
-/**
- * 컨테이너 필드 자체에 `@Valid` 를 달면(`@field:Valid val xs: List<X>`) Hibernate Validator 가
- * 요청마다 `HV000271` WARN 을 남긴다(APP-1391). 요소 검증은 타입 인자에 단다 — `List<@Valid X>`.
- *
- * 소스를 훑는다. 주석은 지우고, `<@Valid` 꼴(타입 인자)은 세지 않는다.
- */
+/** 컨테이너 필드에 `@Valid` 를 달면 Hibernate Validator 가 요청마다 `HV000271` WARN 을 남겨, 요소 검증은 타입 인자(`List<@Valid X>`)에 답니다. */
 class ContainerValidAnnotationTest :
     DescribeSpec({
         val blockComment = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         val lineComment = Regex("//[^\n]*")
 
-        // `@Valid` 뒤에 다른 애너테이션·줄바꿈이 끼어도 같은 선언으로 본다.
         val containerValid = Regex(
             "(?<![<\\w])@(?:field:|param:|get:)?Valid\\b(?:\\s*@[\\w:.]+(?:\\([^)]*\\))?)*" +
                 "\\s*(?:val|var)?\\s*\\w+\\s*:\\s*(?:Mutable)?(?:List|Set|Map|Collection|Iterable|Array)\\b",

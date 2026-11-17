@@ -15,7 +15,6 @@ class RevokeAgentDelegationService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 이미 회수된 것을 다시 회수해도 성공이다 — 두 번 누른 사용자에게 오류를 보일 이유가 없다. */
     @Transactional
     operator fun invoke(userId: String, delegationId: String) {
         val delegation =

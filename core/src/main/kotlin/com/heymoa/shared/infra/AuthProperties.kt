@@ -12,7 +12,6 @@ data class AuthProperties(
 ) {
     data class AccessTokenProperties(val secret: String, val ttl: Duration, val cookie: CookieProperties)
 
-    /** [ttl]은 로그인부터가 아니라 마지막 갱신부터입니다. */
     data class RefreshTokenProperties(val ttl: Duration, val hashSecret: String, val cookie: CookieProperties)
 
     data class CookieProperties(

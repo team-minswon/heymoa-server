@@ -10,10 +10,6 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 큐로 안 보내고 지운 노트의 녹음을 S3 에서 직접 비운다. 두 번 돌아도 같다 — 빈 접두어면 성공이다.
- * 실패는 던져서 발행기 재시도에 맡긴다.
- */
 @Component
 class NoteAudioPurgeDispatcher(private val store: AudioObjectStore, private val clock: Clock) : OutboxDispatcher {
     private val log = LoggerFactory.getLogger(javaClass)

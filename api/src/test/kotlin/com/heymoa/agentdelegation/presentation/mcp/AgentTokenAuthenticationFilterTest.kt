@@ -22,7 +22,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 
-/** 끊긴 연결은 실제 포트로 재현하기 어려워 응답 스트림이 쓰기에서 실패하는 응답으로 대신한다. */
 class AgentTokenAuthenticationFilterTest :
     DescribeSpec({
 
@@ -106,7 +105,6 @@ class AgentTokenAuthenticationFilterTest :
             response.contentAsString shouldBe "{}"
         }
 
-        // 응답을 먼저 보내면 클라이언트가 받고 보낸 다음 요청이 이 기록보다 먼저 상한을 셀 수 있다
         it("사용 내역을 남긴 뒤에 응답을 보낸다") {
             val response = MockHttpServletResponse()
             var committedWhenRecorded: Boolean? = null

@@ -6,7 +6,6 @@ import com.heymoa.project.application.NoteDeletionReconnectionCodec
 import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 
-/** 진행 중 입력은 무효화하고, 수락된 결과에서는 삭제 끝점만 제거해 다른 생존 그룹을 보존합니다. */
 @Repository
 class ReconnectionNoteDeletionCleanup(
     private val entityManager: EntityManager,

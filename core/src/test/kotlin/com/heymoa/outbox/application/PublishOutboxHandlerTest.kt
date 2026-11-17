@@ -27,7 +27,6 @@ class PublishOutboxHandlerTest :
         class Fixture(clock: Clock, private val sends: MutableList<() -> Unit>) {
             val event = OutboxEvent.of(type, "N-1", payload = mapOf("noteId" to "N-1"), now = t0)
             val repository = mockk<OutboxEventRepository> {
-                // 진짜 저장소처럼 차례가 된 PENDING 만 집는다
                 every { claimPending(any(), 1) } answers {
                     val now = firstArg<Instant>()
                     listOfNotNull(
@@ -37,7 +36,6 @@ class PublishOutboxHandlerTest :
                         },
                     )
                 }
-                // 모델은 같은 인스턴스를 돌려받는 것으로 충분하다(저장 반영은 영속 시험이 본다)
                 every { save(any()) } answers { firstArg() }
                 every { findOldestOverdueSince(any()) } answers
                     { t0.takeIf { event.status == OutboxEventStatus.PENDING } }
@@ -79,7 +77,6 @@ class PublishOutboxHandlerTest :
 
                 fixture.handler(t0).publishNext() shouldBe true
 
-                // 롤백하지 않는다 -- 시도가 남고 다음 차례가 뒤로 밀린다
                 fixture.event.status shouldBe OutboxEventStatus.PENDING
                 fixture.event.retryCount shouldBe 1
                 fixture.event.lastError shouldBe "OutboxSendTimeoutException"
@@ -87,10 +84,8 @@ class PublishOutboxHandlerTest :
                 capture.counter(OutboxMetrics.SEND_FAILED, "reason", "error") shouldBe 0.0
                 capture.timerCount(OutboxMetrics.SEND_DURATION, "outcome", "timeout") shouldBe 1L
 
-                // 백오프 전 주기에는 안 집힌다
                 fixture.handler(t0.plusSeconds(1)).publishNext() shouldBe false
 
-                // 백오프가 지난 주기에 다시 집혀 나간다
                 fixture.handler(fixture.event.nextAttemptAt).publishNext() shouldBe true
                 fixture.event.status shouldBe OutboxEventStatus.PUBLISHED
                 capture.counter(OutboxMetrics.REPUBLISHED, "event_type", type) shouldBe 1.0
@@ -122,7 +117,6 @@ class PublishOutboxHandlerTest :
 
         it("최오래 나이는 poller 가 잰 기준에서 읽는 시각까지 자란다") {
             MeterCapture().use { capture ->
-                // 게이지 시계는 기준보다 90초 뒤다 -- poller 가 멈춰도 나이가 자란다
                 val fixture = Fixture(clockAt(t0.plusSeconds(90)), mutableListOf())
 
                 fixture.handler(t0).observeOldestPending()
@@ -167,7 +161,6 @@ class PublishOutboxHandlerTest :
             }
         }
 
-        // 롤링 배포 중 옛 인스턴스가 새 이벤트를 집는 자리다. 재시도로 세면 MAX_RETRY 까지 올라 격리되고 발행이 영영 안 나간다
         it("디스패처가 없는 이벤트는 재시도로 세지 않고 미뤘다가 아는 인스턴스가 집어 보낸다") {
             val fixture = Fixture(clockAt(t0), mutableListOf({}))
 

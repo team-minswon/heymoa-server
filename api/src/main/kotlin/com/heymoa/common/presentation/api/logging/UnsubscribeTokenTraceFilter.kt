@@ -11,14 +11,8 @@ import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 
 /**
- * 수신거부 경로의 서버 스팬에서 쿼리(`t=<서명 토큰>`)를 지운다(APP-1311). 이 서버에는 접근 로그가 없고 오류 로그는 경로만 싣지만,
- * OTel 자바 에이전트는 서버 스팬에 `url.query` 를 그대로 싣는다. 에이전트(v2.30)의 민감 쿼리 이름 목록은 서버 스팬에 설정으로
- * 넘길 길이 없어(`HttpServerAttributesExtractorBuilder` 의 기본 목록뿐) 여기서 덮어쓴다.
- *
- * **보안 체인보다 먼저 돈다**(APP-1360). 순서가 없으면 맨 뒤라, 보안 체인이 401 등으로 먼저 끝낸 요청은 여기 닿지 않아 토큰이
- * 스팬에 그대로 남았다.
- *
- * 에이전트가 없는 환경(로컬·테스트)에서는 `Span.current()` 가 아무 일도 하지 않는다.
+ * OTel 자바 에이전트는 서버 스팬에 `url.query` 를 그대로 싣고 민감 쿼리 목록을 서버 스팬에 넘길 설정이 없어(v2.30) 여기서 덮어씁니다.
+ * 보안 체인보다 먼저 돌아야 합니다. 순서가 없으면 맨 뒤라 보안 체인이 먼저 끝낸 요청에는 닿지 않습니다.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

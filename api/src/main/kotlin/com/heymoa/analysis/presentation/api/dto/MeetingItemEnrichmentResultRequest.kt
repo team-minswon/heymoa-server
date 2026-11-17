@@ -7,7 +7,6 @@ import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import java.time.LocalDate
 
-/** ITEM_ENRICHMENT 결과입니다. 할 일 명제마다 하나씩입니다. */
 data class MeetingItemEnrichmentResultRequest(val assignments: List<@Valid Assignment>) {
     @JsonIgnore
     @AssertTrue

@@ -13,7 +13,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** PG 계약의 JPA 매핑이다. scope 열은 `updatable = false` 라 생성 뒤 바뀌지 않는다. */
 @Entity
 @Table(name = "billing_contracts")
 class ContractEntity private constructor(

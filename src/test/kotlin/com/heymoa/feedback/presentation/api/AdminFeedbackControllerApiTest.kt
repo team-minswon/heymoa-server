@@ -26,7 +26,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 
-/** 운영자 판정·처음 등록/고침/재알림·메일 끄기를 실제 DB·아웃박스·디스패처로 끝까지 본다(APP-1398). */
 class AdminFeedbackControllerApiTest(
     private val fixtures: Fixtures,
     private val feedbacks: FeedbackRepository,

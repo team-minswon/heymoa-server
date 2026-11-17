@@ -60,7 +60,6 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
         }
     }
 
-    // APP-1559: 초대 수락은 구독·카드 등록·동의 기록을 만들지 않는다(결제 동의는 주문서 동의뿐이다)
     private fun billingAndConsentRows(): Long = requireNotNull(
         jdbcTemplate.queryForObject(
             "SELECT (SELECT count(*) FROM billing_subscriptions) + (SELECT count(*) FROM billing_setups) + " +
@@ -89,7 +88,6 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
     fun `미가입자 초대를 새 가입자가 수락하면 유저가 연결된다`() {
         val f = fixture()
         val (invitationId, token) = invite(f, email = "stranger@heymoa.com")
-        // 초대 후 가입(구글 OAuth 자동 가입을 리포지토리 저장으로 대체)
         val strangerId = requireNotNull(saveUser("낯선이", "stranger@heymoa.com", f.workspaceBId).id)
 
         val result = acceptWorkspaceInvitationByTokenService(token, strangerId)
@@ -116,7 +114,6 @@ class AcceptWorkspaceInvitationByTokenServiceIT(
 
         assertThatThrownBy { acceptWorkspaceInvitationByTokenService(token, f.inviteeId) }
             .isInstanceOf(InvitationExpiredException::class.java)
-        // noRollbackFor 검증 — 예외가 났어도 전이는 커밋된다
         assertThat(requireNotNull(workspaceInvitationRepository.findById(invitationId)).status)
             .isEqualTo(WorkspaceInvitationStatus.EXPIRED)
     }

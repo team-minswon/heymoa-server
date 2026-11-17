@@ -9,12 +9,6 @@ import java.time.Instant
 
 @Service
 class GetNotificationsService(private val notificationQueryDao: NotificationQueryDao, private val clock: Clock) {
-    /**
-     * **한 건 더 읽어 [NotificationsResult.hasMore] 를 정한다.** 총 개수를 세면 알림이 쌓일수록
-     * 매 요청이 전건을 훑는데, 화면이 필요로 하는 것은 「더 있나」 하나다.
-     *
-     * 커서가 없으면 처음부터다. [withNewTypes] 는 새 web 이 붙이는 스키마 표식이다(`NotificationQueryDao`).
-     */
     @Transactional(readOnly = true)
     operator fun invoke(
         userId: String,

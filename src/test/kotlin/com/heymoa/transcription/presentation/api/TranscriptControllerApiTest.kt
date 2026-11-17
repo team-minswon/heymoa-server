@@ -15,7 +15,6 @@ class TranscriptControllerApiTest(
     private val segments: TranscriptSegmentRepository,
     private val transcriptGaps: TranscriptGapRepository,
 ) : AbstractApiTest() {
-    // D-15. 기록은 부착이 이어 쓰며 끝을 늘린다. 조회는 발화가 덮은 부분을 빼고 내준다
     @Test
     fun `노트 전사는 이어 쓴 전사 공백에서 발화가 덮은 부분을 빼고 싣는다`() {
         val fixture = fixtures.memberWithNote()

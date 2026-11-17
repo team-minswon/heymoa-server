@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** (종류, 채널) 하나를 켜고 끈다. 필수 종류·제공하지 않는 채널·다른 종류의 설정을 따르는 종류는 거절한다. */
 @Service
 class ChangeNotificationPreferenceService(private val notificationSettingsRepository: NotificationSettingsRepository) {
     private val log = LoggerFactory.getLogger(javaClass)

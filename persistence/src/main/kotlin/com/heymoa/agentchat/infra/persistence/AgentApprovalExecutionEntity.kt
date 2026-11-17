@@ -11,10 +11,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.io.Serializable
 
-/**
- * 승인 실행 기록 한 행의 JPA 매핑입니다. 행은 전부 조건부 INSERT·UPDATE(`AgentApprovalExecutionJpaRepository`)가
- * 쓰고 이 엔티티는 읽기만 하므로 `from`·`reflect` 가 없습니다.
- */
 @Entity
 @Table(name = "agent_chat_approval_executions")
 class AgentApprovalExecutionEntity(

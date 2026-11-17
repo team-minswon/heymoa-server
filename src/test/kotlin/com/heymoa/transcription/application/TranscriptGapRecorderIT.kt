@@ -15,10 +15,7 @@ class TranscriptGapRecorderIT(
     private val fixtures: Fixtures,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
-    /**
-     * codex 적대적 리뷰 2차 P2. INSERT 가 롤백되면 엔티티는 TSID 만 받고 행은 없다. 같은 엔티티로 다시 쓰면 merge 가
-     * 없는 행을 찾아 실패해 그 공백도, 뒤의 공백도 영영 못 쓴다.
-     */
+    /** INSERT 가 롤백되면 엔티티는 TSID 만 받고 행은 없습니다. 같은 엔티티로 다시 쓰면 merge 가 없는 행을 찾아 실패합니다. */
     @Test
     fun `커밋이 롤백된 공백은 다음 쓰기에서 행으로 남는다`() {
         val sessionId = requireNotNull(fixtures.session(requireNotNull(fixtures.noteOnly().id)).id)

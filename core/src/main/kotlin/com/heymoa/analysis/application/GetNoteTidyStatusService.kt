@@ -8,7 +8,6 @@ import com.heymoa.transcription.application.TranscriptQueryDao
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** 에이전트가 「이 노트에서 더 정리할 게 뭐지」를 한 번에 묻습니다. 접근은 검토본 조회와 같이 노트 멤버입니다. */
 @Service
 class GetNoteTidyStatusService(
     private val access: NoteAccessHandler,
@@ -35,7 +34,6 @@ class GetNoteTidyStatusService(
         )
     }
 
-    /** 발화별 지정 → 라벨 지정 순으로 찾아도 참여자가 없는 발화를 가진 라벨의 수. 채팅 컨텍스트의 화자 이름과 같은 판정입니다. */
     private fun unnamedSpeakerCount(noteId: String): Int {
         val byLabel = speakerAssignments.findAssignedByNoteId(noteId).associate { it.speakerLabel to it.participantId }
         return transcripts.findAllByNoteId(noteId)

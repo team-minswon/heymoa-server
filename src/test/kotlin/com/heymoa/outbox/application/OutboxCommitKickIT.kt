@@ -18,13 +18,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 커밋 직후 그 행을 한 번 더 시도하는 경로 (APP-797). **poller 에는 시계가 없는 검사**라
- * 여기서 나간 것은 전부 이 경로가 보낸 것이다.
- *
- * 지키는 것: 커밋해야 나간다 · 미룬 행은 안 나간다 · poller 와 같은 행을 둘이 안 보낸다.
- * 시도를 잃어도 행이 PENDING 으로 남아 poller 가 보내므로 유실은 아니다.
- */
 @TestPropertySource(properties = ["outbox.kick.enabled=true"])
 @Import(OutboxCommitKickIT.ProbeConfig::class)
 class OutboxCommitKickIT(
@@ -88,7 +81,7 @@ class OutboxCommitKickIT(
         assertThat(waitUntil { jpa.findById(id).get().status == OutboxEventStatus.PUBLISHED }).isTrue()
     }
 
-    /** `@EnableAsync` 가 빠지면 리스너가 요청 스레드에서 돌고 응답이 SQS 를 기다린다. 오류 없이 조용히 그렇게 된다. */
+    /** `@EnableAsync` 가 빠지면 리스너가 요청 스레드에서 돌고 응답이 SQS 를 기다립니다. 오류 없이 조용히 그렇게 됩니다. */
     @Test
     fun `전용 풀 스레드에서 발행한다 - 요청 스레드가 아니다`() {
         val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }!!
@@ -129,7 +122,6 @@ class OutboxCommitKickIT(
         assertThat(jpa.findById(id).get().status).isEqualTo(OutboxEventStatus.PENDING)
     }
 
-    /** kick 이 집은 동안 poller 가 같은 행을 집으면 두 번 나간다. 잠금이 그것을 막는다. */
     @Test
     fun `kick 이 보내는 동안 poller 는 같은 행을 집지 못한다`() {
         probe.gate = CountDownLatch(1)

@@ -15,10 +15,7 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/**
- * 승인 시도의 JPA 매핑이다. 첫 전송 뒤 불변인 값(금액·orderId·수단 버전·scope)은 `updatable = false` 다 —
- * DB CHECK 는 과거 값과 비교하지 못하므로 매핑이 덮어쓰기를 막는다.
- */
+/** 첫 전송 뒤 불변인 값은 `updatable = false` 입니다. DB CHECK 는 과거 값과 비교하지 못합니다. */
 @Entity
 @Table(name = "billing_payment_attempts")
 class PaymentAttemptEntity private constructor(

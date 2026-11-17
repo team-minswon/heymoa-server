@@ -11,13 +11,7 @@ import org.springframework.security.oauth2.server.authorization.client.JdbcRegis
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings
 
-/**
- * 인가 서버의 저장 배선. Boot 의 인가 서버 자동 구성은 `application.yml` 에서 빼 두었다 — 꺼진 상태에서도 서명 키를 만들고
- * 빈을 올려, 「꺼지면 지금과 같다」가 깨진다. 켜졌을 때만 여기서 직접 올린다.
- *
- * 저장은 SAS 의 JDBC 저장소를 쓰되, 인가 기록은 코드·토큰을 digest 로만 남기도록 감싼다([DigestOAuth2AuthorizationStore],
- * APP-886). 동의는 기억하지 않는다.
- */
+/** Boot 의 인가 서버 자동 구성은 `application.yml` 에서 뺐습니다. 꺼진 상태에서도 서명 키를 만들고 빈을 올리기 때문입니다. */
 @Configuration
 class AgentOAuthStorageConfig {
     @Bean
@@ -34,11 +28,7 @@ class AgentOAuthStorageConfig {
         tokenCodec,
     )
 
-    /**
-     * 동의를 기억하지 않는다(APP-886). 기억하면 같은 에이전트의 다음 인가 요청이 동의 화면을 건너뛰어, 워크스페이스를 고르지
-     * 않은 채 코드가 나간다. SAS 기본(메모리)을 두면 태스크마다 다른 기억이 쌓이므로 아무것도 저장하지 않는 것으로 둔다.
-     * 건너뛰지 않는 판정 자체는 [com.heymoa.agentdelegation.presentation.oauth.AgentOAuthSecurityConfig] 가 정한다.
-     */
+    /** 동의를 기억하지 않습니다. 기억하면 다음 인가 요청이 동의 화면을 건너뛰어 워크스페이스를 고르지 않은 채 코드가 나갑니다. */
     @Bean
     fun oauth2AuthorizationConsentService(): OAuth2AuthorizationConsentService =
         object : OAuth2AuthorizationConsentService {

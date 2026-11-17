@@ -27,7 +27,6 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/** 빌링키 삭제(APP-1559). 의도 기록 → PG 삭제(TX 밖, 복구 tick) → 암호문 NULL. 거래 기록은 남는다. */
 class BillingKeyDeletionHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
@@ -67,7 +66,6 @@ class BillingKeyDeletionHandlerIT(
         assertThat(deleted.status).isEqualTo(MethodStatus.REVOKED)
         assertThat(pg.deleteRequests.get()).isEqualTo(1)
         assertThat(count("billing_payment_attempts")).isEqualTo(1)
-        // 다시 돌아도 보내지 않는다
         recoverBillingTickService(end + Duration.ofMinutes(5))
         assertThat(pg.deleteRequests.get()).isEqualTo(1)
     }
@@ -85,7 +83,6 @@ class BillingKeyDeletionHandlerIT(
         assertThat(method.keyDeletionRequestedAt).isNotNull()
         assertThat(method.status).isEqualTo(MethodStatus.REVOKED)
 
-        // 승인 결과가 아직 안 왔다. 복구 tick 은 키를 보내지 않는다
         recoverBillingTickService(Instant.now())
         assertThat(pg.deleteRequests.get()).isZero()
 
@@ -122,10 +119,6 @@ class BillingKeyDeletionHandlerIT(
         assertThat(pg.deleteRequests.get()).isEqualTo(2)
     }
 
-    /**
-     * codex 4회차 6번. PG 가 삭제 결과를 끝내 알려 주지 않으면(이미 지운 키에 4xx 등) `recovery-claim-limit`(20) 번 보낸 뒤 수동 확인으로
-     * 멈추고 더는 자동으로 보내지 않는다. 멈춘 사실은 행에 남는다.
-     */
     @Test
     fun `PG 삭제 결과를 한도까지 모르면 수동 확인으로 멈추고 더 보내지 않는다`() {
         val team = scenario.team()
@@ -139,7 +132,6 @@ class BillingKeyDeletionHandlerIT(
         )
         pg.deleteUnknown = true
 
-        // 결과 불명 뒤 다시 보내기까지는 최대 10분(recheckAfter 상한)이다
         (1..25).forEach { recoverBillingTickService(Instant.now() + Duration.ofMinutes(15L * it)) }
         pg.deleteUnknown = false
         recoverBillingTickService(Instant.now() + Duration.ofDays(1))
@@ -174,7 +166,6 @@ class BillingKeyDeletionHandlerIT(
         }.isInstanceOf(BillingStateChangedException::class.java)
     }
 
-    /** V03 G2. 카드 교체가 성공해 물러난 수단의 키를 지운다(수단마다 자기 키라 새 카드는 다른 키다). */
     @Test
     fun `카드 교체가 끝나면 물러난 카드의 키를 지운다`() {
         val team = scenario.team(admins = 2)

@@ -14,10 +14,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 
-/**
- * 화자 패널의 값이 무엇에서 나오는지. DB 가 주는 행 순서를 목이 정하므로, 「행 순서와 무관하게
- * 같은 답」을 IT 와 달리 **빨갛게 만들 수 있다.** 조회와 엔티티 적재는 [DiarizationViewHandlerIT] 가 본다.
- */
 class DiarizationViewHandlerTest :
     DescribeSpec({
         val noteId = "0HZX2K7M9Q4AN"
@@ -46,7 +42,6 @@ class DiarizationViewHandlerTest :
                 handler.of(noteId).status shouldBe Status.NOT_REQUESTED
             }
 
-            // AWAITING_REVIEW + FAILED 가 정상 조합이다. 단계만 보면 실패한 회의가 성공으로 보인다.
             listOf(
                 Triple(DiarizationStage.AWAITING_REVIEW, DiarizationOutcome.FAILED, Status.FAILED),
                 Triple(DiarizationStage.READY, null, Status.ASSEMBLING),
@@ -91,7 +86,6 @@ class DiarizationViewHandlerTest :
                 handler.of(noteId).speakers.single().representativeSegmentId shouldBe "long"
             }
 
-            // `maxByOrNull` 은 동점에서 먼저 온 행을 고르므로 DB 행 순서가 화면에 샌다 (APP-680 리뷰).
             it("길이가 같으면 행 순서와 무관하게 먼저 말한 발화가 대표다") {
                 val early = segment("early", "A", 1_000, 1_500)
                 val late = segment("late", "A", 5_000, 5_500)
@@ -109,7 +103,6 @@ class DiarizationViewHandlerTest :
                 speaker.representativeSegmentId shouldBe ""
             }
 
-            // 행이 있다는 것 자체가 「사람이 답했다」이다. 「참석자 아님」(participantId=null)도 확정이다.
             it("사람이 답한 화자만 확정이고 참석자 아님도 확정이다") {
                 mapped(
                     turns = listOf(
@@ -129,7 +122,6 @@ class DiarizationViewHandlerTest :
             }
         }
 
-        // 외부 에이전트가 전사를 한 쪽씩 읽을 때 쓴다(APP-843). 쪽마다 화자 패널을 다시 조립하면 긴 회의에서 이어 읽기가 부하를 못 줄인다
         describe("라벨 지정만 읽을 때") {
             it("화자 분리가 끝났으면 라벨 → 참석자이고 turn 과 라벨 붙은 발화는 읽지 않는다") {
                 mapped(
@@ -140,7 +132,6 @@ class DiarizationViewHandlerTest :
                         AssignedSpeakerProjection("B", null, null),
                     ),
                 )
-                // 목은 스펙 전체가 같이 쓴다 — 앞 시험이 남긴 호출 기록만 비운다
                 clearMocks(viewQuery, answers = false, recordedCalls = true, childMocks = false, exclusionRules = false)
 
                 handler.labelAssignments(noteId) shouldBe mapOf("A" to "P1", "B" to null)

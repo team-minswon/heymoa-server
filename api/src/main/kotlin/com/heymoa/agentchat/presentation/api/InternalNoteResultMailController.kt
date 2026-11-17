@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 앱 안 에이전트가 요청자 이름으로 회의 결과 메일을 보냅니다. 발송은 큐를 거치므로 202 로 접수만 알립니다. */
 @AgentApi
 @RestController
 class InternalNoteResultMailController(private val sendNoteResultMail: SendNoteResultMailService) {

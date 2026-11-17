@@ -26,7 +26,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/** scope=note 챗봇 컨텍스트 주입용 전사+요약 통째 조회 (내부 API — heymoa-ai가 당겨간다). */
 @Service
 class GetInternalNoteContextService(
     private val internalAgentContextQueryDao: InternalAgentContextQueryDao,
@@ -59,13 +58,11 @@ class GetInternalNoteContextService(
                 speakerAssigned = speaker.assigned,
             )
         }
-        // 구형 분석이 성공한 노트는 그 결과를, 새 흐름 노트는 검토본을 싣는다. 검토본은 분석이 성공해야 생긴다.
         val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacy(it) }
             ?: current(note.projectId, noteId)
         val candidateLedger = runCatching {
             candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
         }.onFailure { e ->
-            // 원장 없이 반환한다. 폴백이 있는 실패라 스택은 남기지 않는다.
             log.warn("챗 컨텍스트 후보 원장 조회 실패: noteId={}, exception={}", noteId, e.javaClass.simpleName)
         }.getOrNull()
         return InternalNoteContextResult(
@@ -84,10 +81,6 @@ class GetInternalNoteContextService(
         decisions = view.renderMarkdown(MeetingItemKind.DECISION),
     )
 
-    /**
-     * 확정 전에는 검토본의 현재 포함 항목을 승인 전으로, 확정 뒤에는 동결 항목을 싣고 할 일은 승격된 할 일의 현재 상태로 씁니다.
-     * 개요는 최신 분석 요청의 SUMMARY 서술이고, 없으면 빈 문자열입니다.
-     */
     private fun current(projectId: String, noteId: String): InternalNoteContextResult.AnalysisSummary? {
         val review = reviews.findByNoteId(noteId) ?: return null
         val included = review.items.filter { it.included }
@@ -129,13 +122,8 @@ class GetInternalNoteContextService(
         is ResolvedAssignee.SpeakerLabel -> "화자 $label"
     }
 
-    /** 발화의 화자 이름과, 그 이름이 참여자 지정으로 풀린 것인지([assigned])입니다. 라벨만 있는 줄은 지정이 아닙니다. */
     private data class Speaker(val name: String?, val assigned: Boolean)
 
-    /**
-     * 발화별 지정 → 라벨 지정 순으로 참여자를 찾아 이름으로 풉니다. 풀리면 지정된 화자이고,
-     * 지정이 없는 라벨은 「화자 X」, 라벨이 없는 줄은 null 입니다.
-     */
     private fun speakerNames(
         noteId: String,
         segments: List<TranscriptSegmentProjection>,
@@ -168,13 +156,6 @@ class GetInternalNoteContextService(
         KnowledgeTaskStatus.CANCELLED -> "취소"
     }
 
-    /**
-     * 항목 목록을 챗봇 프롬프트가 쓰는 markdown 문자열로 렌더한다.
-     *
-     * 구조화 레코드가 원본이고 markdown은 필요하면 렌더링해서 만든다(06-project-memory.md).
-     * 근거(segmentId)는 넣지 않는다 — 챗봇에게는 전사 전문이 이미 같이 가고, id는 프롬프트에서
-     * 토큰만 먹는다. 항목이 하나도 없으면 빈 문자열이다(예외가 아니다).
-     */
     private fun AnalysisResultView.renderMarkdown(kind: MeetingItemKind): String = sections
         .firstOrNull { it.kind == kind }
         ?.items

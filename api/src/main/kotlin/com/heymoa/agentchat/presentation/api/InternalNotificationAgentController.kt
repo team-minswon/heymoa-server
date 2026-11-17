@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 앱 안 에이전트가 사용자 이름으로 알림을 읽음으로 둡니다. 공개 `NotificationController` 를 거울로 옮겼습니다. */
 @AgentApi
 @RestController
 class InternalNotificationAgentController(private val markNotificationReadService: MarkNotificationReadService) {

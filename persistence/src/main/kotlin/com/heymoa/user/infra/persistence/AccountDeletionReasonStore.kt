@@ -6,7 +6,6 @@ import jakarta.persistence.EntityManager
 import org.springframework.stereotype.Repository
 import java.time.LocalDate
 
-/** 덧붙이기만 하는 통계 표라 엔티티를 두지 않는다(PRO-69). */
 @Repository
 class AccountDeletionReasonStore(private val entityManager: EntityManager) : AccountDeletionReasonRepository {
     override fun record(code: AccountDeletionReasonCode?, detail: String?, deletedOn: LocalDate, daysSinceSignup: Int) {

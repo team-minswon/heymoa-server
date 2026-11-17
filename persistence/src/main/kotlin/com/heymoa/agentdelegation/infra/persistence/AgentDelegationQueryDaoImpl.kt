@@ -18,8 +18,6 @@ import com.heymoa.workspace.infra.persistence.QWorkspaceMemberEntity.Companion.w
 
 @Repository
 class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : AgentDelegationQueryDao {
-    // 위임 하나에 자격은 많아야 하나다(개인 토큰이든 OAuth 든 위임과 같이 만든다). 끊은 위임은 자격이 지워져(APP-1420) 왼쪽 조인으로
-    // 토큰 앞자리만 비고, 종류는 위임 행이 갖는다.
     override fun findAllByUserId(userId: String): List<AgentDelegationProjection> = queryFactory
         .select(
             QAgentDelegationRow(
@@ -98,7 +96,6 @@ class AgentDelegationQueryDaoImpl(private val queryFactory: JPAQueryFactory) : A
         .fetch()
         .map { it.toProjection() }
 
-    // 같은 시각에 여러 요청이 남을 수 있어 (occurredAt, id) 를 함께 비교한다. 내림차순이라 「뒤」가 과거다.
     private fun olderThan(afterOccurredAt: Instant?, afterUsageId: String?): BooleanExpression? {
         if (afterOccurredAt == null || afterUsageId == null) return null
         return agentDelegationUsage.occurredAt.lt(afterOccurredAt)

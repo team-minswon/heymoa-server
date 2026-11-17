@@ -17,7 +17,6 @@ class GetToolConnectionsServiceIT(
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /** tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다. */
     private fun fixture(name: String = "테스트"): Pair<String, String> = fixtures.workspace().let { workspace ->
         requireNotNull(workspace.id) to
             requireNotNull(fixtures.addMember(workspace, name, WorkspaceMemberRole.ADMIN).id)
@@ -25,7 +24,6 @@ class GetToolConnectionsServiceIT(
 
     @Test
     fun `연동 상태를 provider별로 연동자 이름과 함께 반환한다`() {
-        // 이름은 아래에서 connectedBy로 단언하므로 고정한다.
         val (workspaceId, userId) = fixture(name = "김민수")
         toolConnectionJpaRepository.saveAndFlush(
             ToolConnectionEntity.from(

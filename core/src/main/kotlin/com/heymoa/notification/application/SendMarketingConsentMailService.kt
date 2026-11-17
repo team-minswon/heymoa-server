@@ -13,11 +13,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
-/**
- * 큐에서 받은 확인 메일 한 통을 보낸다(APP-1392). 봉투의 동의 여부·일시는 그 변경의 사실이라 그대로 싣고, 수신자만 보내기 직전에 다시
- * 읽는다. 필수 안내라 알림 설정(메일 모두 끄기)과 관계없이 보낸다. 탈퇴한 사람에게는 보내지 않는다(주소가 자리표시다).
- * 받는 주소 탓 거절은 건너뜀으로 끝내고, 그 밖의 실패는 던져 큐가 재배달하게 한다.
- */
 @Service
 class SendMarketingConsentMailService(
     private val users: UserRepository,

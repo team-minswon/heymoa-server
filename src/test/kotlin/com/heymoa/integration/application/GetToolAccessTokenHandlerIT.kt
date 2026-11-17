@@ -28,7 +28,6 @@ class GetToolAccessTokenHandlerIT(
 ) : AbstractIntegrationTest() {
     private val server get() = MockServers.oauth
 
-    /** tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다. */
     private fun fixture(): Pair<String, String> = fixtures.workspace().let { workspace ->
         requireNotNull(workspace.id) to
             requireNotNull(fixtures.addMember(workspace, role = WorkspaceMemberRole.ADMIN).id)
@@ -82,7 +81,6 @@ class GetToolAccessTokenHandlerIT(
         assertThat(tokenEncryptor.decrypt(row.encryptedAccessToken)).isEqualTo("at-new")
         assertThat(tokenEncryptor.decrypt(row.encryptedRefreshToken!!)).isEqualTo("rt-new")
 
-        // 응답만 보면 저장된 rt-old를 안 실어 보내도 초록이다. 도착한 form을 열어 확인한다.
         val recorded = server.takeRequest()
         assertThat(recorded.method).isEqualTo("POST")
         assertThat(recorded.path).isEqualTo("/oauth/token")
@@ -93,14 +91,6 @@ class GetToolAccessTokenHandlerIT(
             .contains("client_secret=test-linear-secret")
     }
 
-    /**
-     * 갱신 HTTP 를 **잠금 밖에서** 하므로, 우리가 나가 있는 동안 같은 워크스페이스의 다른
-     * 요청이 먼저 갱신해 둘 수 있다. 그때 뒤늦게 돌아온 쪽이 자기 결과로 덮으면 **이미
-     * 호출부가 들고 나간 토큰이 지워진다** — 그쪽 요청이 401 로 끝난다.
-     *
-     * 잠금을 잡고 **다시 읽어** 아직 만료 상태일 때만 쓴다. 이 재확인이 잠금을 쥔 채
-     * 나가지 않기 위해 치르는 값이다.
-     */
     @Test
     fun `나가 있는 동안 남이 먼저 갱신했으면 뒤늦은 결과로 덮지 않는다`() {
         val (workspaceId, userId) = fixture()
@@ -159,7 +149,6 @@ class GetToolAccessTokenHandlerIT(
             .isInstanceOf(OAuthRefreshRequiredException::class.java)
     }
 
-    /** provider 가 refresh grant 를 거절하면(폐기된 refresh token) 재연동 말고는 답이 없다. 저장된 토큰은 건드리지 않는다. */
     @Test
     fun `provider가 갱신을 거절하면 재인증 예외를 던지고 저장된 토큰은 그대로 둔다`() {
         val (workspaceId, userId) = fixture()

@@ -13,7 +13,6 @@ import com.heymoa.project.application.dto.ProjectMeetingLinks
 import com.heymoa.shared.domain.ProposalCloseReason
 import org.springframework.stereotype.Component
 
-/** 일반 결과를 덮어쓰지 않고, 성공한 전용 결과의 명시된 그룹 범위만 읽기에서 교체합니다. */
 @Component
 class ReadNoteDeletionReconnectionsHandler(
     private val requests: MeetingAnalysisRequestRepository,
@@ -56,7 +55,6 @@ class ReadNoteDeletionReconnectionsHandler(
             val addedAgendas = mutableListOf<ProjectMeetingLinks.AgendaLink>()
             result.groups.forEach { answer ->
                 val group = input.groups.single { it.groupId == answer.groupId }
-                // 적용 때 입력 판을 검증했습니다. 그 뒤 다른 후보가 삭제되어도 생존 끝점의 수락된 연결은 보존합니다.
                 val renewedRelations = group.successors.mapNotNull { scope ->
                     val source = meetings.findLinkCallbacks(listOf(scope.noteId)).firstNotNullOfOrNull { callback ->
                         relations.relations(callback.body)?.let { callback.requestId to it }
@@ -185,7 +183,6 @@ class ReadNoteDeletionReconnectionsHandler(
                 it.source.noteId in visible &&
                     (it.target.noteId == null || it.target.noteId in visible)
             },
-            // 단일 previous는 창 밖 수락 끝점도 다중성 계산에만 씁니다. 입력에는 창 안 끝점만 반환합니다.
             agendaLinks = current.agendaLinks.groupBy { it.source }.values
                 .filter { !singleAgendaPredecessor || it.map { link -> link.target }.distinct().size == 1 }
                 .flatten().filter { it.source.noteId in visible && it.target.noteId in visible },

@@ -11,7 +11,6 @@ class GetMeetingAnalysisFlowService(
     private val flow: ReadMeetingAnalysisFlowHandler,
     private val capture: CaptureMeetingAnalysisRequestHandler,
 ) {
-    /** 흐름과 함께 지금 다시 요청하면 받아들여지는지를 수동 재요청과 같은 판정으로 돌려줍니다. */
     @Transactional(readOnly = true)
     operator fun invoke(userId: String, noteId: String): MeetingAnalysisFlowResult {
         access.requireNoteMember(userId, noteId)

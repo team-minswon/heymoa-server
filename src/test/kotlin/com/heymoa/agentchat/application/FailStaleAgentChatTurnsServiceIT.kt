@@ -39,10 +39,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * 1초 워치독. 브라우저가 없을 때 정산하는 유일한 손이고, 프로세스가 죽어 종료 프레임이
- * 영영 안 오는 턴을 5분 침묵으로 걷는다.
- */
 class FailStaleAgentChatTurnsServiceIT(
     private val service: FailStaleAgentChatTurnsService,
     private val settleHandler: SettleAgentChatTurnHandler,
@@ -72,7 +68,6 @@ class FailStaleAgentChatTurnsServiceIT(
 
     private fun down(): Nothing = throw RedisConnectionFailureException("Valkey 다운")
 
-    /** Valkey 가 죽으면 읽기도 쓰기도 던진다. 워치독과 정산 둘 다 같은 스트림을 본다. */
     private val downableReader by lazy {
         spyk(reader).also {
             every { it.tail(any()) } answers { if (valkeyDown) down() else callOriginal() }
@@ -117,7 +112,6 @@ class FailStaleAgentChatTurnsServiceIT(
         jdbcTemplate.update("update agent_chat_turns set updated_at = ? where id = ?", Timestamp.from(at), turnId)
     }
 
-    /** 1 */
     @Test
     fun `리더 없이 끝난 턴을 한 tick 에 굳힌다`() {
         val (_, chatId, turnId) = fixtures.liveTurn()
@@ -129,7 +123,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(contents(chatId, AgentChatMessageRole.ASSISTANT)).containsExactly("안녕")
     }
 
-    /** 2 — 행은 프레임보다 먼저 생기므로 `updated_at` 도 같이 늙힌다. */
     @Test
     fun `꼬리가 6분 전 token 이면 타임아웃으로 굳히고 부분 답을 남긴다`() {
         val (_, chatId, turnId) = fixtures.liveTurn()
@@ -147,7 +140,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(streams.last(turnId)?.name).isEqualTo("turn_failed")
     }
 
-    /** 3 */
     @Test
     fun `꼬리가 1분 전 token 이면 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -158,7 +150,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 4 */
     @Test
     fun `키가 없고 updated_at 이 6분 전이면 타임아웃으로 굳히고 새 키에 turn_failed 를 쓴다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -170,7 +161,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(streams.names(turnId)).containsExactly("turn_failed")
     }
 
-    /** 4-1 — 굳힌 뒤에도 ai 는 모른 채 계속 쓴다. 취소 키가 그것을 멈춘다. */
     @Test
     fun `타임아웃으로 굳히면 취소 키를 세운다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -181,7 +171,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(streams.cancelRequested(turnId)).isTrue()
     }
 
-    /** 5 */
     @Test
     fun `키가 없고 updated_at 이 1분 전이면 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -193,7 +182,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(streams.exists(turnId)).isFalse()
     }
 
-    /** 6 — 사람을 기다리는 것은 정상이다. */
     @Test
     fun `승인 대기 턴은 카드가 6분 전이어도 안 본다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -209,7 +197,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 6-1 — 승인 직후는 ai 가 첫 프레임을 쓰기 전이라 꼬리가 아직 옛 카드다. 재개 시각(`updated_at`)이 최근이면 산 턴이다. */
     @Test
     fun `6분 전 카드에 방금 승인해 재개한 턴은 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -221,7 +208,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(service()).isEqualTo(1)
         turnRepository.resumeFromApproval(turnId, Instant.now())
 
-        // 굳힐 것이 없으니 승인 카드를 다시 세우려다 되돌리는 정산도 없다.
         LogCapture(ToolApprovals::class).use { logs ->
             assertThat(service()).isZero()
             assertThat(logs.lines("승인 카드 등록 건너뜀")).isEmpty()
@@ -230,7 +216,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 6-2 — 재개 응답이 유실돼 카드는 대기로 남았는데 ai 는 끝까지 갔다. 그 답을 굳히는 손이 이것뿐이다. */
     @Test
     fun `승인 대기 턴의 꼬리가 message_end 면 굳힌다`() {
         val (_, chatId, turnId) = fixtures.liveTurn()
@@ -253,7 +238,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(contents(chatId, AgentChatMessageRole.ASSISTANT)).containsExactly("만들었습니다")
     }
 
-    /** 7 */
     @Test
     fun `꼬리가 카드면 승인 대기로 굳히고 승인 행을 만든다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -269,7 +253,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(toolApprovalStore.findByIdOrNull(APPROVAL_ID)?.status).isEqualTo(ToolApprovalStatus.PENDING)
     }
 
-    /** 8 — 한 턴의 실패가 tick 을 죽이면 나머지 턴이 영영 안 굳는다. */
     @Test
     fun `턴 셋 중 하나가 던져도 나머지 둘은 정산된다`() {
         val (_, _, broken) = fixtures.liveTurn()
@@ -286,7 +269,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(second).status).isEqualTo(AgentChatTurnStatus.COMPLETED)
     }
 
-    /** 9 — 두 인스턴스가 같은 초에 봐도 한 번이다. */
     @Test
     fun `같은 tick 을 스레드 둘이 돌려도 행 한 벌이다`() {
         val (_, chatId, turnId) = fixtures.liveTurn()
@@ -298,7 +280,6 @@ class FailStaleAgentChatTurnsServiceIT(
             .containsExactly(AgentChatMessageRole.USER, AgentChatMessageRole.THINKING, AgentChatMessageRole.ASSISTANT)
     }
 
-    /** 10 — ai 도 같은 Valkey 에 쓰므로 진행은 이미 멈췄다. 못 굳히면 화면이 끝없이 돈다. */
     @Test
     fun `Valkey 가 죽었고 updated_at 이 6분 전이면 타임아웃으로 굳힌다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -312,7 +293,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(settled.failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
     }
 
-    /** 11 */
     @Test
     fun `Valkey 가 죽었어도 updated_at 이 1분 전이면 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -324,7 +304,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 12 — `updated_at` 은 프레임이 흘러도 안 바뀐다. 오래 도는 정상 턴이 한 tick 끊김에 굳으면 안 된다. */
     @Test
     fun `꼬리가 1분 전인 걸 본 뒤 Valkey 가 끊기면 updated_at 이 7분 전이어도 그대로 둔다`() {
         val (_, _, turnId) = fixtures.liveTurn()
@@ -338,7 +317,6 @@ class FailStaleAgentChatTurnsServiceIT(
         assertThat(row(turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 13 — 멈춘 Valkey 는 부를 때마다 명령 타임아웃만큼 붙잡는다. 턴 수만큼 기다리면 tick 이 5분을 넘긴다. */
     @Test
     fun `Valkey 가 안 닿는 tick 에는 꼬리를 한 번만 읽고 스트림에 쓰지 않는다`() {
         val turns = List(3) { fixtures.liveTurn().turnId }

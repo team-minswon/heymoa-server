@@ -14,13 +14,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 수동 확인이 걸렸거나 결과 불명으로 남은 환불을 운영자가 PG 화면에서 확인한 결과로 끝낸다(APP-1576). **PG 를 부르지 않는다.**
- *
- * 아직 확정되지 않은 환불(UNKNOWN·PROCESSING)은 [ApplyRefundResultHandler] 로 반영한다 — COMPLETED 면 cycle REFUNDED·지급 회수·(지금 유료
- * cycle 이면) 구독 ENDED/REFUNDED, NOT_COMPLETED 면 거절과 같은 FAILED. 이미 확정된 환불은 말한 결과가 같을 때만 수동 확인을 끝낸다.
- * NOT_COMPLETED 로 끝난 환불은 효과 슬롯 밖이라 같은 승인에 운영자 환불을 다시 걸 수 있다. 감사 한 줄을 같은 TX 에서 남긴다.
- */
 @Service
 class ResolveRefundService(
     private val operatorActions: BillingOperatorActionHandler,

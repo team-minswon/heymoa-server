@@ -9,14 +9,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 
-/**
- * 경계는 **스트림을 열기 전** 동기 구간에서 강제된다. 여기서 통과한 값이 그대로 턴에 실리므로
- * 조회를 두 번 하지 않는다.
- *
- * 실 DB를 쓰는 이유가 있다 — 「노트는 프로젝트를 거쳐 워크스페이스에 매달린다」는 이 계층이 아니라
- * `ScopeQueryDaoImpl`의 조인이 지키는 규칙이고, 그 조인이 깨지면 남의 워크스페이스 노트가 통과한다.
- * 가짜 DAO로는 그 회귀를 못 잡는다.
- */
 class ScopeAccessHandlerIT(private val handler: ScopeAccessHandler, private val fixtures: Fixtures) :
     AbstractIntegrationTest() {
     @Test
@@ -34,7 +26,6 @@ class ScopeAccessHandlerIT(private val handler: ScopeAccessHandler, private val 
         assertThat(foreign.message).isEqualTo(missing.message)
     }
 
-    /** 갈라 답하면 존재가 샌다. */
     @Test
     fun `어느 id 가 빠졌는지를 메시지에 안 싣는다`() {
         val mine = fixtures.memberWithNote()
@@ -65,7 +56,6 @@ class ScopeAccessHandlerIT(private val handler: ScopeAccessHandler, private val 
         assertThat(resolved.single()).isEqualTo(ScopeRef(ScopeRefKind.PROJECT, mine.projectId, mine.project.name))
     }
 
-    /** 노트와 프로젝트를 한 턴에 섞어도 두 축이 서로 안 삼킨다. */
     @Test
     fun `노트와 프로젝트를 같이 보내면 둘 다 돌아온다`() {
         val mine = fixtures.memberWithNote()
@@ -94,7 +84,6 @@ class ScopeAccessHandlerIT(private val handler: ScopeAccessHandler, private val 
         assertThat(resolved).hasSize(1)
     }
 
-    /** 범위 없는 질문도 유효하다 — 어디를 볼지는 ai가 정한다. */
     @Test
     fun `빈 범위는 통과한다`() {
         val mine = fixtures.memberWithNote()

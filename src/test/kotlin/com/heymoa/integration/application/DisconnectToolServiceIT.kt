@@ -18,7 +18,6 @@ class DisconnectToolServiceIT(
     private val toolConnectionJpaRepository: ToolConnectionJpaRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /** tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다. */
     private fun fixture(role: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Pair<String, String> =
         fixtures.workspace().let { workspace ->
             requireNotNull(workspace.id) to requireNotNull(fixtures.addMember(workspace, role = role).id)

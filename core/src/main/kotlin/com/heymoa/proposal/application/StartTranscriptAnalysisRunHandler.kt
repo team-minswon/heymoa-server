@@ -11,12 +11,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * run 행은 apply 와 다른 트랜잭션에서 만든다. apply 가 거절돼 롤백돼도 run 은 남아야 재전송이 같은 답을 받는다.
- *
- * 노트를 잠근 뒤 run 을 넣는다(삭제 잠금 규칙, `NoteSessionLock.kt`). 잠그지 않고 읽기만 하면 그 사이 커밋된 삭제를 INSERT 의 FK
- * 검사가 먼저 만나 500 이 된다(APP-1393).
- */
 @Component
 class StartTranscriptAnalysisRunHandler(
     private val runRepository: TranscriptAnalysisRunRepository,

@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
 
-/** 에이전트의 검토 항목 수정이 저장되는지(저장된 판 == 결과의 판)만 봅니다. 응답·덮어쓰기·거절은 ApiTest 가 봅니다. */
 class PatchMeetingReviewItemHandlerIT(
     private val patch: PatchMeetingReviewItemHandler,
     private val add: AddMeetingReviewItemService,

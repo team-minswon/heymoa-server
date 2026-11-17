@@ -46,7 +46,6 @@ class AcceptWorkspaceInvitationServiceIT(
         }
     }
 
-    // APP-1559: 초대 수락은 구독·카드 등록·동의 기록을 만들지 않는다(결제 동의는 주문서 동의뿐이다)
     private fun billingAndConsentRows(): Long = requireNotNull(
         jdbcTemplate.queryForObject(
             "SELECT (SELECT count(*) FROM billing_subscriptions) + (SELECT count(*) FROM billing_setups) + " +
@@ -102,8 +101,6 @@ class AcceptWorkspaceInvitationServiceIT(
 
     @Test
     fun `이미 멤버면 남은 PENDING 초대를 수락할 수 없다`() {
-        // 초대 생성과 수락이 경합하면 이미 멤버인 사용자에게 PENDING 초대가 남을 수 있다 —
-        // 그 초대를 눌렀을 때 유니크 제약 500이 아니라 409가 나와야 한다
         val f = fixtures.pendingInvitation()
         workspaceMemberStore.save(
             WorkspaceMember.create(
@@ -150,7 +147,6 @@ class AcceptWorkspaceInvitationServiceIT(
             { cancelWorkspaceInvitationService(f.workspaceId, f.invitationId, f.adminId) },
         )
 
-        // 진 쪽이 예상 밖 예외(예: 유니크 제약 위반)로 실패해도 최종 상태만 보면 통과하므로 결과까지 확인한다
         assertThat(results.count { it.isSuccess }).isEqualTo(1)
         assertThat(results.mapNotNull { it.exceptionOrNull() }).allMatch { it is InvitationNotPendingException }
         val invitation = requireNotNull(workspaceInvitationRepository.findById(f.invitationId))

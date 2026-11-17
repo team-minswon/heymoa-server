@@ -6,7 +6,6 @@ import com.heymoa.shared.domain.ProposalKind
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-/** Querydsl 이 읽는 행이다. `@QueryProjection` 은 영속 모듈에만 있고 포트에는 [KnowledgeNodeOrigin] 으로 나간다. */
 data class KnowledgeNodeOriginRow @QueryProjection constructor(
     val itemId: String,
     val revision: Long,

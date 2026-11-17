@@ -94,7 +94,6 @@ class OAuth2LoginServiceTest :
                     every { accountRepository.save(any()) } answers { firstArg() }
                 }
 
-                // web 은 신규인지 모른다 — 가입은 서버만 센다(APP-1071)
                 it("가입 사건을 새 사용자 ID 로 한 번 남긴다") {
                     service(command)
 

@@ -18,7 +18,6 @@ import org.hibernate.annotations.Fetch
 import org.hibernate.annotations.FetchMode
 import java.time.Instant
 
-/** 관계의 JPA 매핑이다. 내용은 넣을 때만 쓰고, 바뀌는 것은 닫힌 시각([endedAt]) 하나다. 도메인 모델은 [KnowledgeRelation] 이다. */
 @Entity
 @Table(name = "knowledge_relations")
 class KnowledgeRelationEntity private constructor(
@@ -47,7 +46,6 @@ class KnowledgeRelationEntity private constructor(
     @Column(length = 13)
     val id: String? = null
 
-    /** 모델이 근거를 들고 있으므로 엔티티를 읽을 때 같이 읽는다(트랜잭션 밖에서 모델로 옮겨도 열려 있다). */
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "knowledge_relation_evidence", joinColumns = [JoinColumn(name = "relation_id")])
@@ -57,7 +55,6 @@ class KnowledgeRelationEntity private constructor(
     var endedAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(relation: KnowledgeRelation) {
         endedAt = relation.endedAt
     }

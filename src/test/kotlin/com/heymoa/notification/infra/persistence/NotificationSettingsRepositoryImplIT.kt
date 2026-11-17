@@ -41,8 +41,6 @@ class NotificationSettingsRepositoryImplIT(
         ).isZero()
     }
 
-    // 종류를 더해도 백필하지 않는다 — 기존 사용자의 행은 그대로이고 행이 없는 종류는 기본값으로 읽는다.
-    // 표에서 빠진(또는 아직 모르는) 이름의 행은 읽을 때 무시한다
     @Test
     fun `고른 종류만 행이 되고 정책 표에 없는 종류의 행은 무시한다`() {
         val userId = newUserId()

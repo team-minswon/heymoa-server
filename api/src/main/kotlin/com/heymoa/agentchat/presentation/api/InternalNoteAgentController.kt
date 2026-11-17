@@ -38,12 +38,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * 앱 안 에이전트가 사용자 이름으로 읽고 쓰는 노트·참여자입니다. 공개 경로를 거울로 옮겼습니다.
- *
- * 노트 수정 쓰기는 판 대신 승인 카드에 보인 바뀌기 전 값을 받아 바꾼 필드만 덮어씁니다. 참여자 지정은 공개 경로와
- * 같은 요청이고 보낸 목록으로 통째로 덮어씁니다. 에이전트는 `expected*` 를 보내지 않으므로 비교 없이 덮습니다.
- */
 @AgentApi
 @RestController
 class InternalNoteAgentController(

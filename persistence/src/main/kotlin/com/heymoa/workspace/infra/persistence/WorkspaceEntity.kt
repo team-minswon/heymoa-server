@@ -12,7 +12,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 워크스페이스의 JPA 매핑이다. 규칙은 도메인 모델 [Workspace] 가 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "workspaces")
 class WorkspaceEntity private constructor() : AuditableJpaEntity() {
@@ -41,10 +40,6 @@ class WorkspaceEntity private constructor() : AuditableJpaEntity() {
     var deletingSince: Instant? = null
         protected set
 
-    /**
-     * 도메인 모델에서 바뀔 수 있는 값만 옮긴다. 허용 여부도 옮기므로, 이 행을 바꾸는 쪽은 잠그고 읽은 모델을 저장해야 한다 —
-     * 잠그지 않고 읽은 모델을 저장하면 그사이 커밋된 외부 에이전트 끄기를 덮어 다시 켠다(APP-939).
-     */
     fun reflect(workspace: Workspace) {
         name = workspace.name
         description = workspace.description

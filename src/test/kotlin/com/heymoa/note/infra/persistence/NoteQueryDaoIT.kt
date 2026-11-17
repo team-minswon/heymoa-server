@@ -30,11 +30,6 @@ class NoteQueryDaoIT(
     private val fixtures: Fixtures,
     private val entityManagerFactory: EntityManagerFactory,
 ) : AbstractIntegrationTest() {
-    /**
-     * 워크스페이스 단위 조회는 **프로젝트 경계를 넘고 워크스페이스 경계는 안 넘는다.**
-     * 조립부를 한 벌로 뒀으므로 정렬도 프로젝트 단위와 같아야 한다 — 두 곳에 순서가 생기면
-     * 팬아웃을 없애도 화면의 순서가 갈린다.
-     */
     @Test
     fun `워크스페이스의 노트를 프로젝트를 가로질러 같은 순서로 조회한다`() {
         val workspace = fixtures.workspace()
@@ -49,7 +44,6 @@ class NoteQueryDaoIT(
 
         assertThat(notes.map { it.title }).containsExactly("둘째 회의", "첫 회의")
         assertThat(notes.map { it.noteId }).containsExactly(second.id, first.id)
-        // 이름이 실려야 화면이 프로젝트 목록을 따로 받지 않는다 — 그것이 곧 다시 팬아웃이다.
         assertThat(notes.single { it.noteId == first.id }.projectName).isEqualTo("출시")
         assertThat(notes.single { it.noteId == second.id }.projectName).isEqualTo("운영")
     }
@@ -161,7 +155,6 @@ class NoteQueryDaoIT(
     fun `회의 시작자를 참여자와 같은 모양으로 조회하고 시작 전이면 null을 반환한다`() {
         val workspace = fixtures.workspace()
         val project = fixtures.project(workspace)
-        // 이미지가 단언 대상이라 값을 준다.
         val starter = fixtures.user("시작자", "starter@example.com", "https://cdn.example.com/starter.png")
         val startedNote = fixtures.note(project, "시작된 회의")
         startedNote.startMeetingBy(requireNotNull(starter.id))
@@ -170,8 +163,6 @@ class NoteQueryDaoIT(
 
         val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
-        // 시작자를 참여자로 등록하지 않았다 — 그래도 email·image가 채워져야 한다. 예전에는 이 자리가
-        // userId·name뿐이라 web이 참여자 목록에서 이미지를 빌려 왔고, 이 회의에서는 빌릴 데가 없었다.
         val started = notes.single { it.noteId == startedNote.id }
         assertThat(started.participants).isEmpty()
         assertThat(started.meetingStartedBy).isEqualTo(
@@ -189,8 +180,6 @@ class NoteQueryDaoIT(
     @Test
     fun `기록을 시작한 순서 내림차순으로 세우고 기록 전 노트는 만든 시각으로 세운다`() {
         val project = fixtures.project(fixtures.workspace())
-        // **만든 순서와 기록한 순서를 일부러 엇갈리게 둔다.** 둘이 같으면 createdAt으로 세우던
-        // 예전 구현도 같은 답을 내서, 이 테스트가 통과해도 정렬이 바뀌었다는 것을 보증하지 못한다.
         val laterRecorded = fixtures.note(project, "나중에 기록한 회의")
         val earlierRecorded = fixtures.note(project, "먼저 기록한 회의")
         val neverRecorded = fixtures.note(project, "아직 기록하지 않은 회의")
@@ -199,13 +188,10 @@ class NoteQueryDaoIT(
 
         val notes = noteQueryDao.findPageByProjectId(requireNotNull(project.id)).notes
 
-        // 기록이 없는 노트는 만든 시각(지금)으로 서므로 맨 위다 — 방금 만든 노트가 바닥에
-        // 가라앉지 않아야 한다. createdAt으로 세우면 아래 둘의 순서가 뒤집힌다.
         assertThat(notes.map { it.noteId })
             .containsExactly(neverRecorded.id, laterRecorded.id, earlierRecorded.id)
     }
 
-    /** 같은 정렬 키(세션 시작 시각)를 가진 노트 둘이 쪽 경계에 걸리게 두고, 쪽 크기 1~3 으로 끝까지 이어 붙인다. */
     @Test
     fun `쪽으로 끊어 이어 읽은 결과가 쪽 없이 읽은 전건과 같다`() {
         val project = fixtures.project(fixtures.workspace())
@@ -219,7 +205,6 @@ class NoteQueryDaoIT(
         saveCompletedSession(requireNotNull(tiedB.id), sameStart)
         saveCompletedSession(requireNotNull(earlier.id), sameStart.minusSeconds(3600))
         saveCompletedSession(requireNotNull(later.id), sameStart.plusSeconds(3600))
-        // 컬럼에 저장된 시작 시각이 있는 노트와 없는(세션 fallback) 노트가 섞인다.
         earlier.markMeetingStartedAt(sameStart.minusSeconds(3600))
         noteStore.saveAndFlush(earlier)
         val projectId = requireNotNull(project.id)
@@ -230,7 +215,6 @@ class NoteQueryDaoIT(
         assertThat(all.nextCursor).isNull()
         assertThat(all.notes).hasSize(5)
         assertThat(all.notes.first().noteId).isEqualTo(unrecorded.id)
-        // 같은 키는 id 내림차순이다.
         val tied = all.notes.filter { it.noteId == tiedA.id || it.noteId == tiedB.id }.map { it.noteId }
         assertThat(tied).isEqualTo(listOf(requireNotNull(tiedA.id), requireNotNull(tiedB.id)).sortedDescending())
 
@@ -313,7 +297,6 @@ class NoteQueryDaoIT(
         assertThat(second.hasMore).isFalse()
     }
 
-    /** 커서는 쪽을 자른 SQL 의 정렬 키다 — `meetingStartedAt` 컬럼이 null 이라 세션 시각으로 정렬된 노트가 경계에 걸려도 같다. */
     @Test
     fun `컬럼이 비어 세션 시각으로 정렬된 노트가 쪽 경계에 걸려도 커서는 정렬 키와 같다`() {
         val project = fixtures.project(fixtures.workspace())
@@ -360,7 +343,6 @@ class NoteQueryDaoIT(
         assertThat(rest.notes.map { it.noteId }).containsExactly(notes[1].id, notes[0].id)
     }
 
-    /** 자른 뒤 거르면 뒤쪽 쪽의 중지 회의가 빠진다. 거르기는 쪽을 자르기 전이어야 한다(APP-1310). */
     @Test
     fun `중지 필터는 쪽을 자르기 전에 걸려 커서로 끝까지 읽어도 중지 노트가 빠지지 않는다`() {
         val workspace = fixtures.workspace()
@@ -372,7 +354,6 @@ class NoteQueryDaoIT(
         (0L until 7L).forEach { i ->
             val note = fixtures.note(if (i % 2 == 0L) projectA else projectB, "회의 $i")
             saveCompletedSession(requireNotNull(note.id), start.plusSeconds(i * 60))
-            // 중지·진행 중이 섞여 쪽 경계마다 걸리게 둔다.
             if (i % 3 != 1L) {
                 pause(note, starter)
                 paused += requireNotNull(note.id)
@@ -390,7 +371,6 @@ class NoteQueryDaoIT(
             var cursor: NoteListCursor? = null
             do {
                 val page = noteQueryDao.findPageByWorkspaceId(workspaceId, size, cursor, MeetingStatus.PAUSED)
-                // 쪽이 꽉 차지 않았는데 뒤가 있다고 하면 자른 뒤 거른 것이다.
                 if (page.hasMore) assertThat(page.notes).hasSize(size)
                 collected += page.notes
                 cursor = page.nextCursor
@@ -411,7 +391,6 @@ class NoteQueryDaoIT(
         val pausedId = requireNotNull(pausedNote.id)
         saveCompletedSession(pausedId, first)
         saveCompletedSession(pausedId, second)
-        // 재개를 눌렀지만 마이크가 안 붙어 READY 만료로 끝난 시도. 녹음이 시작되지 않았으니 기산점이 아니다.
         transcriptionSessionJpaRepository.saveAndFlush(
             TranscriptionSession.create(pausedId, null, second.plusSeconds(3600)).apply {
                 interrupt(
@@ -430,7 +409,6 @@ class NoteQueryDaoIT(
         assertThat(notes.getValue(requireNotNull(running.id)).pausedAt).isNull()
     }
 
-    /** 중지 시각은 이미 붙이던 녹음 지표 조회에 얹었다. 필터를 걸어도 문장 수가 늘면 안 된다. */
     @Test
     fun `중지 필터를 걸어도 목록 조회의 SQL 문장 수는 같다`() {
         val workspace = fixtures.workspace()
@@ -467,7 +445,6 @@ class NoteQueryDaoIT(
 
     private fun saveCompletedSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
-        // 활성화처럼 원점은 지금까지의 회의 축 끝이다
         session.activate(startedAt, axisEndMs(noteId), CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         session.complete(startedAt.plusSeconds(10))
         return transcriptionSessionJpaRepository.saveAndFlush(session)
@@ -477,7 +454,6 @@ class NoteQueryDaoIT(
 
     private fun saveActiveSession(noteId: String, startedAt: Instant): TranscriptionSession {
         val session = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(30))
-        // 활성화처럼 원점은 지금까지의 회의 축 끝이다
         session.activate(startedAt, axisEndMs(noteId), CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
         return transcriptionSessionJpaRepository.saveAndFlush(session)
     }

@@ -26,12 +26,8 @@ import java.net.URI
 import java.time.Instant
 
 /**
- * [AgentOAuthAuthorizations] 의 SAS 구현(APP-886). 동의는 SAS 동의 처리([OAuth2AuthorizationConsentAuthenticationProvider])를
- * 그대로 불러, state·주체·클라이언트 검사와 인가 코드 발급을 검증된 코드에 맡긴다.
- *
- * **인가 서버 문맥을 직접 세운다.** SAS 동의 처리는 토큰 문맥에 [AuthorizationServerContextHolder] 의 값을 넣는데, 그 값은
- * 인가 서버 체인의 필터만 채운다. 동의 API 는 쿠키 체인에 있으므로 호출 동안 issuer 와 설정으로 세우고 끝나면 지운다 —
- * 비어 있으면 토큰 문맥 빌더가 null 을 거부해 바로 실패한다.
+ * 인가 서버 문맥을 직접 세웁니다. SAS 동의 처리는 [AuthorizationServerContextHolder] 값을 쓰는데 그 값은 인가 서버 체인의
+ * 필터만 채웁니다. 동의 API 는 쿠키 체인에 있어 비워 두면 토큰 문맥 빌더가 null 을 거부합니다.
  */
 @Component
 class SasAgentOAuthAuthorizations(
@@ -96,7 +92,6 @@ class SasAgentOAuthAuthorizations(
         return ActiveOAuthAccessToken(authorization.id, token.token.scopes)
     }
 
-    /** SAS 가 요청을 찾지 못하면(그사이 다른 탭에서 끝났거나 정리됐다) 없는 요청으로 본다. */
     private fun authenticate(
         consent: PendingAgentOAuthConsent,
         userId: String,
@@ -132,7 +127,6 @@ class SasAgentOAuthAuthorizations(
         override fun getAuthorizationServerSettings(): AuthorizationServerSettings = settings
     }
 
-    /** SAS 인가 엔드포인트가 응답을 만드는 방식과 같다 — state 를 인코딩해 붙이고 이미 인코딩된 것으로 만든다. */
     private fun redirect(redirectUri: String, state: String?, params: UriComponentsBuilder.() -> Unit): String {
         val builder = UriComponentsBuilder.fromUriString(redirectUri).apply(params)
         if (!state.isNullOrBlank()) {

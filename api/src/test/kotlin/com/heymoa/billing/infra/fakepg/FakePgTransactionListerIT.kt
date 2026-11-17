@@ -18,7 +18,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 
-/** 실제 소켓으로 fake PG 거래 목록 어댑터가 한 날을 페이지째 넘겨 읽는지, 도중에 못 읽으면 읽은 데까지와 덜 읽음을 주는지 본다. */
 class FakePgTransactionListerIT {
     private val server = MockWebServer().apply { start() }
 

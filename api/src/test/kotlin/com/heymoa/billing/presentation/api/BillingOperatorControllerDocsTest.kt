@@ -82,8 +82,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         every { operators.isOperator(DocsFixtures.MEMBER_ID) } returns true
     }
 
-    // ── GET /v1/billing/operator/reviews ─────────────────────────────────────
-
     @Test
     @WithMockMember
     fun `운영자가 사람이 봐야 하는 결제 항목을 조회한다`() {
@@ -99,7 +97,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
                     identifier = "getBillingReviews_Success",
                     resourceDetails = resource(GET_REVIEWS, responseSchema = "BillingReviewListResponse"),
                     requestPreprocessor = preprocessRequest(prettyPrint()),
-                    // 경과 초는 벽시계(ApiSliceApplication 의 Clock)로 재서 실행마다 다르다. 계약 예시가 흔들리지 않게 고정값으로 바꾼다
                     responsePreprocessor = preprocessResponse(
                         prettyPrint(),
                         replacePattern(AGE_SECONDS, "\"ageSeconds\" : $AGE_SECONDS_EXAMPLE"),
@@ -125,8 +122,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
 
         verify(exactly = 0) { getBillingReviewsService(any()) }
     }
-
-    // ── POST /v1/billing/operator/payments/{paymentId}/refunds ───────────────
 
     @Test
     @WithMockMember
@@ -229,8 +224,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         parameters = arrayOf(paymentIdParameter()),
     )
 
-    // ── POST /v1/billing/operator/attempts/{attemptId}/resolution ────────────
-
     @Test
     @WithMockMember
     fun `운영자가 PG 에서 확인한 승인 결과로 승인 시도를 끝낸다`() {
@@ -308,8 +301,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         parameters = arrayOf(RESOLVE_ATTEMPT.idParameter()),
     )
 
-    // ── POST /v1/billing/operator/refunds/{refundId}/resolution ──────────────
-
     @Test
     @WithMockMember
     fun `운영자가 PG 에서 확인한 취소 결과로 환불을 끝낸다`() {
@@ -386,8 +377,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         requestFields = resolutionRequestFields(RESOLVE_REFUND),
         parameters = arrayOf(RESOLVE_REFUND.idParameter()),
     )
-
-    // ── POST /v1/billing/operator/reviews/{kind}/{id}/acknowledgement ────────
 
     @Test
     @WithMockMember
@@ -481,8 +470,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         tsidParameter("id", "항목 식별자. 목록의 id", TRANSACTION_ID),
     )
 
-    // ── 공통 ────────────────────────────────────────────────────────────────
-
     private fun postJson(path: String, body: String, vararg variables: Any): ResultActions = mockMvc.perform(
         post(path, *variables)
             .contentType(MediaType.APPLICATION_JSON)
@@ -520,7 +507,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         ).toTypedArray(),
     )
 
-    /** [idName]·[idDescription] 은 확정 명령의 경로 변수, [outcomes]·[outcomeDescription] 은 본문 outcome 이다. */
     private data class Operation(
         val summary: String,
         val description: String,
@@ -708,7 +694,6 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
         const val REASON = "PG 관리자 화면에서 확인"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"
 
-        /** `ResolveChargeAttemptRequest`·`ResolveRefundRequest` 의 PG 키 상한(DTO 의 private 상수와 같다). */
         const val MAX_PG_KEY_LENGTH = 200
         const val AGE_SECONDS_EXAMPLE = 3600L
         val AGE_SECONDS: Pattern = Pattern.compile("\"ageSeconds\"\\s*:\\s*\\d+")

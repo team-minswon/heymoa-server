@@ -13,10 +13,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 
-/**
- * 탈퇴 즉시 접근 차단(PRO-69, APP-1378). 같은 접근 토큰의 REST 가 401 이고, 세션 발급이 거절되고, 열려 있던 SSE·WebSocket 이
- * Valkey 알림으로 닫힌다. 다른 인스턴스는 같은 채널을 구독하는 같은 코드라, 이 인스턴스가 자기 발행을 받아 닫는 것으로 본다.
- */
 class UserAccessRevocationIT(
     private val fixtures: Fixtures,
     private val revocation: UserAccessRevocationPort,

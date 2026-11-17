@@ -33,7 +33,6 @@ class CreateMeetingReviewHandlerIT(
         assertThat(reviews.findByNoteId(f.noteId)?.id).isEqualTo(created.first())
     }
 
-    /** web 이 회의 간 연결을 결론 줄에 붙이는 열쇠라, 분석이 만든 항목에서 빠지면 연결이 조용히 사라집니다. */
     @Test
     fun `분석이 만든 검토 항목은 모두 원래 명제를 가리킨다`() {
         val f = fixtures.memberWithNote()

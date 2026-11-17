@@ -14,12 +14,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * 채팅 턴 관측 지표(APP-879). 태그는 저카디널리티만 쓴다.
- *
- * 새 시리즈는 전부 생성자에서 0 으로 먼저 등록한다. 첫 사건에서 계열이 태어나면 `increase()` 가
- * 그 첫 사건을 못 센다(APP-755).
- */
+/** 새 시리즈는 생성자에서 0 으로 먼저 등록합니다. 첫 사건에서 계열이 태어나면 `increase()` 가 그 사건을 못 셉니다. */
 @Component
 class AgentChatTurnMetrics(private val clock: Clock) {
     private val registry = Metrics.globalRegistry
@@ -29,7 +24,6 @@ class AgentChatTurnMetrics(private val clock: Clock) {
         WAITING_APPROVAL to AtomicInteger(),
     )
 
-    /** 마지막으로 워치독 틱이 끝난 시각(epoch 초). 기동 시각에서 시작해 0 이 되지 않는다. */
     private val lastTick = AtomicLong(clock.instant().epochSecond)
 
     val lastTickEpochSeconds: Long get() = lastTick.get()
@@ -58,10 +52,6 @@ class AgentChatTurnMetrics(private val clock: Clock) {
             .register(registry)
     }
 
-    /**
-     * 정산이 굳힌 턴의 첫 내용·첫 본문·종결 공백. 못 잰 것은 [missed] 로 센다.
-     * 승인 대기 정산과 승인 카드가 있었던 턴은 사람 대기가 섞여 재지 않는다.
-     */
     fun contentObserved(
         outcome: String,
         status: AgentChatTurnStatus,
@@ -84,17 +74,14 @@ class AgentChatTurnMetrics(private val clock: Clock) {
         }
     }
 
-    /** 워치독 틱이 한 바퀴 끝났다. 목록을 못 읽어 틱이 던지면 부르지 않는다. */
     fun watchdogTicked(inProgress: Int, waitingApproval: Int) {
         active.getValue(IN_PROGRESS).set(inProgress)
         active.getValue(WAITING_APPROVAL).set(waitingApproval)
         lastTick.set(clock.instant().epochSecond)
     }
 
-    /** `TURN_TIMEOUT` 으로 실제 굳힌 건 하나. */
     fun watchdogTimedOut(reason: String) = timedOut(reason).increment()
 
-    /** SSE 구독 하나가 붙었다. [cursor] 는 [CURSORS] 중 하나. */
     fun streamAttached(cursor: String) = attached(cursor).increment()
 
     private fun timer(kind: String, outcome: String, traffic: Traffic): Timer = Timer.builder("agentchat.turn.$kind")
@@ -139,10 +126,6 @@ class AgentChatTurnMetrics(private val clock: Clock) {
             AgentChatMetrics.OUTCOME_SERVICE_RESTARTING,
         )
 
-        /**
-         * 초. 목표 값을 아직 정하지 않아 서버에서 백분위를 안 내고 Prometheus 가 `histogram_quantile` 로 읽는다.
-         * 상한 300 은 ai 턴 상한(280초)을 덮는다.
-         */
         private val BUCKETS = listOf(1L, 2L, 5L, 10L, 20L, 30L, 60L, 120L, 300L)
             .map { Duration.ofSeconds(it) }
             .toTypedArray()

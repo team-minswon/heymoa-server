@@ -42,10 +42,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * 정산 하나가 스트림을 **한 번 읽어** 행을 만들고 턴을 굳힌다. 부르는 곳이 셋(리더·중지·워치독)이라
- * 여기서 지키는 것은 「누가 몇 번 불러도 행 한 벌」이다.
- */
 class SettleAgentChatTurnHandlerIT(
     private val handler: SettleAgentChatTurnHandler,
     private val startHandler: StartAgentChatTurnHandler,
@@ -77,7 +73,6 @@ class SettleAgentChatTurnHandlerIT(
 
     private fun rows(chatId: String, role: AgentChatMessageRole) = rows(chatId).filter { it.role == role }
 
-    /** 1 */
     @Test
     fun `꼬리가 message_end 면 COMPLETED 로 굳히고 답·생각·도구 행을 만든다`() {
         val t = fixtures.liveTurn()
@@ -115,7 +110,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId).map { it.turnId }).containsOnly(t.turnId)
     }
 
-    /** 2 */
     @Test
     fun `같은 스트림에 두 번 부르면 둘째는 false 이고 행이 안 는다`() {
         val t = fixtures.liveTurn()
@@ -128,7 +122,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId)).hasSize(before)
     }
 
-    /** 3 */
     @Test
     fun `동시에 둘이 정산해도 한쪽만 true 이고 행 한 벌이다`() {
         val t = fixtures.liveTurn()
@@ -149,7 +142,6 @@ class SettleAgentChatTurnHandlerIT(
         )
     }
 
-    /** 4 */
     @Test
     fun `꼬리가 token 이고 강제가 없으면 아무것도 안 한다`() {
         val t = fixtures.liveTurn()
@@ -161,7 +153,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
     }
 
-    /** 5 */
     @Test
     fun `취소로 굳히면 델타를 이어 붙인 부분 답이 남고 꼬리에 turn_cancelled 가 온다`() {
         val t = fixtures.liveTurn()
@@ -176,7 +167,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.last(t.turnId)).isEqualTo(AgentChatFrames.turnCancelled(t.turnId))
     }
 
-    /** 6 */
     @Test
     fun `취소인데 token 이 없으면 답 행이 없다`() {
         val t = fixtures.liveTurn()
@@ -188,7 +178,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT)).isEmpty()
     }
 
-    /** 7 */
     @Test
     fun `꼬리가 error 면 UPSTREAM_ERROR 로 굳히고 부분 답을 남기며 turn_failed 를 쓴다`() {
         val t = fixtures.liveTurn()
@@ -223,7 +212,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(tail.data).contains("\"code\":\"SERVICE_RESTARTING\"").contains("\"retryable\":true")
     }
 
-    /** error 가 스트림에 와 있어도 중지가 먼저 정산하면 취소가 이긴다. terminal 은 turn_cancelled 하나. */
     @Test
     fun `error 가 와 있어도 중지가 먼저 정산하면 CANCELLED 이고 종료 프레임은 하나다`() {
         val t = fixtures.liveTurn()
@@ -238,7 +226,6 @@ class SettleAgentChatTurnHandlerIT(
             .containsExactly("turn_cancelled")
     }
 
-    /** 중지 뒤에 ai 의 error 가 늦게 도착해 리더가 정산을 부르는 순서. */
     @Test
     fun `중지가 먼저 굳힌 뒤 error 가 도착해도 CANCELLED 이고 turn_failed 는 없다`() {
         val t = fixtures.liveTurn()
@@ -253,7 +240,6 @@ class SettleAgentChatTurnHandlerIT(
             .containsExactly("turn_cancelled")
     }
 
-    /** 8 */
     @Test
     fun `message_end 의 content 가 공백이면 실패로 굳힌다`() {
         val t = fixtures.liveTurn()
@@ -267,7 +253,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.last(t.turnId)?.name).isEqualTo("turn_failed")
     }
 
-    /** 9 */
     @Test
     fun `꼬리가 카드면 WAITING_APPROVAL 로 굳히고 승인 행과 카드까지의 생각 행을 만든다`() {
         val t = fixtures.liveTurn()
@@ -285,7 +270,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.last(t.turnId)?.name).isEqualTo("tool_approval_request")
     }
 
-    /** 10 */
     @Test
     fun `재개 프레임을 붙여 다시 정산하면 카드 뒤 구간만 행이 되고 결과의 도구는 첫 구간 것이다`() {
         val t = fixtures.liveTurn()
@@ -317,14 +301,12 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT).single().content).isEqualTo("만들었습니다")
     }
 
-    /** 10-1 */
     @Test
     fun `같은 승인의 확정이 두 번 와도 행은 한 번만 만든다`() {
         val t = fixtures.liveTurn()
         streams.xadd(t.turnId, *firstSegment(t))
         handler.settle(t.chatId, t.turnId, Settler.PUMP)
         turnRepository.resumeFromApproval(t.turnId, Instant.now())
-        // ai 가 확정 프레임을 쓴 뒤 재개 응답이 유실되면 claim 이 풀리고 사용자가 다시 누른다.
         streams.xadd(
             t.turnId,
             AgentChatFrames.toolApprovalResolved(APPROVAL_ID, "APPROVED"),
@@ -337,7 +319,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.TOOL).map { it.toolDecision }).containsExactly("APPROVED")
     }
 
-    /** 11 */
     @Test
     fun `승인이 둘이면 카드마다 WAITING 이고 마지막이 COMPLETED 이며 각 구간의 행이 한 번씩이다`() {
         val t = fixtures.liveTurn()
@@ -377,7 +358,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT)).hasSize(1)
     }
 
-    /** 12 */
     @Test
     fun `카드에 approvalId 가 없으면 등록이 실패하고 턴은 그대로다`() {
         val t = fixtures.liveTurn()
@@ -394,7 +374,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId).map { it.role }).containsExactly(AgentChatMessageRole.USER)
     }
 
-    /** 13 */
     @Test
     fun `이미 CANCELLED 인 턴에 message_end 가 와도 답을 안 쓴다`() {
         val t = fixtures.liveTurn()
@@ -408,10 +387,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(rows(t.chatId, AgentChatMessageRole.ASSISTANT).map { it.content }).containsExactly("안")
     }
 
-    /**
-     * 14 — 행 쓰기가 던지면 통째로 롤백된다. 도구 이름이 컬럼(100자)을 넘어 **DB 가 거절하는**
-     * 것으로 실제 실패를 만든다.
-     */
     @Test
     fun `정산 트랜잭션 안에서 행 쓰기가 던지면 롤백되고 turn_failed 도 없다`() {
         val t = fixtures.liveTurn()
@@ -431,10 +406,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.names(t.turnId)).doesNotContain("turn_failed")
     }
 
-    /**
-     * 14-1 — 승인 등록이 따로 커밋되면 롤백된 정산의 재시도가 전부 「중복」으로 죽어 턴이
-     * `TURN_TIMEOUT` 까지 `IN_PROGRESS` 로 남는다. 등록은 정산과 한 트랜잭션이어야 한다.
-     */
     @Test
     fun `카드 뒤 행 쓰기가 던지면 승인 행도 같이 롤백된다`() {
         val t = fixtures.liveTurn()
@@ -451,7 +422,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(status(t.turnId).status).isEqualTo(AgentChatTurnStatus.IN_PROGRESS)
     }
 
-    /** 15 */
     @Test
     fun `키가 없어도 강제 실패는 굳히고 turn_failed 로 키가 생긴다`() {
         val t = fixtures.liveTurn()
@@ -467,10 +437,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(streams.names(t.turnId)).containsExactly("turn_failed")
     }
 
-    /**
-     * 16 — Redis 왕복이 커넥션을 쥔 채 돌면 풀(5)이 SSE 펌프 수만큼 잠긴다. 운영 프록시와 같은
-     * 인터셉터를 손으로 씌워 「트랜잭션이 열리기 전에 읽는가」를 본다.
-     */
     @Test
     fun `스트림은 트랜잭션을 열기 전에 읽는다`() {
         val t = fixtures.liveTurn()
@@ -508,7 +474,6 @@ class SettleAgentChatTurnHandlerIT(
         assertThat(inTransaction).isFalse()
     }
 
-    /** APP-879. 첫 내용·첫 본문은 턴 행에서, 종결 공백은 마지막 내용 프레임에서 종료 프레임까지다 */
     @Test
     fun `가짜 모델 턴이 첫 내용 첫 본문 종결 공백 히스토그램에 값을 넣고 settler 라벨이 붙는다`() {
         val t = fixtures.liveTurn()

@@ -24,13 +24,6 @@ import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 
-/**
- * 거래 대사의 반대 방향(APP-1658). 우리 SUCCEEDED 승인·환불인데 PG 목록에 짝이 없는 것을 단건 조회로 확인하는지를 실제 PostgreSQL 로 본다.
- * 목록에서 거래를 빼는 것은 [ScriptedTransactionSource] 장부를 비워 두는 것이고, PG 쪽 사실은 [ScriptedBillingProvider] 장부다. 어떤 경우에도 우리
- * 승인·권한·구독을 바꾸거나 PG 로 승인·취소를 보내지 않는지를 함께 본다.
- *
- * 시험의 승인은 지금 시각에 났으니 수집 시계를 하루 남짓 뒤로 밀어, 그 승인의 날이 닫힌 날(어제나 그제)이 되게 한다.
- */
 class CheckListGapsHandlerIT(
     private val collect: CollectTransactionsService,
     private val runBillingTickService: RunBillingTickService,
@@ -104,10 +97,8 @@ class CheckListGapsHandlerIT(
         assertThat(gaps(BillingMetrics.GAP_QUARANTINED)).isEqualTo(quarantined + 1)
         val flagged = attemptOf(attempt)
         assertThat(flagged.requiresManualReview).isTrue()
-        // 수동 확인 플래그만 선다. 까닭은 확인 기록이 갖고 시도의 errorCode 는 덮지 않는다
         assertThat(flagged.errorCode).isEqualTo(attempt.errorCode)
         assertUntouched(attempt)
-        // 새 청구·갱신·해지를 막는 기존 수동 확인 가드와 운영자 목록에 걸린다
         assertThat(attempts.existsUnsettledBySubscriptionId(attempt.subscriptionId)).isTrue()
         assertThat(reviewCount("ATTEMPT")).isEqualTo(1)
     }
@@ -133,7 +124,6 @@ class CheckListGapsHandlerIT(
 
         assertThat(gapRows()).containsExactly(GapRow("ATTEMPT", "QUARANTINED", "CANCELED"))
         assertThat(attemptOf(attempt).requiresManualReview).isTrue()
-        // 권한을 거두거나 환불을 만들지 않는다. 그 일은 목록에 취소 행이 있을 때만 하는 적용 절반의 일이다
         assertUntouched(attempt)
         assertThat(count("billing_refunds")).isZero()
         assertThat(pg.cancelRequests.get()).isZero()
@@ -173,22 +163,18 @@ class CheckListGapsHandlerIT(
         assertThat(refund.requiresManualReview).isTrue()
         assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
         assertThat(reviewCount("REFUND")).isEqualTo(1)
-        // 다시 취소를 보내지 않는다
         assertThat(pg.cancelRequests.get()).isEqualTo(1)
     }
 
     @Test
     fun `최근 건은 후보가 아니고 목록 지연 기준이 지난 다음 수집에서 본다`() {
         val attempt = purchase()
-        // 한국 날짜 11-13 밤 10시에 승인됐다. 조회는 PG 승인을 첫 전송 날짜로 찾아 이 값과 무관하다
         jdbcTemplate.update("UPDATE billing_payment_attempts SET approved_at = ?", at("2026-11-13T22:00:00+09:00"))
 
-        // 기준(6시간)이 지나지 않았다: 11-14 02:00
         collect(fixed("2026-11-14T02:00:00+09:00"))
         assertThat(gapRows()).isEmpty()
         assertThat(pg.findRequests.get()).isZero()
 
-        // 기준이 지났다: 같은 날을 다시 읽을 때 본다(11-14 05:00)
         collect(fixed("2026-11-14T05:00:00+09:00"))
         assertThat(gapRows()).containsExactly(GapRow("ATTEMPT", "FOUND", null))
         assertThat(pg.findRequests.get()).isEqualTo(1)
@@ -200,17 +186,14 @@ class CheckListGapsHandlerIT(
         purchase()
         jdbcTemplate.update("UPDATE billing_payment_attempts SET approved_at = ?", at("2026-11-13T10:00:00+09:00"))
 
-        // 창(어제부터 사흘)이 11-14~11-16 이라 11-13 은 읽지 않는다
         collect(fixed("2026-11-17T12:00:00+09:00"))
         assertThat(pg.findRequests.get()).isZero()
 
-        // 11-13 을 덜 읽었다
         source.nextResults[java.time.LocalDate.parse("2026-11-13")] = TransactionDayResult.Incomplete("SERVER_ERROR")
         collect(fixed("2026-11-14T12:00:00+09:00"))
         assertThat(gapRows()).isEmpty()
         assertThat(pg.findRequests.get()).isZero()
 
-        // 다음 수집이 끝까지 읽으면 그날을 본다
         collect(fixed("2026-11-14T12:00:00+09:00"))
         assertThat(gapRows()).containsExactly(GapRow("ATTEMPT", "FOUND", null))
     }
@@ -240,7 +223,6 @@ class CheckListGapsHandlerIT(
         val quarantined = gaps(BillingMetrics.GAP_QUARANTINED)
         collect(later())
         assertThat(attemptOf(attempt).requiresManualReview).isTrue()
-        // 운영자가 PG 관리 화면에서 확인하고 수동 확인을 끝냈다
         jdbcTemplate.update("UPDATE billing_payment_attempts SET requires_manual_review = false")
         val finds = pg.findRequests.get()
 
@@ -253,7 +235,6 @@ class CheckListGapsHandlerIT(
         assertThat(attemptOf(attempt).requiresManualReview).isFalse()
     }
 
-    /** 승인·권한·구독이 그대로이고 승인을 다시 보내지 않았다. */
     private fun assertUntouched(attempt: PaymentAttempt) {
         val current = attemptOf(attempt)
         assertThat(current.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -279,7 +260,6 @@ class CheckListGapsHandlerIT(
         return attempt
     }
 
-    /** 운영자 환불을 실행해 SUCCEEDED 로 만든다(우리 서버가 PG 에 취소를 한 번 보낸다). 환불 id. */
     private fun succeededOperatorRefund(attempt: PaymentAttempt): String? {
         val requested = requestOperatorRefundService(
             RequestOperatorRefundCommand(
@@ -304,7 +284,6 @@ class CheckListGapsHandlerIT(
         """.trimIndent(),
     ) { rs, _ -> GapRow(rs.getString("kind"), rs.getString("outcome"), rs.getString("reason")) }
 
-    /** 운영자 확인 목록(결제 이상 감시와 같은 질의)에 걸린 [kind] 대상 수. */
     private fun reviewCount(kind: String): Int = requireNotNull(
         jdbcTemplate.queryForObject(
             "SELECT count(*) FROM billing_${if (kind == "ATTEMPT") "payment_attempts" else "refunds"} WHERE requires_manual_review",
@@ -320,7 +299,6 @@ class CheckListGapsHandlerIT(
     private fun count(table: String): Int =
         requireNotNull(jdbcTemplate.queryForObject("SELECT count(*) FROM $table", Int::class.java))
 
-    /** 지금 승인한 시도의 날이 닫힌 날이 되고 목록 지연 기준도 지나는 시각. */
     private fun later(): Clock = Clock.fixed(Instant.now() + Duration.ofHours(30), ZoneOffset.UTC)
 
     private fun at(iso: String): java.sql.Timestamp = java.sql.Timestamp.from(OffsetDateTime.parse(iso).toInstant())

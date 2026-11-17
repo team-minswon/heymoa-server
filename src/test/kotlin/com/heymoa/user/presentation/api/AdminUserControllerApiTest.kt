@@ -13,7 +13,6 @@ import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** 운영자 사용자 목록을 진입부터 DB 까지 본다(APP-1615). 항목별 값은 `AdminUserDaoImplIT` 가 본다. */
 class AdminUserControllerApiTest(private val fixtures: Fixtures, private val operators: Operators) : AbstractApiTest() {
     private lateinit var operator: User
 

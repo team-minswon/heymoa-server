@@ -405,11 +405,7 @@ class AgentDelegationControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.BOOLEAN, optional = true, example = true),
     )
 
-    /**
-     * [unused] 면 쓴 적도 회수된 적도 없는 막 만든 연결이라 세 필드가 null 이다. 값이 null 인 필드는 restdocs 가
-     * 타입을 NULL 로 보므로 그때만 NULL 로 적고 형식·예시를 실어 계약은 nullable 문자열로 남긴다
-     * (선례: `TranscriptionSessionControllerDocsTest`).
-     */
+    /** restdocs 는 값이 null 인 필드의 타입을 NULL 로 봐서, [unused] 일 때만 NULL 로 적고 계약은 nullable 문자열로 남깁니다. */
     private fun delegationFields(prefix: String, unused: Boolean): List<FieldDescriptor> = listOf(
         tsidField("${prefix}delegationId", "연결의 13자리 TSID", DELEGATION_ID),
         fieldWithPath("${prefix}name").description("연결 이름").docsField(JsonFieldType.STRING, example = CONNECTION_NAME),

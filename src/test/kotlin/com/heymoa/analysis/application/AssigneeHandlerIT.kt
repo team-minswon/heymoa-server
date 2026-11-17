@@ -57,10 +57,6 @@ class AssigneeHandlerIT(
         assertThat(resolved[unassigned]).isEqualTo(ResolvedAssignee.SpeakerLabel(f.noteId, "S2"))
     }
 
-    /**
-     * 담당을 푸는 조회가 `User` 를 이미 통째로 읽는다. 사진을 안 싣던 것은 없어서가 아니라
-     * 꺼내지 않아서였고, 그 때문에 화면이 얼굴 하나 때문에 멤버 목록을 따로 구독했다.
-     */
     @Test
     fun `사람 담당에 프로필 사진이 실립니다`() {
         val f = fixtures.memberWithNote()
@@ -81,7 +77,6 @@ class AssigneeHandlerIT(
             )
     }
 
-    /** APP-1204. 계정 이름은 구글이 정해 못 고치므로, 워크스페이스가 정한 이름이 그 워크스페이스에서만 보여야 합니다. */
     @Test
     fun `사람 담당 이름은 그 워크스페이스의 표시 이름이고 다른 워크스페이스에서는 계정 이름입니다`() {
         val f = fixtures.memberWithNote()
@@ -173,7 +168,6 @@ class AssigneeHandlerIT(
         assertThat(resolved[assignee]).isEqualTo(ResolvedAssignee.SpeakerLabel(f.noteId, "S1"))
     }
 
-    /** 노트의 실행 수나 담당이 걸친 노트 수를 따라 질의 수가 늘면 담당 수십 개에서 느려진다. */
     @Test
     fun `질의 수가 노트의 실행 수와 담당이 걸친 노트 수를 따라가지 않습니다`() {
         val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
@@ -198,7 +192,6 @@ class AssigneeHandlerIT(
         ).isEqualTo(queriesToResolve(listOf(labeledNote(runCount = 1))))
     }
 
-    /** 노트 하나에 라벨 S1 발화 하나, 그 라벨을 노트 멤버로 지정, 실행 [runCount]개. */
     private fun labeledNote(runCount: Int): Assignee {
         val f = fixtures.memberWithNote()
         val session = requireNotNull(fixtures.session(f.noteId).id)

@@ -27,18 +27,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * **선언을 되읽는 테스트가 아닙니다.** 지키는 것은 "커스텀 계측이 OTel로 나가는 레지스트리에
- * 실린다"는 결과이고, 그것이 깨지는 방식은 하나입니다 — 누군가 `MeterRegistry`를 생성자로
- * 주입받도록 되돌리는 것. 그러면 계측은 Spring이 만든 자식 레지스트리에만 남고
- * `Metrics.globalRegistry`에는 나타나지 않아 이 테스트가 빨개집니다.
- *
- * 프로덕션에서 실제로 그 상태였고, 트레이스·로그가 멀쩡해서 열흘 동안 아무도 몰랐습니다
- * (APP-405). 컴파일도 기동도 성공하므로 이 자리가 아니면 잡을 곳이 없습니다.
- *
- * `AgentChatMetrics`는 같은 규약을 따르되 생성자가 executor를 요구해 여기서 함께 세우지
- * 않습니다. 규약을 어기면 둘 다 같은 방식으로 죽으므로, 이 하나가 그 규약의 감시자입니다.
- */
+/** `MeterRegistry` 를 생성자로 주입받게 되돌리면 계측이 Spring 의 자식 레지스트리에만 남아 OTel 로 안 나가므로, 그 결과를 지킵니다. */
 class TranscriptionMetricsTest :
     DescribeSpec({
         describe("TranscriptionMetrics") {
@@ -70,8 +59,6 @@ class TranscriptionMetricsTest :
                 }
             }
             it("계측을 globalRegistry에 등록해 OTel 브릿지가 가져갈 수 있게 한다") {
-                // globalRegistry에 붙인 자식은 부모에 만들어진 meter를 그대로 받습니다.
-                // OTel agent의 OpenTelemetryMeterRegistry가 붙는 자리와 같은 자리입니다.
                 val exported = SimpleMeterRegistry()
                 Metrics.addRegistry(exported)
                 try {
@@ -79,15 +66,10 @@ class TranscriptionMetricsTest :
 
                     exported.find("transcription.provider.connect.success").counter() shouldNotBe null
                 } finally {
-                    // 전역 상태라 반드시 되돌립니다. 안 되돌리면 이후 테스트의 계측까지 이 인스턴스에
-                    // 쌓이고, 컨텍스트가 여러 벌 뜨는 이 레포에서는 그 누수가 조용히 커집니다.
                     Metrics.removeRegistry(exported)
                 }
             }
 
-            // td:44 에서 세션 하나가 완료됐는데 「세션 완료」가 0 이었다. 계열이 1 로 태어나면 increase() 가 그 첫 증가를 못 센다.
-            // 태스크가 뜰 때마다 되풀이되므로 봉인·중단·유실처럼 드문 것일수록 늘 적게 보인다.
-            // OTel 브릿지는 meter 를 만들 때가 아니라 add 할 때 계열을 낸다 — 그래서 만들어졌나가 아니라 더해졌나를 본다 (codex)
             it("만들어지자마자 셀 수 있는 카운터 태그 조합마다 0 을 더해 계열을 내보낸다") {
                 val added = ConcurrentHashMap.newKeySet<Meter.Id>()
                 val exported = object : SimpleMeterRegistry() {
@@ -117,7 +99,6 @@ class TranscriptionMetricsTest :
                         "transcription.audio.bytes" to emptyMap(),
                         "transcription.audio.estimated_cost_usd" to emptyMap(),
                     ) +
-                        // 사용자 SLI 는 시험 트래픽과 갈라 센다. 두 값 모두 0 으로 태어나야 한다 (APP-755)
                         listOf("test", "user").flatMap { traffic ->
                             listOf("transcription.session.completed" to mapOf("traffic" to traffic)) +
                                 TranscriptionSessionEndReason.entries.map {
@@ -169,7 +150,6 @@ class TranscriptionMetricsTest :
                 }
             }
 
-            // 글자 보존·재연결 SLI 가 서버가 버린 것을 센다 (APP-877)
             it("버려진 발화는 gap.duration 의 새 kind 로, 포기한 재연결은 reattach.completed 의 missed 로 센다") {
                 MeterCapture().use { meters ->
                     val metrics = TranscriptionMetrics()
@@ -198,13 +178,10 @@ class TranscriptionMetricsTest :
                         "traffic",
                         "user",
                     ) shouldBe 1.0
-                    // 기존 값은 그대로다
                     meters.counter("transcription.reattach.completed", "slo", "met") shouldBe 0.0
                 }
             }
 
-            // 업체를 ElevenLabs 에서 Soniox 로 바꾼 뒤에도 옛 단가($0.0065/분)로 세어 비용이 3배로 보였다.
-            // 1분은 16kHz·16bit·모노 1,920,000 byte 다. 24kHz 시절 초당 48,000 byte 로 세던 동안은 2/3 로 나왔다 (APP-779)
             it("받은 소리 1분의 예상 비용은 Soniox 실시간 단가 시간당 0.12달러의 1/60 이다") {
                 MeterCapture().use { meters ->
                     TranscriptionMetrics().audioReceived(1_920_000)
@@ -240,7 +217,6 @@ class TranscriptionMetricsTest :
                 }
             }
 
-            // 7일 전사 부착 305줄 중 301줄이 검증 판 계정이었다. 시험 워크스페이스에서 난 것은 따로 센다 (APP-755)
             it("프로젝트의 워크스페이스가 시험 목록에 있으면 test, 아니면 user 다") {
                 val projects = mockk<ProjectReader> {
                     every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
@@ -324,7 +300,6 @@ class TranscriptionMetricsTest :
                 }
             }
 
-            // 워치독·회의 종료의 중단은 잠금 트랜잭션 안에서 센다. 롤백되면 다음 워치독이 다시 닫는다
             it("트랜잭션 안의 중단은 커밋된 뒤에만 센다") {
                 MeterCapture().use { meters ->
                     TransactionSynchronizationManager.initSynchronization()

@@ -12,13 +12,6 @@ import io.modelcontextprotocol.server.McpStatelessServerFeatures.SyncToolSpecifi
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-/**
- * 위임 범위 안의 검색 하나(APP-1463). 전사·명제·안건·프로젝트 기억·회의록 항목을 ai 하이브리드 검색으로 찾고, 대상마다 따로
- * 낸다 — 대상끼리 순위 근거가 달라 섞지 않는다. 결과는 server 정본에서 다시 읽은 것이고, 결과 ID 는 그대로 읽기 도구에 넘긴다.
- *
- * 신뢰 등급은 읽기 도구와 같다. 프로젝트 기억·회의록 항목은 `REVIEWED`, 명제·안건은 사람이 확정하지 않은 AI 정리라
- * `AI_PROPOSAL`, 전사는 등급 없이 「회의 참석자가 한 말」(`quote`)이다.
- */
 @Configuration
 class SearchTools(private val tools: McpToolFactory) {
     @Bean
@@ -110,7 +103,6 @@ class SearchTools(private val tools: McpToolFactory) {
             ToolOutput(structured, count)
         }
 
-    /** 원문은 `quote.text` 한 자리에만 둔다(지식 근거와 같다). */
     private fun transcript(item: AgentTranscriptSearchItem) = mapOf(
         "meetingId" to item.meetingId,
         "segmentId" to item.segmentId,
@@ -118,7 +110,6 @@ class SearchTools(private val tools: McpToolFactory) {
         "quote" to mapOf("by" to "MEETING_PARTICIPANT", "text" to item.text),
     )
 
-    /** 발화는 ID·시각으로만 가리킨다. 원문은 전사 결과나 `get_meeting_transcript` 가 준다. */
     private fun proposal(item: AgentProposalSearchItem) = buildMap {
         val proposal = item.proposal
         put("proposalId", proposal.key.proposalId)
@@ -145,7 +136,6 @@ class SearchTools(private val tools: McpToolFactory) {
         const val OK = "OK"
         const val UNAVAILABLE = "UNAVAILABLE"
 
-        /** ai 검색의 기본·상한(ai `InternalSearchPolicy`)과 같다. 상한을 넘기면 ai 가 400 으로 거절한다. */
         const val LIMIT_DEFAULT = 10
         const val LIMIT_MAX = 30
         const val MEETINGS_MAX = 20

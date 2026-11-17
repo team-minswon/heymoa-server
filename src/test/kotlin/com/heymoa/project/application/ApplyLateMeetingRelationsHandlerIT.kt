@@ -23,12 +23,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-/**
- * 확정 뒤 원장에 덧붙은 관계를 승인 지식에 옮기는 동기 리스너(APP-969 대응표의 빈 칸).
- *
- * 이 리스너는 `RelationChangedEvent` 를 낸 덧붙이기와 **같은 트랜잭션**에서 돈다. 커밋 뒤로 밀리면 덧붙이기와 지식 반영
- * 사이에 창이 생긴다. 그래서 같은 트랜잭션 안에서 이미 반영돼 있고, 롤백되면 덧붙인 사건과 함께 사라지는지를 본다.
- */
 class ApplyLateMeetingRelationsHandlerIT(
     private val append: AppendRelationEventsService,
     private val relationEvents: RelationEventRepository,
@@ -61,7 +55,6 @@ class ApplyLateMeetingRelationsHandlerIT(
 
         TransactionTemplate(transactionManager).execute { status ->
             append(command(approved))
-            // 같은 트랜잭션 안에서 이미 반영돼 있어야 동기 리스너다. 커밋 뒤 리스너면 여기서 비어 있다
             assertThat(openRelations(approved)).hasSize(1)
             status.setRollbackOnly()
         }

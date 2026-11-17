@@ -16,10 +16,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/**
- * 실제 소켓을 태운다. `MockRestServiceServer` 로는 **binary frame 으로 나가는지**를
- * 원리적으로 못 본다 — 그것이 이 이슈에서 유일하게 문서로 확인 못 한 값이다.
- */
 class SonioxRealtimeTranscriptionClientIT {
     private lateinit var server: MockSonioxRealtimeServer
 
@@ -67,8 +63,7 @@ class SonioxRealtimeTranscriptionClientIT {
         val tokens = await(events) as SonioxRealtimeTranscriptionEvent.Tokens
         tokens.tokens.single().text shouldBe "오늘"
 
-        // **빈 frame 이 종료 신호다.** finalize 를 보내면 <fin> 만 오고 스트림이 안 끝나,
-        // finished 를 기다리는 stop 이 매번 시간 초과로 죽는다 — 실제로 그랬다
+        // 업체의 종료 신호는 빈 frame 입니다. finalize 는 <fin> 만 오고 스트림이 안 끝납니다
         connection.finish()
         server.takeText() shouldBe ""
 
@@ -76,7 +71,6 @@ class SonioxRealtimeTranscriptionClientIT {
         await(events) shouldBe SonioxRealtimeTranscriptionEvent.Finished
     }
 
-    // D-15. 버린 스트림의 공백은 「마지막으로 들은 곳」부터 센다. 오류 메시지까지 들은 것으로 치면 공백이 사라진다
     @Test
     fun `토큰 응답은 들은 곳을 보낸 곳까지 올리고 오류 응답은 살아 있다는 표시만 한다`() {
         val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
@@ -114,13 +108,12 @@ class SonioxRealtimeTranscriptionClientIT {
         client().connect(16_000, 1) { events.add(it) }
         server.takeConfig()
 
-        // 1006 은 예약 코드라 보낼 수 없다. 서버가 정상 종료로 닫아도 우리 쪽은 같은 경로다
+        // 1006 은 예약 코드라 보낼 수 없습니다
         server.closeSocket(1011, "upstream")
 
         (await(events) as SonioxRealtimeTranscriptionEvent.Closed).statusCode shouldBe 1011
     }
 
-    // 업체가 읽기를 멈추면 TCP 창이 찬 뒤로 보내기가 영영 안 끝난다. 세션 lock 을 쥔 채다
     @Test
     fun `매달린 업체에 보내면 시한에서 연결 오류로 끝난다`() {
         val connection = client(sendTimeout = Duration.ofMillis(500)).connect(16_000, 1) {}

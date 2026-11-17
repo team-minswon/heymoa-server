@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
 
-/** 노트 멤버가 안건 목록을 읽습니다. 안건은 회의 중 확정과 회의 뒤 분석이 쓰고, 화면에서 쓰는 경로는 없습니다. */
 @RestController
 class NoteAgendaController(private val readAgendas: ReadNoteAgendasService) {
     @GetMapping("/v1/notes/{noteId}/agendas")

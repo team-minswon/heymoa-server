@@ -17,7 +17,6 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
-/** 명제 판의 JPA 매핑이다. 규칙은 도메인 모델 [Proposal] 이 갖는다. 판은 한 번 넣으면 바뀌지 않아 `reflect` 가 없다. */
 @Entity
 @Table(name = "proposals")
 class ProposalEntity private constructor(

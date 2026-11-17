@@ -146,9 +146,8 @@ class DeleteNoteServiceIT(
         val purges = rows.filter { it.eventType == NoteOutboxEvent.NOTE_AUDIO_PURGE.name }
             .sortedBy { it.nextAttemptAt }
         assertThat(purges).hasSize(2)
-        // 본문의 시각은 나노초까지이고, DB 는 마이크로초로 반올림해 저장합니다(자르지 않습니다)
+        // 본문의 시각은 나노초이고 DB 는 마이크로초로 반올림해 저장합니다(자르지 않습니다)
         assertThat(purges[0].nextAttemptAt).isCloseTo(deletedAt, within(1, ChronoUnit.MICROS))
-        // 둘째는 삭제 순간 조립 중이던 잡이 lease 안에 올린 고아 합본을 줍는다
         assertThat(Duration.between(deletedAt, purges[1].nextAttemptAt)).isGreaterThan(diarization.leaseDuration)
     }
 
@@ -166,7 +165,6 @@ class DeleteNoteServiceIT(
         val rows = outboxEvents.findAll()
         val deleted = rows.single { it.eventType == NoteOutboxEvent.NOTE_DELETED.name }
         assertThat(deleted.payload["analysisRequestIds"] as List<*>).containsExactly(requestId)
-        // 요청 발행은 그대로 나간다. ai 가 본문을 되받으려 하면 404 를 받고 버린다
         assertThat(rows.single { it.aggregateId == requestId }.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
     }
 
@@ -289,7 +287,6 @@ class DeleteNoteServiceIT(
     fun `분석 요청 ID 가 페이로드 상한을 넘기면 목록을 비우고 잘렸다고 표시한다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
         val userId = requireNotNull(f.user.id)
-        // 13자 ID 150개면 JSON 으로 2,048자를 넘는다
         repeat(150) { fixtures.meetingAnalysis(f.note, userId) }
 
         deleteNote(userId, requireNotNull(f.note.id))

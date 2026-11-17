@@ -37,8 +37,6 @@ class LogoutServiceTest :
                 session.revokedAt.shouldNotBeNull()
             }
 
-            // 배포 전 회전 응답을 잃은 브라우저는 직전 토큰을 들고 로그아웃한다. 여기서 못 찾으면
-            // 세션이 살아남아 그 별칭으로 계속 갱신된다.
             it("직전 토큰으로 로그아웃해도 그 세션을 폐기한다") {
                 val session = Session.create(
                     userId = "0HZX2K7M9Q4AC",

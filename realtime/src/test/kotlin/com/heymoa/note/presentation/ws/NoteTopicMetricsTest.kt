@@ -175,7 +175,6 @@ class NoteTopicMetricsTest :
                 val interceptor = mockk<NoteTopicSubscriptionInterceptor> { every { activeSubscriptions } returns 7 }
                 val release = CountDownLatch(1)
                 try {
-                    // 첫 작업이 스레드를 쥐고 나머지 둘은 큐에 쌓인다
                     repeat(3) { executor.execute { release.await() } }
 
                     MeterCapture().use { capture ->

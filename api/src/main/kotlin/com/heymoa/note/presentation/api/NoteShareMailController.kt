@@ -20,14 +20,6 @@ import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
 
-/**
- * web 이 만든 회의록 PDF 를 받아 공유 메일로 접수합니다. 발송은 큐를 거치므로 202 로 접수만 알립니다.
- *
- * 입력 검증(PDF·크기·수신자·메시지 길이)은 서비스가 하고 실패마다 다른 코드로 거절합니다 — 화면이 어느 칸을 고칠지 갈라야
- * 해서 공통 검증 오류(`BAD_REQUEST` + `details`)로 접지 않습니다. 클라이언트가 보낸 파일 이름과 Content-Type 은 읽지 않습니다.
- *
- * 접수한 뒤의 받는 사람별 발송 상태(대기·보냄·실패)는 보낸 사람이 조회로 봅니다.
- */
 @RestController
 class NoteShareMailController(
     private val sendNoteShareMail: SendNoteShareMailService,

@@ -18,13 +18,6 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/**
- * 회의 뒤 분석에 관한 인수 테스트 단계입니다. heymoa-ai 쪽 호출(요청 본문 받기, 콜백, 관계 원장 덧붙이기)은 실제 내부 경로를
- * 내부 토큰으로 부릅니다.
- *
- * 회의 명제와 화자 분리 결과는 **전제라 DB 에 직접 넣습니다.** 명제는 실시간 적용 흐름이, 화자 분리는
- * `DiarizationAcceptanceTest` 가 따로 봅니다.
- */
 @Component
 class AnalysisSteps(
     private val auth: AcceptanceAuth,
@@ -35,9 +28,6 @@ class AnalysisSteps(
     private val clock: Clock,
     @param:Value("\${internal-api.token}") private val internalToken: String,
 ) {
-    // ── 준비 ──────────────────────────────────────────────
-
-    /** 명제 둘(할 일, 결정)을 남기고 끝난 회의입니다. */
     fun 명제를_남기고_끝난_회의를_만든다(): Pair<MemberWithNote, List<ProposalRevisionProjection>> {
         val f = fixtures.memberWithNote()
         val proposals = fixtures.proposals(
@@ -51,12 +41,10 @@ class AnalysisSteps(
         return f to proposals
     }
 
-    /** 담당으로 고를 수 있게 회의 시작자를 노트 참여자로 둡니다. 분석 요청의 `participants` 가 이 목록에서 나옵니다. */
     fun 시작한_사람을_참여자로_둔다(f: MemberWithNote) {
         participants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId)))
     }
 
-    /** 화자 분리가 성공으로 끝난 잡입니다. 화자 지정은 이 흐름의 주제가 아니라 비워 둡니다. */
     fun 화자_분리를_마친_잡을_만든다(노트ID: String) {
         diarizationJobs.save(
             DiarizationJob.create(노트ID).apply {
@@ -66,9 +54,6 @@ class AnalysisSteps(
         )
     }
 
-    // ── 실행 ──────────────────────────────────────────────
-
-    /** 분석을 요청하고 요청 ID 를 돌려줍니다. */
     fun 분석을_요청한다(f: MemberWithNote): String = auth.로그인한(f.user)
         .post("/v1/notes/${f.noteId}/analyses")
         .then()
@@ -115,7 +100,6 @@ class AnalysisSteps(
         .then()
         .statusCode(200)
 
-    /** 항목의 담당을 조회한 회의 참여자 본인으로, 기한을 [기한] 으로 고칩니다. */
     fun 항목의_담당과_기한을_고친다(f: MemberWithNote, 항목ID: String, 검토본판: Long, 항목판: Long, 기한: String): ValidatableResponse =
         auth.로그인한(f.user)
             .contentType(ContentType.JSON)

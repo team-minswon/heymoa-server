@@ -94,7 +94,6 @@ class ReadProjectKnowledgeHandlerIT(
         }
         val result = read(f.userId, f.workspaceId, f.projectId)
         assertThat(result.approvalVersion).isEqualTo(1)
-        // 할 일로 편입된 검토 항목은 노드가 아닙니다. 노드 하나와 할 일 하나입니다.
         assertThat(result.items.map { it.reference.itemId }).containsExactlyInAnyOrder(decision.itemId, taskId)
         assertThat(result.items).allSatisfy { assertThat(it.evidence).containsExactly(segmentId) }
         assertThat(result.relations.single().source.itemId).isEqualTo(taskId)
@@ -127,10 +126,6 @@ class ReadProjectKnowledgeHandlerIT(
         }
     }
 
-    /**
-     * 핸들러는 트랜잭션을 선언하지 않고 부르는 쪽 것에 참여합니다. 읽기 유스케이스들이 여는 것과 같은 조건(새 트랜잭션·
-     * REPEATABLE_READ·읽기 전용)으로 감싸 부릅니다.
-     */
     private fun read(userId: String, workspaceId: String, projectId: String, approvalVersion: Long? = null) =
         TransactionTemplate(transactions).apply {
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW

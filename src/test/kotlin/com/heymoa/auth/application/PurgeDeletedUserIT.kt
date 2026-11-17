@@ -14,7 +14,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-/** 탈퇴 개인 데이터 정리(USER_DELETED)와 남기는 기록·보관 기간(PRO-69, APP-1382). */
 class PurgeDeletedUserIT(
     private val withdraw: WithdrawAccountService,
     private val purge: PurgeDeletedUserHandler,
@@ -104,7 +103,6 @@ class PurgeDeletedUserIT(
         assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", userId)).isEqualTo(1)
         assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", userId)).isEqualTo(1)
         assertThat(count("SELECT count(*) FROM login_records WHERE user_id = ?", userId)).isEqualTo(1)
-        // 팀 기록: 참석자 행이 남고 이름은 users.name 으로 보인다
         assertThat(
             jdbc.queryForObject(
                 "SELECT u.name FROM note_participants p JOIN users u ON u.id = p.user_id WHERE p.note_id = ?",
@@ -114,7 +112,6 @@ class PurgeDeletedUserIT(
         ).isEqualTo(f.user.name)
         assertThat(count("SELECT count(*) FROM workspace_members WHERE user_id = ?", teammate.id!!)).isEqualTo(1)
 
-        // 다시 받아도 아무것도 안 한다
         TransactionTemplate(transactionManager).executeWithoutResult { purge.purge(userId) }
         assertThat(outbox.findAll().count { it.eventType == AiDeletionOutboxEvent.CHAT_DELETED.name }).isEqualTo(1)
     }
@@ -124,7 +121,6 @@ class PurgeDeletedUserIT(
         val user = fixtures.user()
         withdraw(user)
 
-        // 발행 트랜잭션이 실패 표시를 커밋하려면 정리가 그 트랜잭션을 롤백 전용으로 만들지 않아야 한다(APP-1420)
         TransactionTemplate(transactionManager).executeWithoutResult { status ->
             purge.purge(user.id!!)
             status.setRollbackOnly()
@@ -173,12 +169,10 @@ class PurgeDeletedUserIT(
         assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", oldDeleted.id!!)).isZero()
         assertThat(count("SELECT count(*) FROM user_consents WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
         assertThat(count("SELECT count(*) FROM feedbacks WHERE user_id = ?", recentDeleted.id!!)).isEqualTo(1)
-        // 탈퇴 사유는 통계로 남고 1년 지난 자유 입력만 비워진다(APP-1420)
         assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '오래된 자유 입력'")).isZero()
         assertThat(count("SELECT count(*) FROM account_deletion_reasons WHERE detail = '최근 자유 입력'")).isEqualTo(1)
     }
 
-    /** 개인정보 삭제의 마지막 안전망. 재시도를 다 써 격리된 정리만 다시 걸고, 진행 중이거나 끝난 것은 건드리지 않는다. */
     @Test
     fun `재시도를 다 쓴 탈퇴 정리만 다시 걸고 드레인하면 개인 행이 0 이 된다`() {
         val stalled = fixtures.user()
@@ -203,7 +197,6 @@ class PurgeDeletedUserIT(
         assertThat(purged(stalled.id!!)).isTrue()
     }
 
-    /** 정리가 실제로 터져도 그 행은 실패로 표시되어 뒤로 밀리고, 뒤의 행은 막히지 않는다(APP-1420). */
     @Test
     fun `정리가 실패하면 그 행만 재시도로 미뤄지고 다음 사용자의 정리는 끝난다`() {
         val failing = fixtures.user()

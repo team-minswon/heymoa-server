@@ -10,10 +10,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
 
-/**
- * 탈퇴 정리를 지켜본다(PRO-69, APP-1382). 미처리 수 지표를 갈아 끼우고, 오래 남았는데 진행 중인 `USER_DELETED` 가 없는 것(재시도를
- * 다 써서 격리됐다)은 다시 건다.
- */
 @Service
 class WatchUserDeletionsService(
     private val store: UserDataPurgePort,

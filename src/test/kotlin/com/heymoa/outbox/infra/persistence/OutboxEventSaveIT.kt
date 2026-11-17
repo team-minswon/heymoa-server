@@ -13,7 +13,6 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-/** 아웃박스 모델 ↔ 엔티티 저장 규약(APP-948)을 지킨다. 새 Spring 컨텍스트를 띄우지 않는다. */
 @RecordApplicationEvents
 class OutboxEventSaveIT(private val repository: OutboxEventRepository, private val tx: TransactionTemplate) :
     AbstractIntegrationTest() {

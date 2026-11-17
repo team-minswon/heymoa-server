@@ -9,7 +9,6 @@ import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
-/** 안건 목록 응답의 문서 필드와 예시. 공개 GET 과 내부 GET·PUT 이 같은 응답 모양을 쓴다. */
 internal object NoteAgendaDocs {
     const val AGENDA_ID = DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID
     const val PROPOSAL_ID = "0K9GVJT2C4Q2A"

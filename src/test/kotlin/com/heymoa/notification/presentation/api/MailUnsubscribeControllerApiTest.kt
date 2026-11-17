@@ -34,7 +34,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import java.time.Instant
 
-/** 로그인·쿠키·CSRF 없이 토큰만으로 끝나는가. 리다이렉트를 따라가지 않게 두고 응답 그 자체를 본다. */
 class MailUnsubscribeControllerApiTest(
     private val fixtures: Fixtures,
     private val tokens: UnsubscribeTokenPort,
@@ -88,13 +87,6 @@ class MailUnsubscribeControllerApiTest(
         assertThat(reminderMail(userId)).isTrue()
     }
 
-    /**
-     * 만료된 access 쿠키가 붙은 브라우저에서 링크를 눌러도 수신거부가 되고, 스팬의 쿼리는 토큰 대신 REDACTED 다(APP-1360).
-     * 전에는 쿠키를 읽은 resource server 가 401 로 먼저 끝내, 보안 체인 뒤에 있던 [UnsubscribeTokenTraceFilter] 에 닿지 않았다.
-     *
-     * 스팬은 서버가 아니라 이 스레드에서 만들어야 해서 MockMvc 로 본다. 필터는 Boot 가 서블릿에 등록하는 그 순서
-     * ([ServletContextInitializerBeans]) 그대로 건다 — 보안 체인과 이 필터의 실제 순서를 보는 것이 요점이다.
-     */
     @Test
     fun `만료 쿠키가 붙어도 수신거부가 되고 스팬의 쿼리에는 토큰이 남지 않는다`() {
         val userId = requireNotNull(fixtures.user().id)

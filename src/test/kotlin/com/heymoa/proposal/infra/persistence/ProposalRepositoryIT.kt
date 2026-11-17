@@ -110,7 +110,6 @@ class ProposalRepositoryIT(
         assertThat(read.map { it.source to it.target }).containsExactly(a to b, b to a)
     }
 
-    // 도메인 모델은 영속 컨텍스트에 붙어 있지 않아, save 를 부르지 않으면 종결·발행이 어디에도 반영되지 않는다
     @Test
     fun `종결과 발행은 저장해야 반영된다`() {
         val (_, runId) = noteAndRun()

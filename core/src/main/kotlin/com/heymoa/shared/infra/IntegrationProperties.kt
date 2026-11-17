@@ -21,7 +21,7 @@ data class IntegrationProperties(
         val tokenUri: String,
         val scopes: List<String>,
         val redirectUri: String,
-        // provider별 scope 구분자. GitHub 등 표준은 공백, Linear는 콤마를 요구한다.
+        // provider 별 scope 구분자. GitHub 등 표준은 공백, Linear 는 콤마를 요구합니다
         val scopeDelimiter: String = " ",
     )
 

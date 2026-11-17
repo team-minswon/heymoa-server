@@ -113,7 +113,6 @@ class TranscriptionStompControllerTest :
                 }
             }
 
-            // D-17. 끊김 분포를 운영에서 다시 볼 수 있는 유일한 길이다
             it("web 이 알린 재부착 사정과 이 서버에서 소켓이 열린 시각을 부착에 넘긴다") {
                 val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
                 val opened = Instant.parse("2026-09-27T08:00:00Z")
@@ -145,7 +144,6 @@ class TranscriptionStompControllerTest :
                 }
             }
 
-            // 신뢰 경계다. 브라우저가 무엇을 보내든 부착은 막지 않고 로그에 못 믿을 값을 싣지 않는다
             it("모르는 이유와 범위 밖 수는 버리고 부착은 그대로 한다") {
                 val streamHandler = mockk<TranscriptionStreamHandler>(relaxed = true)
                 val registry = mockk<TranscriptionSocketRegistry> { every { openedAt(any()) } returns null }
@@ -176,7 +174,6 @@ class TranscriptionStompControllerTest :
                 }
             }
 
-            // D-10. 녹음자가 끊긴 사이 남이 회의를 끝냈다. web 이 「회의가 끝나 … 올리지 못했어요」를 말한다
             it("회의가 끝나 붙지 못하면 SESSION_NOT_CONNECTABLE 에 MEETING_ENDED 까닭을 싣는다") {
                 listOf(
                     MeetingAlreadyEndedException() to "MEETING_ENDED",

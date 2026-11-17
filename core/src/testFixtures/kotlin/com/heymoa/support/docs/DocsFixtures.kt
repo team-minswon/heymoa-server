@@ -14,8 +14,6 @@ object DocsFixtures {
     const val CITATION_ID = "0HZX2K7M9Q4AZ"
     const val OTHER_PROPOSAL_ID = "0HZX2K7M9Q4B0"
 
-    // 참여 기록 id와 그 주인의 id는 **다른 값**이다. 같은 상수를 쓰면 둘을 뒤바꿔 읽는
-    // 실수가 테스트에서 안 잡힌다 — 화자 지정이 가리키는 것은 참여 기록 쪽이다.
     const val PARTICIPANT_ID = "0HZX2K7M9Q4AP"
     const val GUEST_PARTICIPANT_ID = "0HZX2K7M9Q4AQ"
     const val GUEST_ID = "0HZX2K7M9Q4AR"
@@ -24,7 +22,6 @@ object DocsFixtures {
     const val ANALYSIS_ID = "0K9GVJT2C4Q1Z"
     const val MEETING_ITEM_ID = "0HZX2K7M9Q4AN"
 
-    /** 승인 관계 하나와 그 반대쪽 끝점 항목. 관계 예시가 양 끝을 다 실어야 해서 항목이 둘 필요하다. */
     const val KNOWLEDGE_RELATION_ID = "0K9GVJT2C4Q20"
     const val OTHER_KNOWLEDGE_ITEM_ID = "0K9GVJT2C4Q21"
     const val TERM_ID = "0K9GVJT2C4Q22"

@@ -68,7 +68,6 @@ class ReplaceNoteParticipantsServiceTest :
         }
 
         describe("참여자를 교체하면") {
-            // APP-480 회귀(남는 사람의 행을 지우면 화자 매핑이 CASCADE 로 풀림)는 ReplaceNoteParticipantsServiceIT 가 DB 로 본다.
             it("요청한 목록을 그대로 돌려준다") {
                 every { participantHandler.resolve(NOTE_ID) } returns listOf(
                     NoteParticipantInfo(

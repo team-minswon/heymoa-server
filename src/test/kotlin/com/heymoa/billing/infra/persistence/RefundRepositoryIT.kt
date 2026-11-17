@@ -15,7 +15,6 @@ import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
-/** 승인 한 건에 환불 효과 슬롯 하나(origin 합산)는 실제 PostgreSQL 의 부분 UNIQUE 만 보장한다. */
 class RefundRepositoryIT(
     private val refunds: RefundRepository,
     private val attempts: PaymentAttemptRepository,
@@ -37,7 +36,7 @@ class RefundRepositoryIT(
         val approved = approvedAttempt()
         refunds.save(compensation(approved))
 
-        // JDBC 경로라 Hibernate 의 제약 이름 접근자가 없다 — 드라이버 메시지의 제약 이름으로 본다
+        // JDBC 경로라 Hibernate 의 제약 이름 접근자가 없어 드라이버 메시지의 제약 이름으로 봅니다
         assertThatThrownBy { insertUserRefund(approved) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
             .hasMessageContaining("uq_billing_refunds_effect_slot")
@@ -65,7 +64,6 @@ class RefundRepositoryIT(
     private fun compensation(attempt: PaymentAttempt) =
         Refund.compensation(attempt, "idem-${id13()}", "CHARGES_HALTED", Instant.now())
 
-    // USER 환불 명령(APP-1559)은 아직 없으므로 행만 SQL 로 넣는다
     private fun insertUserRefund(attempt: PaymentAttempt) = jdbcTemplate.update(
         """
         INSERT INTO billing_refunds (id, subscription_id, contract_id, payment_attempt_id, provider, mode, merchant_id,

@@ -6,13 +6,7 @@ import com.heymoa.support.docs.OpenApiSchemaBuilders.jsonMapper
 import com.heymoa.support.docs.OpenApiSchemaBuilders.refSchema
 import tools.jackson.databind.node.ObjectNode
 
-/**
- * 회의록 공유 메일의 `multipart/form-data` 요청 본문을 심습니다.
- *
- * `restdocs-api-spec` 은 multipart 부분(`requestParts`)과 폼 값을 요청 본문 스키마로 옮기지 않아, 그대로 두면 이 operation 에
- * `requestBody` 가 없습니다 — web 이 생성 클라이언트로 부를 수 없습니다. 이 계약에 multipart 경로는 이것 하나라 일반 변환기를
- * 만들지 않고 이 경로만 채웁니다. 상한 숫자는 도메인 상수에서 읽어 서버 검증과 갈리지 않게 합니다.
- */
+/** restdocs-api-spec 은 multipart 부분과 폼 값을 요청 본문 스키마로 옮기지 않아 `requestBody` 가 비므로 이 경로만 직접 심습니다. */
 internal object NoteShareMailMultipartSchema {
     private const val PATH = "/v1/notes/{noteId}/share-mails"
     private const val SCHEMA = "SendNoteShareMailRequest"

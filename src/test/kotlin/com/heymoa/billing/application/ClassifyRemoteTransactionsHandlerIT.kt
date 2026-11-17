@@ -20,10 +20,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 수집한 원격 거래를 우리 시도·환불과 잇고 분류만 하는지(APP-1561 적용 뼈대). 금전 효과(권한·구독·환불 행)는 바뀌지 않아야 한다.
- * 시도는 실제 구매 흐름(등록 → 인증 → complete → 실행 tick)이 만든다.
- */
 class ClassifyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
@@ -57,7 +53,6 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(attempt.status).isEqualTo(AttemptStatus.UNKNOWN)
         val approved = pg.approvals.values.single()
         source.add("t1", recent(), "DONE", attempt.amountKrw, approved.paymentKey, attempt.orderId)
-        // 같은 tick 의 적용이 단건 조회로 확정하지 못하게 둔다(적용은 ApplyRemoteTransactionsHandlerIT 가 본다)
         pg.lookupVisible = false
 
         collect()
@@ -78,7 +73,6 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(attempt.status).isEqualTo(AttemptStatus.SUCCEEDED)
         val paymentKey = requireNotNull(attempt.paymentKey)
         source.add("t1", recent(), "DONE", attempt.amountKrw, paymentKey, attempt.orderId)
-        // PG 관리 화면에서 직접 취소했다. 단건 조회(findCancel)에는 아직 안 보여 같은 tick 의 적용이 확정하지 않는다
         source.add("t2", recent() + Duration.ofMinutes(1), "CANCELED", attempt.amountKrw, paymentKey, attempt.orderId)
 
         collect()
@@ -109,7 +103,6 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(pg.netCancelRequests.get()).isEqualTo(1)
         val canceled = pg.cancels.values.single()
         source.add("t1", recent(), "DONE", attempt.amountKrw, closed.paymentKey, attempt.orderId)
-        // 취소 행의 원격 키는 그 취소 거래 키다(우리 환불이 조회로 받은 키)
         source.add(
             canceled.transactionKey,
             recent() + Duration.ofMinutes(1),
@@ -150,7 +143,6 @@ class ClassifyRemoteTransactionsHandlerIT(
         ).containsOnly(RemoteTransactionStatus.QUARANTINED)
         val flagged = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(flagged.requiresManualReview).isTrue()
-        // 승인 사실은 그대로다
         assertThat(flagged.status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(subscriptionStatus(team)).isEqualTo(SubscriptionStatus.ACTIVE)
     }
@@ -195,7 +187,6 @@ class ClassifyRemoteTransactionsHandlerIT(
         ),
     )
 
-    /** 등록 → complete → 실행 tick 까지. 그 공간의 유일한 시도를 돌려준다. */
     private fun purchase(team: BillingScenario.Team): PaymentAttempt {
         scenario.completed(team)
         runBillingTickService()

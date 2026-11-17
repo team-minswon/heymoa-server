@@ -65,14 +65,12 @@ class ApplyChargeResultHandlerIT(
         val team = scenario.team()
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        // 첫 작업자가 A1 을 집어 보낸 채 응답을 붙든다 — A1 은 PROCESSING·세대 1 이다
         val worker = CompletableFuture.supplyAsync { runBillingTickService() }
         pg.awaitHeld()
         val attempt = onlyAttempt()
         assertThat(attempt.status).isEqualTo(AttemptStatus.PROCESSING)
         val approval = pg.approvals.values.single()
 
-        // 승인 결과 TX 가 root 를 쥔 동안, 결과 불명 TX 가 시도를 먼저 읽고 root 잠금에 줄을 선다
         val late = transactionTemplate.execute {
             jdbcTemplate.queryForList(
                 "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
@@ -99,7 +97,6 @@ class ApplyChargeResultHandlerIT(
         assertThat(settled.paymentKey).isEqualTo(approval.paymentKey)
         assertThat(settled.requiresManualReview).isFalse()
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
-        // 유료는 녹음 무제한이라 지급의 제공량이 비어 있다
         assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM billing_entitlement_grants WHERE source_kind = 'PAID' AND recording_allowance_ms IS NULL",
@@ -110,10 +107,6 @@ class ApplyChargeResultHandlerIT(
             .isEqualTo(SubscriptionStatus.ACTIVE)
     }
 
-    /**
-     * 같은 갱신 시도의 확정 거절이 두 경로(승인 응답과 복구 조회, 또는 두 worker)로 와서 root 잠금에 함께 줄 선다. 앞 결과가 구독을 미납 유예로
-     * 둔 뒤 뒤 결과는 이미 FAILED 인 시도를 보고 아무것도 하지 않는다 — 미납 전이·빌링키 삭제 의도·미납 알림이 한 번씩이다(APP-1623).
-     */
     @Test
     fun `같은 시도의 확정 거절 두 건이 root 잠금에 줄 서도 미납 전이와 알림은 한 번이다`() {
         val team = scenario.team(admins = 2)
@@ -161,7 +154,6 @@ class ApplyChargeResultHandlerIT(
         val failed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
         assertThat(failed.requiresManualReview).isFalse()
-        // 미납 유예 동안 갱신 cycle 은 열려 있고 결과 대기 지급이 Pro 를 잇는다
         assertThat(requireNotNull(cycles.findById(requireNotNull(renewal.id))).status).isEqualTo(CycleStatus.OPEN)
         val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
@@ -181,7 +173,6 @@ class ApplyChargeResultHandlerIT(
                 subscriptionId,
             ),
         ).isEqualTo(1)
-        // 미납 알림도 ADMIN 마다 한 건이다(APP-1623)
         assertThat(
             jdbcTemplate.queryForList(
                 "SELECT user_id FROM notifications WHERE type = 'SUBSCRIPTION_PAYMENT_DECLINED'",
@@ -268,10 +259,6 @@ class ApplyChargeResultHandlerIT(
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
     }
 
-    /**
-     * 갱신 승인의 응답을 잃은 사이 상점 화면에서 지금 기간 결제를 전액 취소했고, 거래 대사가 그 취소로 구독을 끝내며 열린 갱신 회차를 닫았다
-     * (`ApplyRefundResultHandler.settleMoney`). 뒤에 조회가 갱신 승인을 확정하면 닫힌 회차라 권한 대신 보상 환불로 돌려준다.
-     */
     @Test
     fun `닫힌 갱신 회차에 늦게 확정된 승인은 권한을 주지 않고 보상 환불로 돌려준다`() {
         val team = scenario.team()
@@ -281,7 +268,6 @@ class ApplyChargeResultHandlerIT(
         val end = requireNotNull(rootOf(team).currentPeriod).end
         runBillingRenewalTickService(end)
         pg.nextCharge(Charge.LOSE_RESPONSE)
-        // 갱신 승인은 PG 에서도 기간 끝에 일어난다 — 조회가 그 날짜로 찾는다
         pg.clock = shiftedTo(end + Duration.ofSeconds(1))
         runBillingTickService(end + Duration.ofSeconds(1))
         val renewal = renewalAttempt(first)
@@ -326,8 +312,6 @@ class ApplyChargeResultHandlerIT(
         pg.nextCharge(Charge.HOLD)
         val tick = CompletableFuture.supplyAsync { runBillingTickService(end + Duration.ofSeconds(1)) }
         pg.awaitHeld()
-        // 정상 경로로는 닿지 않는다 — 기간은 그 열린 갱신 회차의 승인만 옮기고, 구독을 끝내는 길은 열린 회차를 같이 닫는다.
-        // 방어 분기(period_moved)를 지나게 하려고 응답을 붙든 사이 지금 기간을 하루 늘려 둔다
         jdbcTemplate.update(
             "UPDATE billing_subscriptions SET current_period_end = current_period_end + interval '1 day' WHERE id = ?",
             first.subscriptionId,
@@ -356,8 +340,6 @@ class ApplyChargeResultHandlerIT(
         scenario.completed(team)
         val tick = CompletableFuture.supplyAsync { runBillingTickService() }
         pg.awaitHeld()
-        // 정상 경로로는 닿지 않는다 — 구매 회차는 구독마다 하나만 열리고, 구독을 유료로 만드는 것은 그 회차의 승인뿐이다.
-        // 방어 분기(already_active)를 지나게 하려고 응답을 붙든 사이 구독을 유료로 돌려 둔다
         jdbcTemplate.update(
             "UPDATE billing_subscriptions SET status = 'ACTIVE', plan_code = 'PRO' WHERE workspace_id = ?",
             team.workspaceId,
@@ -377,7 +359,6 @@ class ApplyChargeResultHandlerIT(
         assertThat(root.currentPeriod).isNull()
     }
 
-    /** 승인은 확정, 권한 지급 없음, 그 승인의 보상 환불이 성공으로 끝났고 대역에 그 주문의 취소 요청이 하나다. */
     private fun assertCompensated(attempt: PaymentAttempt) {
         val settled = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)

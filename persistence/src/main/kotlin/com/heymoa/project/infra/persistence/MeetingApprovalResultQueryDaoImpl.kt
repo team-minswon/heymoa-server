@@ -15,10 +15,6 @@ import com.heymoa.analysis.infra.persistence.QMeetingReviewEntity.Companion.meet
 import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity as knowledgeRelation
 import com.heymoa.project.infra.persistence.QMeetingApprovalEntity.Companion.meetingApprovalEntity as meetingApproval
 
-/**
- * 확정 결과를 저장된 사실에서 다시 읽는다. 검토 항목이 무엇이 됐는지는 따로 적지 않는다 — 할 일이 아닌 항목은
- * 자기 자신이 노드이고, 할 일로 편입된 항목은 그 행에 할 일과 판이 남아 있다.
- */
 @Repository
 class MeetingApprovalResultQueryDaoImpl(private val query: JPAQueryFactory) : MeetingApprovalResultQueryDao {
     override fun find(approvalId: String): MeetingApprovalResult? {

@@ -55,7 +55,7 @@ class PersistTranscriptSegmentHandlerIT(
         val result = requireNotNull(handler(command))
 
         val tokens = requireNotNull(segmentJpaRepository.findById(result.segmentId).get().tokens)
-        // jsonb 가 `"키": 값` 으로 다시 쓴다
+        // jsonb 가 `"키": 값` 으로 다시 씁니다
         assertThat(tokens).contains("\"speaker\": \"2\"", "\"text\": \" 안녕 \"")
     }
 
@@ -74,8 +74,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(tokens).contains("\"startMs\": 200", "\"meetingStartMs\": 600200", "\"meetingEndMs\": 600700")
     }
 
-    // 옛 부착은 밀려난 걸 알기 전까지 업체 응답을 저장하고, 새 부착은 같은 소리를 다시 받아 전사한다.
-    // 둘 다 사는 발화는 먼저 저장된 것 하나다(docker 실측 re/0925-201730-web-reset)
     @Test
     fun `같은 세션에 먼저 저장된 발화와 겹친 말은 빼고 저장한다`() {
         val session = saveSession(active = true)
@@ -101,13 +99,11 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(result.endedAtMs).isEqualTo(34_100)
     }
 
-    // 업체의 토큰 시각이 이웃과 겹치면, 쪼갠 앞 조각의 끝이 뒤 조각의 첫 토큰을 덮어 위의 중복 제거가 그 말을 지운다(codex 적대 리뷰 APP-1017)
     @Test
     fun `길이 상한으로 쪼갠 조각을 차례로 저장해도 겹친 토큰 시각 때문에 지워지는 말이 없다`() {
         val session = saveSession(active = true)
         val sessionId = requireNotNull(session.id)
         val accumulator = UtteranceAccumulator(10_000)
-        // 모든 토큰이 다음 토큰과 100ms 겹친다
         val tokens = (0 until 60).map { i -> token(" 말$i", i * 500L, i * 500L + 600) }
         val pieces = tokens.flatMap { accumulator.accept(listOf(it)) { ms -> ms }.completed } +
             listOfNotNull(accumulator.drain { it })
@@ -119,7 +115,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(saved).isEqualTo((0 until 60).joinToString(" ") { "말$it" })
     }
 
-    // 폴백은 저장된 행만 본다. 길이로 쪼갠 행의 끝을 발화 끝으로 보면 새 스트림의 발화 끝을 그 끝으로 오인한다
     @Test
     fun `길이 상한으로 쪼갠 행이 가장 늦게 저장됐으면 폴백 이음매는 발화 끝이 아니다`() {
         val session = saveSession(active = true)
@@ -174,11 +169,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(segmentJpaRepository.count()).isZero()
     }
 
-    /**
-     * D-10. 회의가 끝나면 ai 가 곧바로 그 경계를 본다. 그 뒤에 행이 붙으면 lane 이 `BLOCKED_CONTRACT` 가 되고
-     * DB UPDATE 로만 풀린다. 그래서 유예가 지난 늦은 발화는 사유와 상관없이 받지 않는다. 회의 종료로 버린 것은 정책대로라
-     * WARN, 나머지는 사람이 봐야 해서 ERROR 다. 소리는 S3 에 남고 화면은 「못 올린 N초」로 알린다.
-     */
     @Test
     fun `유예가 지난 닫힌 세션에는 어떤 사유로 닫혔어도 늦은 발화를 저장하지 않고 회의 종료만 WARN 나머지는 ERROR 로 남긴다`() {
         TranscriptionSessionEndReason.entries.forEach { reason ->
@@ -203,8 +193,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(segmentJpaRepository.count()).isZero()
     }
 
-    // docker QA p51final web-refresh: 다른 서버의 새 시작이 옛 세션을 닫은 0.5초 뒤, 옛 부착의 업체 마무리(3초)가 낸
-    // 마지막 발화가 왔다. 회의는 안 끝났으니 경계 뒤 행이 아니다
     @Test
     fun `같은 탭의 새 시작으로 닫힌 뒤 1초에 온 늦은 발화는 저장하고 INFO 로 남긴다`() {
         val session = closedSession(closedAgo = Duration.ofSeconds(1))
@@ -219,8 +207,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(lines.single()).contains("sessionId=${session.id}", "sessionStatus=INTERRUPTED", "startedAtMs=40000")
     }
 
-    // codex 적대적 리뷰 P1: 옛 부착이 끊겨 업체 마무리(3초) 중일 때 새 부착이 붙자마자 stop 하면, 새 부착은 자기 갈래만
-    // 기다리고 COMPLETED 로 닫는다. 옛 부착의 마지막 발화는 그 뒤에 온다. 그 소리는 이미 S3 에 있어 새 부착이 다시 전사하지 않는다
     @Test
     fun `정상 stop 으로 닫힌 뒤 1초에 온 옛 부착의 늦은 발화는 저장하고 INFO 로 남긴다`() {
         val session = completedSession(closedAgo = Duration.ofSeconds(1))
@@ -235,8 +221,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertThat(lines.single()).contains("sessionId=${session.id}", "sessionStatus=COMPLETED")
     }
 
-    // codex 적대적 리뷰 2차 P1: 서버가 녹음 중에 받은 발화를 DB 장애로 줄에 두었는데, 그새 다른 서버에서 정상 stop 되고 DB 가
-    // 10초 넘어 돌아오면 저장 시각으로 유예를 재 정상 발화를 버렸다. 유예는 업체에게서 받은 시각으로 잰다
     @Test
     fun `정상 stop 전에 받은 발화는 DB 가 늦게 돌아와 유예가 지난 뒤 저장해도 받는다`() {
         val session = completedSession(closedAgo = Duration.ofSeconds(60))
@@ -284,7 +268,6 @@ class PersistTranscriptSegmentHandlerIT(
         assertRejected(session, Level.WARN)
     }
 
-    // 워치독과 남의 시작도 HEARTBEAT_TIMEOUT 을 남긴다. 그 둘은 리스가 식고 abandon-after(60초)가 지나야 닫는다
     @Test
     fun `워치독이 방금 닫은 세션의 늦은 발화는 거절한다`() {
         val session = closedSession(closedAgo = Duration.ofSeconds(1), attachedBeforeClose = Duration.ofSeconds(80))
@@ -322,8 +305,6 @@ class PersistTranscriptSegmentHandlerIT(
 
     @Test
     fun `순서를 노트 안에서 이어 붙인다 - 클라이언트가 준 번호를 안 쓴다`() {
-        // sequence 의 범위가 세션 내 → 노트 내로 바뀌었다. 같은 번호를 두 번 보내도
-        // 서버가 다시 매기므로 충돌하지 않는다.
         val session = saveSession(active = true)
 
         val first = requireNotNull(handler(command(requireNotNull(session.id), startMs = 0)))
@@ -341,7 +322,6 @@ class PersistTranscriptSegmentHandlerIT(
         return sessionJpaRepository.saveAndFlush(session)
     }
 
-    /** 한 탭이 붙어 리스를 민 뒤 [attachedBeforeClose] 만에 [reason] 으로 닫혔다. 기본은 같은 탭의 새 시작이다 (D-16). */
     private fun closedSession(
         closedAgo: Duration,
         reason: TranscriptionSessionEndReason = TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT,

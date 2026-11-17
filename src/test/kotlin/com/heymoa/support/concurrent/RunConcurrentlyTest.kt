@@ -26,7 +26,6 @@ class RunConcurrentlyTest :
 
             it("모두가 시작선에 선 뒤에야 출발시킨다") {
                 val started = CountDownLatch(2)
-                // 둘 다 시작선에 서기 전에 출발하면 이 await가 시한을 넘긴다.
                 val bothAtLine = {
                     started.countDown()
                     started.await(5, TimeUnit.SECONDS)
@@ -44,7 +43,6 @@ class RunConcurrentlyTest :
                     runConcurrently({ neverEnds.await() }, timeout = Duration.ofMillis(200))
                 }.isInstanceOf(TimeoutException::class.java)
 
-                // 풀을 shutdownNow로 닫았으므로 인터럽트가 가 스레드가 남지 않는다.
                 neverEnds.countDown()
             }
         }

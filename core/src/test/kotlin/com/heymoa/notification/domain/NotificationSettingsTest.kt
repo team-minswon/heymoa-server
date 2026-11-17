@@ -20,7 +20,6 @@ class NotificationSettingsTest :
     DescribeSpec({
         val bools = listOf(false, true)
 
-        /** 이슈의 식을 그대로 옮긴 기대값. 제공하지 않는 채널은 받지 않는다. */
         fun expected(
             policy: NotificationPolicy,
             channel: NotificationChannel,
@@ -169,13 +168,10 @@ class NotificationSettingsTest :
                 MEETING_PAUSED_REMINDER.policy.isChangeable(WEB) shouldBe false
                 MEETING_PAUSED_REMINDER.policy.isChangeable(EMAIL) shouldBe true
                 MEETING_AUTO_ENDED.policy.isChangeable(EMAIL) shouldBe false
-                // 갱신 거절 종료 알림은 필수라 끌 수 없고 메일은 없다(APP-1560)
                 SUBSCRIPTION_ENDED_UNPAID.policy.isChangeable(WEB) shouldBe false
                 SUBSCRIPTION_ENDED_UNPAID.policy.channels shouldBe setOf(WEB)
-                // 결제자가 떠나 청구가 멈춘 알림도 같다(APP-1588)
                 SUBSCRIPTION_BILLING_STOPPED.policy.isChangeable(WEB) shouldBe false
                 SUBSCRIPTION_BILLING_STOPPED.policy.channels shouldBe setOf(WEB)
-                // 갱신 거절로 미납 유예가 시작된 알림은 필수이고 메일도 간다(APP-1623)
                 SUBSCRIPTION_PAYMENT_DECLINED.policy.isChangeable(EMAIL) shouldBe false
                 SUBSCRIPTION_PAYMENT_DECLINED.policy.channels shouldBe setOf(WEB, EMAIL)
             }

@@ -148,7 +148,6 @@ class AuthControllerDocsTest : AbstractDocsTest() {
                 .cookie(Cookie("refresh_token", DocsFixtures.REFRESH_TOKEN))
                 .header(HttpHeaders.COOKIE, "refresh_token=${DocsFixtures.REFRESH_TOKEN}")
                 .header(HttpHeaders.USER_AGENT, "Heymoa Docs Client")
-                // 클라이언트 IP 는 헤더가 아니라 컨테이너가 복원한 remoteAddr 다 (`clientIpOf`)
                 .with { request -> request.apply { remoteAddr = "203.0.113.10" } }
                 .accept(MediaType.APPLICATION_JSON),
         )
@@ -160,7 +159,6 @@ class AuthControllerDocsTest : AbstractDocsTest() {
             .andExpect { result ->
                 assertThat(result.response.getHeaders(HttpHeaders.SET_COOKIE))
                     .anyMatch { it.startsWith("access_token=${DocsFixtures.ACCESS_TOKEN}") }
-                    // 값은 요청 쿠키 그대로다. 갱신은 Max-Age 만 민다 (APP-624).
                     .anyMatch { it.startsWith("refresh_token=${DocsFixtures.REFRESH_TOKEN}") }
             }
             .andDo(

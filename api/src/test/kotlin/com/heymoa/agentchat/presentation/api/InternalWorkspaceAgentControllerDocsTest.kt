@@ -207,6 +207,5 @@ class InternalWorkspaceAgentControllerDocsTest : AbstractDocsTest() {
             .accept(MediaType.APPLICATION_JSON),
     )
 
-    /** 공개 경로와 같은 응답 모양입니다. 에이전트 경로는 `limit` 을 받지 않아 전건이고 `hasMore` 는 늘 false 입니다. */
     private fun workspaceIdParameter() = tsidParameter("workspaceId", "워크스페이스의 13자리 TSID", workspace)
 }

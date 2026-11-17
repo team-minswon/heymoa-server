@@ -17,7 +17,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 
-/** 인가 기록은 실제 인가 요청(HTTP)으로 만든다 — SAS 가 저장한 진행 중 기록을 그대로 이어 받는지 본다. */
 class ApproveAgentOAuthConsentServiceIT(
     private val approveAgentOAuthConsentService: ApproveAgentOAuthConsentService,
     private val denyAgentOAuthConsentService: DenyAgentOAuthConsentService,
@@ -60,7 +59,6 @@ class ApproveAgentOAuthConsentServiceIT(
         val client = oauth.client()
         approveAgentOAuthConsentService(userId, oauth.pendingConsent(client.clientId, userId), workspace.id!!)
 
-        // 다시 동의 화면으로 가지 않으면 pendingConsent 가 실패한다
         val second = oauth.pendingConsent(client.clientId, userId)
         approveAgentOAuthConsentService(userId, second, workspace.id!!)
 
@@ -104,7 +102,6 @@ class ApproveAgentOAuthConsentServiceIT(
             client.id,
         )
         assertThat(codes).isZero()
-        // 진행 중 요청은 그대로라 맞는 워크스페이스로 다시 허락할 수 있다
         approveAgentOAuthConsentService(userId, state, requireNotNull(mine.id))
     }
 
@@ -136,7 +133,6 @@ class ApproveAgentOAuthConsentServiceIT(
         ).isEqualTo(allowed.id)
     }
 
-    /** 허락이 기록을 잠근 채 커밋하기 전에 거절을 들이민다. 거절은 끝난 요청을 읽어야 하고, 허락한 코드는 남아야 한다. */
     @Test
     fun `같은 요청을 허락하는 동안 거절하면 거절은 찾을 수 없고 허락한 연결과 코드가 남는다`() {
         val workspace = fixtures.workspace()

@@ -9,7 +9,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Instant
 
-/** 엔티티 없이 `JdbcTemplate` 으로 읽고 쓴다. 상태를 바꾸는 쓰기는 부르는 쪽이 [lock] 으로 잡은 뒤에 한다. */
 @Repository
 class OnboardingMailScheduleRepositoryImpl(private val jdbcTemplate: JdbcTemplate) :
     OnboardingMailScheduleRepository {

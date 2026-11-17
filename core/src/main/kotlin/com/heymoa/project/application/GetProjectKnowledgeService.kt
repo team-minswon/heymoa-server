@@ -42,7 +42,6 @@ class GetProjectKnowledgeService(
         query: ProjectKnowledgeDetailQuery,
     ): ProjectKnowledgePage<ProjectKnowledgeRelation>? {
         if (query.relationLimit == 0) return null
-        // 커서가 이 항목에 닿은 관계가 아니면 거절한다. `id > after` 만 걸면 남의 커서가 첫 페이지를 낸다.
         if (query.afterRelationId != null &&
             !dao.relationOfItemExists(projectId, itemId, query.afterRelationId)
         ) {
@@ -58,7 +57,6 @@ class GetProjectKnowledgeService(
         query: ProjectKnowledgeDetailQuery,
     ): ProjectKnowledgePage<ProjectKnowledgeEvidence>? {
         if (query.evidenceLimit == 0) return null
-        // 합집합을 ID 로 먼저 모은다. 근거 표에 서브쿼리로 걸면 프로젝트의 근거를 전부 훑는다.
         val ids = dao.evidenceIdsOfItem(projectId, itemId)
         if (query.afterEvidenceId != null && query.afterEvidenceId !in ids) {
             throw ProjectKnowledgePageInvalidException()

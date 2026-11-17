@@ -14,11 +14,9 @@ import org.springframework.mock.web.MockHttpServletResponse
 class MdcRequestFilterTest :
     DescribeSpec({
 
-        // 예전 키. 다시 심기면 잡으려고 문자열로 둔다.
         val clientIpKey = "clientIp"
         val filter = MdcRequestFilter()
 
-        /** 체인이 도는 **그 순간**의 MDC를 잡아 둔다. 필터가 finally에서 지우기 때문이다. */
         fun runWith(request: HttpServletRequest): Map<String, String?> {
             val captured = mutableMapOf<String, String?>()
             val chain = FilterChain { _, _ ->
@@ -55,7 +53,6 @@ class MdcRequestFilterTest :
                 captured[MdcRequestFilter.REQUEST_ID]!!.shouldHaveLength(64)
             }
 
-            // MDC 는 Loki structured metadata 로 나간다. IP 는 운영 로그에 남기지 않는다(APP-1365).
             it("클라이언트 IP 는 심지 않는다") {
                 val request = MockHttpServletRequest()
                 request.addHeader("X-Forwarded-For", "1.2.3.4, 10.0.0.1")
@@ -75,7 +72,6 @@ class MdcRequestFilterTest :
                 captured[MdcRequestFilter.USER_AGENT] shouldBe "heymoa-web/1.0"
             }
 
-            // 스레드는 재사용된다. 안 지우면 다음 요청의 로그에 남의 User-Agent와 상관 ID가 붙는다.
             it("요청이 끝나면 MDC를 비운다") {
                 runWith(MockHttpServletRequest())
 

@@ -35,5 +35,4 @@ data class ProjectTaskRevisionResponse(
     }
 }
 
-/** 판을 바꾼 외부 에이전트 연결. 화면이 「…의 에이전트(연결 이름)」로 보인다(APP-1369). */
 data class TaskChangeConnectionResponse(val delegationId: String, val name: String)

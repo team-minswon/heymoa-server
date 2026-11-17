@@ -9,7 +9,6 @@ import jakarta.persistence.EnumType
 import jakarta.persistence.Enumerated
 import java.time.LocalDate
 
-/** 선택 행에 저장하는 업무 변경 초안입니다. given 열로 미변경과 해제를 구분합니다. */
 @Embeddable
 data class ReviewTaskChangeEmbeddable(
     @Column(name = "expected_task_revision") val expectedRevision: Long,

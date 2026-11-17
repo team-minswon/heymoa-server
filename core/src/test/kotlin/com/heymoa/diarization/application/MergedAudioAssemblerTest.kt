@@ -20,10 +20,6 @@ import kotlin.system.measureTimeMillis
 
 private const val PREFETCH = 3
 
-/**
- * S3 처럼 굴려고 **여는 데 시간이 들고, 그 기다림은 인터럽트로 깨진다.** 동시에 열린 수와
- * 닫히지 않은 스트림을 센다. [delayMs] 가 키마다 달라 완료 순서가 plan 순서와 어긋난다.
- */
 private class SlowSource(
     private val objects: Map<String, ByteArray>,
     private val delayMs: (String) -> Long,
@@ -55,12 +51,6 @@ private class SlowSource(
     }
 }
 
-/**
- * 조각을 잇고 **크기를 검산한다.**
- *
- * 검산이 없으면 조각 하나가 빠진 짧은 합본을 정상으로 제출하고, 그 뒤 turn 좌표가
- * **통째로 밀린다.** 값이 있고 그럴듯해서 아무도 못 알아챈다.
- */
 class MergedAudioAssemblerTest :
     DescribeSpec({
         class FakeSource(private val objects: Map<String, ByteArray>) : MergedAudioSource {
@@ -78,7 +68,6 @@ class MergedAudioAssemblerTest :
                 val sink = ByteArrayOutputStream()
                 val plan = MergePlan.of(
                     listOf(
-                        // 조회 순서가 뒤집혀 와도 캡처 순서로 세워진다
                         MergePlan.Part("s1", 0, listOf(piece("b", 100, 1), piece("a", 0, 1))),
                         MergePlan.Part("s2", 1_000, listOf(piece("c", 0, 1))),
                     ),
@@ -124,7 +113,6 @@ class MergedAudioAssemblerTest :
             }
 
             it("S3 가 준 바이트가 행과 다르면 중단한다") {
-                // 행은 1샘플(2바이트)이라는데 4바이트가 왔다. 합계가 우연히 맞아도 경계가 밀려 있다
                 val source = FakeSource(mapOf("a" to byteArrayOf(1, 0, 9, 9)))
                 val plan = MergePlan.of(listOf(MergePlan.Part("s1", 0, listOf(piece("a", 0, 1)))))
 
@@ -134,7 +122,6 @@ class MergedAudioAssemblerTest :
             }
 
             it("조각이 짧으면 합본 크기 검산에서 중단한다") {
-                // 기대 = Σ samples × 2. 모자라면 조립이 조각을 빠뜨린 것이다
                 val source = FakeSource(mapOf("a" to byteArrayOf(1, 0)))
                 val plan = MergePlan.of(listOf(MergePlan.Part("s1", 0, listOf(piece("a", 0, 1), piece("없음", 100, 1)))))
 
@@ -152,7 +139,6 @@ class MergedAudioAssemblerTest :
             )
 
             it("늦게 끝난 조각도 plan 순서대로 잇는다") {
-                // 앞 조각일수록 늦게 끝난다
                 val source = SlowSource(objects, delayMs = { key -> 60L - key.drop(1).toLong() * 5 })
                 val sink = ByteArrayOutputStream()
 
@@ -171,7 +157,6 @@ class MergedAudioAssemblerTest :
             }
 
             it("기다리던 스레드가 인터럽트되면 기다리던 조각까지 끊는다") {
-                // 배포 종료가 스케줄러 스레드를 인터럽트하는 경우다
                 val entered = CountDownLatch(PREFETCH)
                 val source = SlowSource(objects, delayMs = { 5_000L }, entered = entered)
                 val result = AtomicReference<Result<Long>>()
@@ -217,7 +202,6 @@ class MergedAudioAssemblerTest :
                     thrown.message shouldBe "S3 가 끊겼습니다: k0"
                 }
 
-                // 받던 조각의 5초를 기다렸다면 끊지 못한 것이다
                 elapsed shouldBeLessThan 2_000L
                 source.inFlight.get() shouldBe 0
                 source.closed shouldBe source.opened

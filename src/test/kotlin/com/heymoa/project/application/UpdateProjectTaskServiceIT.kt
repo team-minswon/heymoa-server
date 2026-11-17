@@ -23,7 +23,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-/** 사람의 할 일 변경이 판·이력·프로젝트 판을 언제 올리고 언제 그대로 두는지 봅니다. 만들기도 같은 규칙이라 함께 둡니다. */
 class UpdateProjectTaskServiceIT(
     private val update: UpdateProjectTaskService,
     private val create: CreateProjectTaskService,
@@ -75,7 +74,6 @@ class UpdateProjectTaskServiceIT(
 
         assertThat(fixtures.changeSources(agent.taskId)).containsExactly("AGENT_CHAT")
         assertThat(fixtures.changeSources(member.taskId)).containsExactly("MEMBER", "AGENT_CHAT")
-        // 명시 저장이 빠지면 다시 읽은 할 일이 옛 값입니다
         assertThat(knowledge.findTask(f.projectId, member.taskId)).satisfies({
             assertThat(it?.taskStatus).isEqualTo(KnowledgeTaskStatus.COMPLETED)
             assertThat(it?.revision).isEqualTo(2)
@@ -144,7 +142,6 @@ class UpdateProjectTaskServiceIT(
 
         assertThatThrownBy { update(command(f, taskId, 1, KnowledgeTaskStatus.CANCELLED, null)) }
             .isInstanceOf(ProjectKnowledgeConflictException::class.java)
-        // 판이 낡았으면 담당이 잘못됐어도 다시 읽으라는 충돌이 먼저입니다
         assertThatThrownBy { update(command(f, taskId, 1, KnowledgeTaskStatus.CANCELLED, stranger)) }
             .isInstanceOf(ProjectKnowledgeConflictException::class.java)
 

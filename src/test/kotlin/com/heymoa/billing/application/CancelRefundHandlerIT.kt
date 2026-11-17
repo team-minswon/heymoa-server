@@ -32,10 +32,6 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/**
- * 보상 환불(COMPENSATION) worker. 담당자가 승인 응답을 기다리는 사이 나가 늦은 승인이 권한 대신 보상 환불 의도를 남긴 상태에서 시작한다.
- * 취소 HTTP 요청 수와 취소 효과 수를 따로 센다.
- */
 class CancelRefundHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
@@ -75,7 +71,6 @@ class CancelRefundHandlerIT(
     @Test
     fun `조회 한도로 수동 확인이 선 결과 불명 환불도 조회가 취소를 확정하면 수동 확인을 내린다`() {
         val (_, start) = compensated(Cancel.LOSE_RESPONSE)
-        // recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
         jdbcTemplate.update("UPDATE billing_refunds SET requires_manual_review = true WHERE id = ?", onlyRefund().id)
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
@@ -88,7 +83,6 @@ class CancelRefundHandlerIT(
     fun `취소 불명 뒤 조회가 아직 취소가 아니면 다시 보내고 이미 취소를 조회로 확정해 환불 효과는 하나다`() {
         val (_, start) = compensated(Cancel.LOSE_RESPONSE)
         val original = onlyAttempt()
-        // 첫 조회 때는 PG 가 취소를 아직 못 보여 준다. 다시 보낸 취소가 「이미 취소」를 받을 때는 보인다
         pg.cancelLookupVisible = false
         pg.onFindCancel = { pg.cancelLookupVisible = true }
 
@@ -99,7 +93,6 @@ class CancelRefundHandlerIT(
         assertThat(pg.findCancelRequests.get()).isEqualTo(1)
         assertThat(pg.cancels).hasSize(1)
         assertThat(count("billing_refunds")).isEqualTo(1)
-        // 취소·취소 조회는 원 승인의 주문번호와 PG 승인 시각으로 찾는다
         val keys =
             pg.sentCancels.map { it.orderId to it.approvedAt } + pg.sentFindCancels.map { it.orderId to it.approvedAt }
         assertThat(keys.distinct()).containsExactly(original.orderId to requireNotNull(original.approvedAt))
@@ -110,7 +103,6 @@ class CancelRefundHandlerIT(
     fun `수동 확인이 선 환불은 조회가 못 찾아도 취소를 다시 보내지 않고 결과 불명으로 남는다`() {
         val (_, start) = compensated(Cancel.LOSE_RESPONSE)
         pg.cancelLookupVisible = false
-        // recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
         jdbcTemplate.update("UPDATE billing_refunds SET requires_manual_review = true WHERE id = ?", onlyRefund().id)
 
         recoverBillingTickService(start + Duration.ofMinutes(5))
@@ -137,13 +129,11 @@ class CancelRefundHandlerIT(
     fun `리스가 지나 둘째 작업자가 겹쳐도 취소 효과는 하나이고 두 결과 TX 가 root 잠금에 줄 서도 한 번만 반영한다`() {
         val team = scenario.team(admins = 2)
         val start = Instant.now()
-        // 첫 작업자는 취소 효과를 남기고 응답을 붙든다
         val first = compensating(team, start, Cancel.HOLD)
         pg.awaitCancelHeld()
         val refund = onlyRefund()
         assertThat(refund.status).isEqualTo(RefundStatus.PROCESSING)
 
-        // root 를 쥔 동안 둘째 작업자(리스 만료 뒤 복구)와 첫 작업자의 결과 TX 가 함께 줄을 선다
         val second = transactionTemplate.execute {
             jdbcTemplate.queryForList(
                 "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
@@ -172,10 +162,8 @@ class CancelRefundHandlerIT(
         val start = Instant.now()
         val first = compensating(team, start, Cancel.HOLD)
         pg.awaitCancelHeld()
-        // 첫 작업자가 PG 응답을 받은 채 멈춘 사이, 둘째 작업자가 조회로 환불을 확정한다
         recoverBillingTickService(start + Duration.ofMinutes(3))
         assertThat(onlyRefund().status).isEqualTo(RefundStatus.SUCCEEDED)
-        // 남은 ADMIN 이 정상 재구독한다
         scenario.completed(team, team.adminIds[1])
         runBillingTickService(start + Duration.ofMinutes(4))
         val resubscribed = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
@@ -222,7 +210,6 @@ class CancelRefundHandlerIT(
         assertThat(pg.cancels).hasSize(1)
     }
 
-    /** 승인을 붙든 사이 담당자가 나가 늦은 승인이 보상 환불을 남긴다. 그 tick 이 끝나기를 기다린다. */
     private fun compensated(vararg cancel: Cancel): Pair<BillingScenario.Team, Instant> {
         val team = scenario.team(admins = 2)
         val start = Instant.now()
@@ -234,7 +221,6 @@ class CancelRefundHandlerIT(
         return team to start
     }
 
-    /** [compensated] 와 같지만 tick 을 기다리지 않는다(취소 HOLD 용). */
     private fun compensating(
         team: BillingScenario.Team,
         start: Instant,
@@ -243,7 +229,6 @@ class CancelRefundHandlerIT(
         pg.nextCharge(Charge.HOLD)
         pg.nextCancel(*cancel)
         scenario.completed(team)
-        // 등록의 실행 예정 시각은 complete 시각이라 [start] 가 아니라 지금으로 돈다. [start] 는 그보다 앞서 리스 계산의 기준만 된다
         val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now().coerceAtLeast(start)) }
         pg.awaitHeld()
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)

@@ -25,7 +25,6 @@ class NoteTopicSubscriptionInterceptorApiTest(
             socketClient.subscribeNoteTopic(noteId, cookie).use { second ->
                 awaitBothSubscriptions(first, second, noteId)
 
-                // 둘 다 유효한 첫 구독을 유지한 채 둘째 연결만 중복 SUBSCRIBE를 보낸다.
                 second.subscribeAgain(noteId)
 
                 val rejected = second.pollSubscriptionFeedback(Duration.ofSeconds(3))

@@ -12,7 +12,7 @@ import jakarta.validation.constraints.Size
 import java.time.Duration
 import java.time.Instant
 
-/** 승인 시도 확정(APP-1576). APPROVED 면 [pgTransactionKey](PG 결제 키)가 있어야 한다. */
+/** APPROVED 면 [pgTransactionKey](PG 결제 키)가 있어야 합니다. */
 data class ResolveChargeAttemptRequest(
     val outcome: ChargeResolution,
     @field:Size(max = MAX_PG_KEY_LENGTH) val pgTransactionKey: String? = null,
@@ -23,7 +23,7 @@ data class ResolveChargeAttemptRequest(
     val pgTransactionKeyGiven: Boolean get() = outcome != ChargeResolution.APPROVED || !pgTransactionKey.isNullOrBlank()
 }
 
-/** 환불 확정(APP-1576). COMPLETED 면 [pgTransactionKey](PG 취소 거래 키)가 있어야 한다. */
+/** COMPLETED 면 [pgTransactionKey](PG 취소 거래 키)가 있어야 합니다. */
 data class ResolveRefundRequest(
     val outcome: RefundResolution,
     @field:Size(max = MAX_PG_KEY_LENGTH) val pgTransactionKey: String? = null,
@@ -40,7 +40,7 @@ data class AcknowledgeBillingReviewRequest(
     @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
 )
 
-/** 운영 명령 한 건의 감사 기록. 같은 requestKey 재전송은 같은 응답이다. */
+/** 같은 requestKey 재전송은 같은 응답입니다. */
 data class BillingOperatorActionResponse(
     val actionId: String,
     val action: BillingOperatorActionKind,
@@ -61,7 +61,6 @@ data class BillingOperatorActionResponse(
     }
 }
 
-/** 사람이 봐야 하는 항목 한 줄. 빌링키·카드·이메일은 없다. */
 data class BillingReviewResponse(
     val kind: BillingReviewKind,
     val id: String,
@@ -92,5 +91,4 @@ data class BillingReviewResponse(
 
 data class BillingReviewListResponse(val reviews: List<BillingReviewResponse>)
 
-/** PG 결제·취소 키의 입력 상한(200자). DB 열은 PG 별 길이를 복사하지 않는다. */
 private const val MAX_PG_KEY_LENGTH = 200

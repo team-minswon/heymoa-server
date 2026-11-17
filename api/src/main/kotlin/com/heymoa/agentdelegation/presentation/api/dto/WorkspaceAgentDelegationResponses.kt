@@ -4,7 +4,6 @@ import com.heymoa.agentdelegation.application.dto.WorkspaceAgentDelegationProjec
 import com.heymoa.agentdelegation.domain.AgentCredentialKind
 import java.time.Instant
 
-/** 관리자 목록 한 줄. 토큰 앞자리·사용 내역·만료 시각은 싣지 않는다 — 정의가 목록을 「마지막 사용 시각까지」로 정했다. */
 data class WorkspaceAgentDelegationResponse(
     val delegationId: String,
     val name: String,

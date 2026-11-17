@@ -35,10 +35,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 
-/**
- * 연결 레지스트리 (APP-1331). 소켓 없이 [RecordingEmitter] 로 연결을 돌린다. 설정을 바꿔야 하는 검사는 레지스트리를 새로
- * 만든다 — 컨텍스트를 갈라 띄우지 않는다. Valkey 를 거치는 검사는 실제 발행기와 구독 컨테이너를 쓴다.
- */
 class EventStreamRegistryIT(
     private val registry: EventStreamRegistry,
     private val hints: UserEventHintPort,
@@ -58,7 +54,6 @@ class EventStreamRegistryIT(
 
     private fun recorder(gate: CountDownLatch? = null) = RecordingEmitter(gate).also(emitters::add)
 
-    /** 같은 컨텍스트의 다른 검사(`DrainSignalIT`)가 드레인 신호를 냈을 수 있다. 이 레지스트리의 창을 지운다. */
     @BeforeEach
     fun resetDrain() = ReflectionTestUtils.setField(registry, "closeWindow", null)
 
@@ -93,7 +88,6 @@ class EventStreamRegistryIT(
             ready(here)
             ready(there)
 
-            // 두 번째 컨테이너의 구독은 비동기로 붙는다. 닿을 때까지 다시 보낸다 — 같은 힌트는 합쳐지므로 여러 번 가도 된다
             var hereGot: EmittedFrame? = null
             var thereGot: EmittedFrame? = null
             val deadline = Instant.now().plusSeconds(10)
@@ -120,7 +114,6 @@ class EventStreamRegistryIT(
         ready(emitter)
 
         members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, f.userId)))
-        // 재확인 주기(시험 0.6초)의 최댓값 4/3 배를 넘겨 기다린다
         Thread.sleep(properties.membershipRecheckInterval.toMillis() * 2)
         registry.dispatch(UserEventHint.channel(UserEventHint.Scope.Workspace(f.workspaceId)), wire(noteChanged(f)))
         registry.dispatch(
@@ -128,12 +121,10 @@ class EventStreamRegistryIT(
             wire(UserEventHint.NotificationsChanged(f.userId)),
         )
 
-        // 사용자 힌트는 오므로 연결은 살아 있고, 워크스페이스 힌트만 걸러졌다
         assertThat(emitter.nextEvent()?.name).isEqualTo(UserEventHint.NOTIFICATIONS_CHANGED)
         assertThat(emitter.nextEvent(Duration.ofMillis(500))).isNull()
     }
 
-    /** 재확인 주기를 길게 잡아 `membership.changed` 만으로 다시 계산하는지 본다(APP-1343). */
     private fun slowRecheckRegistry() = newRegistry(properties.copy(membershipRecheckInterval = Duration.ofMinutes(10)))
 
     private fun notesChanged(workspaceId: String) = wire(UserEventHint.NotesChanged(workspaceId, null)) to
@@ -158,7 +149,6 @@ class EventStreamRegistryIT(
         members.delete(requireNotNull(members.findByWorkspaceIdAndUserId(f.workspaceId, f.userId)))
         slow.membershipChanged(f.userId, f.workspaceId)
 
-        // 추방을 알리는 힌트는 빠진 워크스페이스의 것이어도 그 사용자에게 간다
         val membership = emitter.nextEvent()
         assertThat(membership?.name).isEqualTo(UserEventHint.MEMBERSHIP_CHANGED)
         assertThat(membership?.payload).containsEntry("workspaceId", f.workspaceId)
@@ -199,7 +189,6 @@ class EventStreamRegistryIT(
         ready(emitter)
         val channel = UserEventHint.channel(UserEventHint.Scope.Workspace(f.workspaceId))
 
-        // 첫 힌트를 보내는 자리에서 막아 두고, 그동안 온 둘이 대기 집합에서 합쳐지게 한다
         registry.dispatch(
             UserEventHint.channel(UserEventHint.Scope.User(f.userId)),
             wire(UserEventHint.NotificationsChanged(f.userId)),
@@ -257,7 +246,6 @@ class EventStreamRegistryIT(
             val connectionId = ready(emitter).payload["connectionId"]
             assertThat(emitter.awaitCompleted(Duration.ofSeconds(3))).isTrue()
 
-            // 다른 검사의 연결도 같은 로거로 남으므로 이 연결의 줄만 본다
             assertThat(logs.lines("이벤트 스트림 연결 완료").filter { it.contains("connectionId=$connectionId,") })
                 .singleElement().asString().contains("userId=${f.userId}")
             assertThat(logs.lines("이벤트 스트림 연결 종료 완료").filter { it.contains("connectionId=$connectionId,") })
@@ -318,7 +306,6 @@ class EventStreamRegistryIT(
         MeterCapture().use { meters ->
             draining.onDraining()
 
-            // 예약만 하고 그 자리에서 끊지 않는다
             assertThat(streams.none { it.isCompleted }).isTrue()
             streams.forEach { assertThat(it.awaitCompleted(Duration.ofSeconds(3))).isTrue() }
             assertThat(meters.counter(UserEventStreamMetrics.CLOSED, "reason", "drain")).isEqualTo(3.0)
@@ -409,10 +396,7 @@ class EventStreamRegistryIT(
         }
     }
 
-    /**
-     * 완료 기준의 스레드 덤프 확인을 시험으로 남긴다. 연결을 여럿 열어도 연결마다 도는 것은 대기 큐에서 잠든 가상 스레드 하나이고,
-     * Valkey 를 읽는 스택은 없다. 가상 스레드는 `Thread.getAllStackTraces` 에 안 나오므로 HotSpot 스레드 덤프(JSON)로 본다.
-     */
+    /** 가상 스레드는 `Thread.getAllStackTraces` 에 안 나오므로 HotSpot 스레드 덤프(JSON)로 봅니다. */
     @Test
     fun `연결을 여럿 열어도 연결마다 Valkey 를 읽는 루프가 돌지 않는다`() {
         val f = fixtures.memberWithNote()

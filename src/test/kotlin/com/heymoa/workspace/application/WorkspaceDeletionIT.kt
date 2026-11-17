@@ -23,10 +23,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
-/**
- * 워크스페이스 삭제 상태 기계(PRO-69, APP-1380). 요청 트랜잭션이 접근을 막고, 아웃박스 걸음이 노트를 하나씩 지운 뒤 마지막
- * 트랜잭션이 나머지를 지운다. 경합 검사는 어느 쪽이 이겨도 지켜야 할 최종 행만 본다.
- */
 class WorkspaceDeletionIT(
     private val deleteWorkspace: DeleteWorkspaceService,
     private val acceptById: AcceptWorkspaceInvitationService,
@@ -60,7 +56,6 @@ class WorkspaceDeletionIT(
 
         deleteWorkspace(f.userId, f.workspaceId, "  ${f.workspace.name} ")
 
-        // 커밋 직후: 멤버가 없어 다른 멤버의 다음 요청이 404 다
         given().cookie(cookieName(), token).get("/v1/workspaces/${f.workspaceId}").then().statusCode(404)
         assertThat(count("SELECT count(*) FROM workspaces WHERE id = ? AND status = 'DELETING'", f.workspaceId))
             .isEqualTo(1)
@@ -92,7 +87,6 @@ class WorkspaceDeletionIT(
             },
         )
             .containsExactlyInAnyOrder(f.userId, member.id)
-        // 사용자 행은 남는다
         assertThat(count("SELECT count(*) FROM users WHERE id IN (?, ?)", f.userId, member.id!!)).isEqualTo(2)
     }
 
@@ -176,10 +170,8 @@ class WorkspaceDeletionIT(
         val f = admin()
         fixtures.note(f.project, "둘째")
         deleteWorkspace(f.userId, f.workspaceId, f.workspace.name)
-        // 걸음 하나를 아웃박스 밖에서 돌리고(노트 하나 삭제) 그 걸음의 다음 행은 버린 것처럼 둔다
         TransactionTemplate(transactionManager).executeWithoutResult { step.step(f.workspaceId, f.userId) }
         assertThat(count("SELECT count(*) FROM notes WHERE project_id = ?", f.projectId)).isEqualTo(1)
-        // 삭제 중에 끼어든 노트(이론상 막혀 있지만 마지막 트랜잭션이 다시 확인하는지 본다)
         fixtures.note(f.project, "늦게 생긴 회의")
         jdbc.update("UPDATE outbox_events SET status = 'FAILED' WHERE event_type = 'WORKSPACE_DELETED'")
 

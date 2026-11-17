@@ -15,8 +15,6 @@ import java.time.Instant
 
 class NoteTopicEventListenerFailureTest :
     DescribeSpec({
-        // 지키려는 성질은 그대로다 — 발행이 실패해도 원래 흐름(전사 저장 · 회의 종료)이 안 죽는다.
-        // 실패하는 대상만 브로커에서 릴레이로 바뀌었고, 이제 그것은 **Valkey 가 죽은 것**을 뜻한다.
         describe("Valkey 발행이 실패하면") {
             it("batch와 전사 final과 회의 종료 흐름에 예외를 전파하지 않는다") {
                 val relay = mockk<NoteTopicRelay>()

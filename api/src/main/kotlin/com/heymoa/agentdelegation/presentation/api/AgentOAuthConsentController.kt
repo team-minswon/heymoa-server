@@ -18,12 +18,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/**
- * web 동의 화면(APP-888)이 부르는 외부 에이전트 OAuth 동의 API(APP-886). `state` 는 server 가 동의 화면 주소에 실어 보낸
- * 값이다. 허락·거절은 에이전트로 돌아갈 주소를 돌려주고, web 이 브라우저를 그 주소로 보낸다.
- *
- * OAuth 가 꺼져 있으면 등록하지 않는다 — 경로가 없는 것과 같다.
- */
 @RestController
 class AgentOAuthConsentController(
     private val getAgentOAuthConsentService: GetAgentOAuthConsentService,

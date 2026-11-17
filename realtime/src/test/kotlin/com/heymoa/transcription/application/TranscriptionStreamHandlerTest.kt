@@ -52,8 +52,6 @@ internal class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Connected(sessionId, epoch = 3, durableThroughSeq = 9)
             }
 
-            // 다른 인스턴스가 ACK 한 뒤 행을 남기기 전에 죽었으면 그 오브젝트는 S3 에만 있다. 행만 보고 durable 을 세면
-            // 브라우저가 이미 지운 번호를 기다린다
             it("S3 에만 있던 오브젝트를 행으로 맞춘 뒤 durable 을 센다") {
                 val fixture = fixture()
                 fun row(seqs: IntRange) = AudioObject.create(
@@ -78,8 +76,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Connected>().single().durableThroughSeq shouldBe 19
             }
 
-            // docker QA p51s3 stop-s3-slow-8s: S3 LIST 를 부착 경로에서 기다려 재부착 줄이 15초 늦었고 web stop 상한(25초)을
-            // 넘겼다. 대조를 건너뛴 durable 은 행만 센 값이라 실제보다 작을 수만 있다 — 브라우저가 더 보낼 뿐이다
             it("S3 대조가 느리면 상한만 기다리고 행이 아는 durable 로 붙은 뒤 대조는 뒤에서 마친다") {
                 val fixture = fixture(reconcileBeforeAttach = Duration.ofMillis(200))
                 fun row(seqs: IntRange) = AudioObject.create(
@@ -119,8 +115,6 @@ internal class TranscriptionStreamHandlerTest :
                 eventually { rows.size == 2 }
             }
 
-            // codex astra #2. 대조를 미뤄 행 없이 붙으면 이미 ACK 된 5초 뒤 조각이 원점이 되어 발화가 5초 앞당겨졌고,
-            // 전사 커서(4초)와 견주면 새 소리까지 이미 전사된 것으로 버렸다
             it("대조를 미뤄 행 없이 붙었으면 원점을 행에서 다시 읽을 때까지 업체로 안 보내고 그 원점으로 보낸다") {
                 val fixture = fixture(
                     reconcileBeforeAttach = Duration.ofMillis(100),
@@ -159,10 +153,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 5_000
             }
 
-            // codex astra 2차 #7. 행에 원점이 있는데도 S3 대조가 늦다는 것만으로 업체 몫을 들고 있다가 한꺼번에 넘겨, 따라잡기가
-            // 최신 3초 앞을 버렸다
-            // 드레인하는 옛 태스크가 flush 로 행까지 남기고 보낸 재부착이다. 대조가 찾을 것이 없는데 첫 S3 LIST(운영 약 200ms)를
-            // 끊김 공백에 얹고 있었다
             it("서버가 보낸 재부착이면 S3 대조를 기다리지 않고 붙는다") {
                 val fixture = fixture(reconcileBeforeAttach = Duration.ofSeconds(5))
                 val listed = CountDownLatch(1)
@@ -197,8 +187,6 @@ internal class TranscriptionStreamHandlerTest :
                 listed.countDown()
             }
 
-            // codex astra 2차 #1. 보류가 대조의 시간 초과에만 걸려, 대조가 상한 안에 끝났는데 원점을 모르는 부착은 먼저 온 조각을
-            // 원점으로 잡았다. 대조가 끝난 뒤 행에서 한 번 다시 읽는다(그사이 다른 서버가 행을 남겼을 수 있다)
             it("대조가 상한 안에 끝났어도 원점을 모르면 행에서 다시 읽은 원점으로 보낸다") {
                 val fixture = fixture(
                     attached = AttachedTranscriptionSession(
@@ -228,8 +216,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Final>().single().startedAtMs shouldBe 5_000
             }
 
-            // codex astra 3차. 0~3초가 발화로 남고 첫 S3 올리기 전에 서버가 죽었다. 행도 ACK 도 없어(durable -1) 보류하지 않아
-            // 먼저 온 실시간 30번이 원점이 됐고, 3~6초를 0~3초로 셈해 이미 전사된 구간으로 버렸다. 공백도 안 남았다
             it("행도 ACK 도 없이 전사된 발화만 있으면 브라우저가 가진 가장 앞 조각이 올 때까지 원점을 보류한다") {
                 val fixture = fixture(
                     attached = AttachedTranscriptionSession(
@@ -271,7 +257,6 @@ internal class TranscriptionStreamHandlerTest :
                 first.all<TranscriptionStreamEvent.Superseded>().single().sessionId shouldBe sessionId
                 first.closed shouldBe true
                 second.closed shouldBe false
-                // 옛 소켓에 늦게 도착한 조각과 stop 은 새 부착의 것이 아니다
                 fixture.frame(0, socketId = "socket-1")
                 fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
                 Thread.sleep(100)
@@ -281,7 +266,6 @@ internal class TranscriptionStreamHandlerTest :
                 second.events shouldBe listOf(TranscriptionStreamEvent.Connected(sessionId, 2, -1))
             }
 
-            // 두 부착이 겹쳐 들어오면 맵에 늦게 닿은 쪽이 아니라 DB 가 더 큰 에포크를 준 쪽이 주인이다
             it("에포크가 낮은 부착이 늦게 닿으면 그쪽을 밀어내고 먼저 닿은 새 부착은 그대로 둔다") {
                 val fixture = fixture()
                 val slowEntered = CountDownLatch(1)
@@ -330,7 +314,6 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.puts.size shouldBe 0
             }
 
-            // DB 가 흔들리는 동안 녹음을 끊으면 RDS 페일오버 90초가 곧 녹음 공백이다
             it("리스 갱신이 DB 장애로 던지면 주인으로 보고 소리를 계속 받는다") {
                 val fixture = fixture()
                 val sink = fixture.attach()
@@ -411,7 +394,6 @@ internal class TranscriptionStreamHandlerTest :
             }
         }
 
-        // 다시 붙은 브라우저는 실시간 조각을 먼저, 밀린 조각을 남는 대역으로 보낸다(web e721c8b). 번호가 거꾸로 온다
         describe("번호가 거꾸로 오면") {
             it("순서와 무관하게 받고 중복만 버리며, 밀린 조각은 업체로 보내지 않는다") {
                 val fixture = fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 2, 0, 4, 0))
@@ -456,8 +438,6 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.puts.forEach { it.captureStartSamples shouldBe it.firstChunkSeq * 1_600L }
             }
 
-            // 죽은 인스턴스는 S3 ACK 보다 앞서 업체로 보내고 발화까지 저장한다. S3 커서만 보고 다시 보내면 같은 말이
-            // 두 번 저장된다(docker 실측 re/0925-192549-kill: durable 305, 전사 329 까지, 중복 24조각)
             it("이미 발화로 저장된 구간은 S3 에만 올리고 업체로 다시 보내지 않는다") {
                 val fixture = fixture(
                     attached = AttachedTranscriptionSession(
@@ -501,8 +481,6 @@ internal class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.Ack>().lastOrNull()?.throughChunkSeq == 9 }
             }
 
-            // 못 올린 것을 버리고 ACK 로 건너면 브라우저가 그 구간을 지운다. 브라우저는 아직 들고 있으니 다시 붙어
-            // 다시 받는다. 밀린 조각이 몰려오면 상한에 몇 초 만에 닿는다
             it("못 올린 것이 상한을 넘으면 버린 구간을 ACK 로 건너지 않고 다시 붙으라고 한다") {
                 val fixture = fixture(bufferLimit = DataSize.ofBytes(3L * frameBytes))
                 every { fixture.ingest.put(noteId, sessionId, 1, any()) } answers {
@@ -518,13 +496,10 @@ internal class TranscriptionStreamHandlerTest :
                 eventually { sink.all<TranscriptionStreamEvent.Reattach>().isNotEmpty() }
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "BUFFER_FULL"
                 eventually { sink.closed }
-                // 다시 올리기(100ms)를 여러 번 돌 만큼 둔다
                 Thread.sleep(500)
                 sink.all<TranscriptionStreamEvent.Ack>().size shouldBe 0
             }
 
-            // codex astra #12. 버린 오브젝트마다 ERROR 라 한 번의 초과가 Slack 에 여러 번 갔다. 브라우저가 들고 있다 다시
-            // 보내므로 아직 유실이 아니다 — 유실은 세션이 닫힐 때 fold 의 ERROR 가 말한다
             it("상한을 넘으면 사건마다 WARN 한 줄만 남기고 같은 사건의 버림은 줄을 더 안 남긴다") {
                 val fixture = fixture(bufferLimit = DataSize.ofBytes(3L * frameBytes))
                 every { fixture.ingest.put(noteId, sessionId, 1, any()) } returns false
@@ -542,7 +517,6 @@ internal class TranscriptionStreamHandlerTest :
                 warns.size shouldBe 1
             }
 
-            // 소켓을 서버가 닫으면 연결 해제 이벤트가 부착을 못 찾는다. 스스로 떼지 않으면 남아서 리스를 계속 민다
             it("상한을 넘어 다시 붙으라고 할 때 부착을 떼어 리스를 더 밀지 않는다") {
                 val fixture = fixture(bufferLimit = DataSize.ofBytes(3L * frameBytes))
                 every { fixture.ingest.put(noteId, sessionId, 1, any()) } returns false
@@ -573,7 +547,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
             }
 
-            // 브라우저는 completed 를 받으면 들고 있던 것을 놓는다. 받은 것 중 못 올린 것이 있으면 그 소리는 어디에도 없다
             it("회의가 다른 곳에서 끝났는데 받은 조각을 다 저장하지 못했으면 completed 를 보내지 않는다") {
                 val fixture = fixture()
                 val sink = fixture.attach()
@@ -590,7 +563,6 @@ internal class TranscriptionStreamHandlerTest :
                     TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE
             }
 
-            // 받은 것을 다 올렸으면 잃은 소리가 없다. 못 올린 것이 있을 때만 받은 끝을 넘겨 봉인이 S3 에 없는 소리를 센다
             it("받은 조각을 다 저장하지 못한 채 접히면 받은 끝을 잃은 소리 계산에 넘긴다") {
                 val fixture = fixture()
                 val sink = fixture.attach()
@@ -605,7 +577,6 @@ internal class TranscriptionStreamHandlerTest :
                 verify { fixture.lifecycle.sealAudio(sessionId, null, 0, 4_800, 1, 4_800, SealCause.ABANDONED) }
             }
 
-            // D-10. 남이 회의를 끝냈다. web 이 「회의가 끝나 이 기기에 남은 소리를 올리지 못했어요」를 말한다
             it("회의가 끝나 접히는데 못 올린 것이 있으면 오류에 MEETING_ENDED 까닭을 싣는다") {
                 val fixture = fixture()
                 every { fixture.lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.MEETING_ENDED
@@ -649,7 +620,6 @@ internal class TranscriptionStreamHandlerTest :
             }
         }
 
-        // APP-755. 닫은 쪽(워치독·새 시작·회의 종료)이 센다. 접는 부착까지 세면 한 세션이 두 번 중단된다
         it("다른 곳에서 닫힌 세션을 접을 때는 중단을 세지 않는다") {
             MeterCapture().use { meters ->
                 val fixture = fixture(flushBytes = 1_000_000)
@@ -664,7 +634,6 @@ internal class TranscriptionStreamHandlerTest :
             }
         }
 
-        // APP-755. 부착 때 정한 traffic 이 그 부착의 SLI 계측에 모두 붙는다
         it("시험 트래픽으로 붙은 부착의 재부착·공백·완료는 traffic=test 로 센다") {
             MeterCapture().use { meters ->
                 val clock = MutableClock()
@@ -700,7 +669,6 @@ internal class TranscriptionStreamHandlerTest :
             }
         }
 
-        // APP-755 codex. 닫은 쪽(워치독·회의 종료)이 이미 중단을 셌다. 스트림이 바꾼 것이 없으면 세지 않는다
         describe("이미 닫힌 세션에서") {
             it("stop 은 completed 를 보내지만 완료를 세지 않는다") {
                 MeterCapture().use { meters ->
@@ -773,7 +741,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
-            // codex astra #9. 봉인 전 대조는 LIST·HEAD 가 각각 15초라 상한이 없어 web 의 stop 대기(25초)를 넘겼다
             it("봉인 전 S3 대조가 느리면 상한만 기다리고 행으로 봉인한 뒤 완료한다") {
                 val fixture = fixture(flushBytes = 1_000_000, reconcileBeforeAttach = Duration.ofMillis(200))
                 val listed = CountDownLatch(1)
@@ -801,7 +768,6 @@ internal class TranscriptionStreamHandlerTest :
                 sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
             }
 
-            // 브라우저는 completed 를 받으면 들고 있던 것을 놓는다. 저장이 끝나기 전에 보내면 그 소리는 어디에도 없다
             it("받은 조각에 빈칸이 있으면 완료하지 않고 다시 붙으라고 하며, 다시 붙어 메운 뒤의 stop 은 완료한다") {
                 val fixture = fixture()
                 val first = fixture.attach()
@@ -832,7 +798,6 @@ internal class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.frame(0)
 
-                // p51final3s3 stop-s3-slow. 다시 붙어 이어 가는 길이라 아직 유실이 아니다. 재부착마다 ERROR 였다
                 val (warns, errors) = LogCapture(DurableAudioWriter::class).use { logs ->
                     fixture.handler.stop(sessionId, "socket-1", finalChunkSeq = 0)
                     logs.of("종료 전 오디오 업로드 실패", Level.WARN) to
@@ -840,7 +805,6 @@ internal class TranscriptionStreamHandlerTest :
                 }
 
                 errors shouldBe emptyList()
-                // 앞선 시험의 부착 스레드가 같은 로거에 늦게 찍기도 한다. 개수 대신 모두 에포크를 싣는지 본다
                 withClue(warns) { (warns.isNotEmpty() && warns.all { it.contains("epoch=") }) shouldBe true }
                 sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
                 sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "STORE_INCOMPLETE"
@@ -879,7 +843,6 @@ internal class TranscriptionStreamHandlerTest :
                 }
                 fixture.attach()
                 fixture.frame(0)
-                // 캡처가 뛰어 0번은 오브젝트로 나가고 1번은 버퍼에 남는다
                 fixture.handler.receiveAudio(sessionId, "socket-1", 1, 16_000L, ByteArray(frameBytes))
                 uploading.await(3, TimeUnit.SECONDS) shouldBe true
 
@@ -910,7 +873,6 @@ internal class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                // LIVE 는 다시 연 스트림이 처음 답했을 때다 (D-13)
                 val second = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
                     every { answeredAudioBytes() } returns frameBytes.toLong()
                 }
@@ -1027,8 +989,6 @@ internal class TranscriptionStreamHandlerTest :
         }
 
         describe("밀린 저장은") {
-            // codex astra #6. 리스 스레드 하나가 발화 저장을 먼저 기다려, 노트 잠금에 걸린 회의 하나가 모든 부착의 리스를
-            // 식혔다
             it("저장이 막혀도 리스는 제때 밀고, 앞 저장이 도는 동안은 다시 저장하지 않는다") {
                 val fixture = fixture()
                 var down = true
@@ -1066,7 +1026,6 @@ internal class TranscriptionStreamHandlerTest :
                 }
             }
 
-            // codex astra #4. 떼어진 부착의 줄은 아무도 다시 안 봐서 DB 가 돌아와도 발화가 영영 안 남았다
             it("DB 장애 중 끊긴 부착의 발화를 DB 가 돌아오면 리스 주기가 저장한다") {
                 val fixture = fixture()
                 var down = true
@@ -1090,7 +1049,6 @@ internal class TranscriptionStreamHandlerTest :
                 )
                 LogCapture(TranscriptionStreamHandler::class).use { logs ->
                     fixture.handler.detach(sessionId, "socket-1")
-                    // 고아 줄에 넣은 **뒤에** 찍는 줄이다. 「전사 부착 끝」은 넣기 전이라 리스 주기가 빈 줄을 볼 수 있다
                     eventually(Duration.ofSeconds(5)) { logs.of("미저장 발화를 남기고 전사 부착 종료").isNotEmpty() }
                 }
 
@@ -1105,10 +1063,7 @@ internal class TranscriptionStreamHandlerTest :
         }
 
         describe("끝난 부착이 뒤늦게 낸 발화는") {
-            // codex astra 2차 #2. 부착 끝(ended)이 밀린 발화를 센 뒤에 업체 갈래의 finally 가 마지막 발화를 냈고, 그 저장이 실패하면
-            // 발화는 맵에서도 고아 줄에서도 빠진 부착에만 남아 DB 가 돌아와도 아무도 다시 안 썼다
             it("저장에 실패하면 고아 줄에 들어가 DB 가 돌아오면 리스 주기가 저장한다") {
-                // 업체 스트림이 닫히기를 안 기다린다. 부착이 먼저 끝나고 갈래가 뒤늦게 발화를 낸다
                 val fixture = fixture(waits = periodsShortened.copy(providerFinish = Duration.ZERO))
                 val sending = CountDownLatch(1)
                 val release = CountDownLatch(1)
@@ -1116,7 +1071,6 @@ internal class TranscriptionStreamHandlerTest :
                 every { fixture.connection.sendAudio(any()) } answers {
                     if (++sends == 2) {
                         sending.countDown()
-                        // 인터럽트에도 안 깨는 전송이다. 업체 소켓 쓰기는 인터럽트로 풀리지 않는다
                         while (true) {
                             try {
                                 if (release.await(5, TimeUnit.SECONDS)) break
@@ -1136,7 +1090,6 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                // <end> 가 없다 — 갈래가 스트림을 버릴 때(finally) 이 발화를 낸다
                 fixture.onProvider.captured(
                     SonioxRealtimeTranscriptionEvent.Tokens(
                         listOf(TranscriptToken("안녕", 0, 400, true, null, null)),
@@ -1147,7 +1100,6 @@ internal class TranscriptionStreamHandlerTest :
 
                 fixture.handler.clientProtocolError(sessionId, "socket-1")
                 release.countDown()
-                // 저장 실패(calls 1)는 고아 줄에 넣기 전이다. 업체 소켓 닫기는 같은 갈래가 그 뒤에 한다
                 verify(timeout = 5_000) { fixture.connection.close() }
                 calls.get() shouldBe 1
 
@@ -1159,7 +1111,6 @@ internal class TranscriptionStreamHandlerTest :
         }
 
         describe("부착의 수명은") {
-            // D-10. stop 은 최대 20초다. 그동안 리스가 식으면 남이 회의를 끝내고 마지막 발화가 거절된다
             it("stop 이 업체 응답을 기다리는 동안에도 리스를 민다") {
                 val fixture = fixture(flushBytes = 1_000_000)
                 val finishing = CountDownLatch(1)
@@ -1238,7 +1189,6 @@ internal class TranscriptionStreamHandlerTest :
                         AttachedTranscriptionSession(sessionId, noteId, 2, 0, -1, null)
                     fixture.attach("socket-2")
                     fixture.handler.stop(sessionId, "socket-2", -1)
-                    // 밀려난 부착은 업체를 마무리한 뒤에 끝난다 (D-11)
                     eventually(Duration.ofSeconds(5)) { logs.of("전사 부착 종료 완료").size == 2 }
                     logs.of("전사 부착 종료 완료")
                 }
@@ -1247,7 +1197,6 @@ internal class TranscriptionStreamHandlerTest :
                     listOf("superseded", "stop")
             }
 
-            // D-17. 줄에 남은 발화는 지금까지 로그 없이 사라졌다. 이제 리스 주기가 계속 다시 써서 아직 유실이 아니다
             it("DB 에 못 쓴 발화를 남기고 부착이 끝나면 WARN 으로 개수를 남긴다") {
                 val fixture = fixture()
                 every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")

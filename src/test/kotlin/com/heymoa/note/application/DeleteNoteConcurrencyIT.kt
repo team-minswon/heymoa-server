@@ -57,10 +57,6 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 노트 삭제가 다른 쓰기와 **실제로 겹칠 때** 무엇이 남는가. 순서를 정해 부르는 검사는 `DeleteNoteServiceIT` 에 있고, 여기는
- * 두 커넥션이 같은 노트를 동시에 치게 해 최종 행만 봅니다 — 어느 쪽이 이겨도 지켜야 할 불변식이 단언 대상입니다.
- */
 class DeleteNoteConcurrencyIT(
     private val deleteNote: DeleteNoteService,
     private val capture: CaptureMeetingAnalysisRequestHandler,
@@ -108,11 +104,6 @@ class DeleteNoteConcurrencyIT(
         )
     }
 
-    /**
-     * 삭제가 요청 ID 를 모은 뒤에 요청이 보관되면 ai 는 그 요청을 영영 못 지운다. 둘 다 프로젝트 → 노트 순서로 잠그니
-     * 어느 쪽이 먼저든 「보관된 요청은 삭제 알림에 실린다」가 지켜져야 합니다. 경합 순서가 매번 달라 몇 바퀴 돌립니다.
-     * 사용자가 누르는 수동 재요청 경로(`retryable`, READ COMMITTED)로 봅니다.
-     */
     @Test
     fun `분석 요청 보관과 노트 삭제가 겹쳐도 보관된 요청은 반드시 ai 삭제 알림에 실린다`() {
         repeat(ROUNDS) { round ->
@@ -166,10 +157,6 @@ class DeleteNoteConcurrencyIT(
         }
     }
 
-    /**
-     * 녹음 중에 노트를 지우면 브라우저가 이미 보낸 조각이 삭제 커밋 뒤에 도착합니다. S3 에는 올라가고 ACK 도 나가지만 행은
-     * 세션이 없어 FK 로 거절되고, 그때 올린 조각을 회수해야 고아가 안 남습니다.
-     */
     @Test
     fun `녹음 중 노트를 지운 뒤 늦게 도착한 조각은 행 없이 저장소에서 회수된다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -200,10 +187,6 @@ class DeleteNoteConcurrencyIT(
         assertThat(sessions.findNoteIdById(sessionId)).isNull()
     }
 
-    /**
-     * 만료 기록은 한 트랜잭션에서 요청 행을 오래된 것부터 잠그고, 삭제는 노트를 잠근 뒤 CASCADE 로 요청 행을 지운다. 한 노트에
-     * 만료 요청이 둘이면 첫 행을 잠근 만료 기록 뒤에 삭제가 끼어도 둘 다 끝나야 합니다 — 교착으로 한쪽이 지면 안 됩니다(APP-1397).
-     */
     @Test
     fun `분석 요청 만료 기록 도중 노트를 지워도 교착하지 않는다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -213,7 +196,6 @@ class DeleteNoteConcurrencyIT(
         analysisRequests.save(MeetingAnalysisRequest.create(TestTsid.of("expiry-new"), f.noteId, f.userId, "{}"))
         val firstMarked = CountDownLatch(1)
         val resume = CountDownLatch(1)
-        // 만료 기록이 첫 행을 잠근 트랜잭션의 커넥션. 삭제가 이 커넥션 뒤에 줄 선 것을 확인한다
         val holder = AtomicInteger()
         val paused = object : MeetingAnalysisRequestRepository by analysisRequests {
             override fun markExpired(id: String, now: java.time.Instant): Int =
@@ -241,7 +223,6 @@ class DeleteNoteConcurrencyIT(
             val expiring = pool.submit<Int> { expiry.record(at) }
             assertThat(firstMarked.await(10, TimeUnit.SECONDS)).isTrue()
             val deleting = pool.submit { deleteNote(f.userId, f.noteId) }
-            // 삭제가 만료 기록이 쥔 행에서 줄 선 뒤에 만료 기록을 이어 가야 교착 순서가 만들어진다
             awaitLockWaiters(jdbc, holder.get())
             resume.countDown()
 
@@ -259,7 +240,6 @@ class DeleteNoteConcurrencyIT(
         assertThat(countNotes(f.noteId)).isZero()
     }
 
-    /** ai 가 run 을 처음 보낸 순간 삭제가 커밋된다. FK 위반 500 이 아니라 노트 없음(404)이어야 합니다(APP-1393). */
     @Test
     fun `전사 분석 run 접수가 노트 삭제 뒤에 줄 서면 노트 없음으로 거절된다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -275,10 +255,6 @@ class DeleteNoteConcurrencyIT(
         assertThat(runs.findById(command.runId)).isNull()
     }
 
-    /**
-     * 적용이 무효(400)로 롤백된 뒤 거절을 적는 사이 노트가 지워진다. run 은 CASCADE 로 사라졌으므로 적을 곳이 없고, 500 으로 바뀌지
-     * 않고 조용히 끝나야 원래 400 이 나갑니다(APP-1394). 이미 지운 뒤와 삭제 뒤에 줄 선 경우를 둘 다 봅니다.
-     */
     @Test
     fun `전사 분석 run 거절 기록 중 노트가 지워지면 조용히 건너뛴다`() {
         val before = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -300,10 +276,6 @@ class DeleteNoteConcurrencyIT(
         assertThat(runs.findById(behindRun.id)).isNull()
     }
 
-    /**
-     * 후속 행 스캔이 후보를 읽은 뒤 그 노트가 지워진다. FK 위반으로 회차를 멈추지 않고 0행으로 넘어가야 나머지 후보가 만들어집니다
-     * (APP-1395).
-     */
     @Test
     fun `중지 회의 후속 행 생성이 노트 삭제 뒤에 줄 서면 FK 위반 없이 0행이다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -313,7 +285,7 @@ class DeleteNoteConcurrencyIT(
 
         commitBehind(
             transactionManager,
-            // JPA 는 DELETE 를 커밋 때 내보낸다. 노트 행이 실제로 지워진(커밋 전) 순간에 줄 세우려고 먼저 내보낸다
+            // JPA 는 DELETE 를 커밋 때 내보내므로, 노트 행이 지워진 순간에 줄 세우려고 먼저 내보냅니다
             held = {
                 deleteNote(f.userId, f.noteId)
                 entityManager.flush()
@@ -322,10 +294,6 @@ class DeleteNoteConcurrencyIT(
         )
     }
 
-    /**
-     * 녹음 중 노트가 지워지는 순간 전사 공백을 쓴다. FK 위반 WARN 을 남기고 같은 공백을 다시 쓰려 들지 말고, 세션이 사라진 것을 알아
-     * 스스로 버려야 합니다(APP-1396).
-     */
     @Test
     fun `전사 공백 기록이 노트 삭제 뒤에 줄 서면 WARN 없이 스스로 버린다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)

@@ -83,7 +83,6 @@ class MeetingAnalysisSourceQueryDaoImpl(
             participants.resolve(noteId).map {
                 MeetingAnalysisSource.Participant(it.participantId, it.name, it.userId, it.guestId)
             },
-            // 정본 순서의 안건 전부(사람이 적은 사전 안건과 회의 중 확정이 만든 안건). 회의 뒤 확정이 agendaId 로 이어 씁니다
             agendas.findAllByNoteId(noteId).map { MeetingAnalysisSource.Agenda(requireNotNull(it.id), it.title) },
         )
     }

@@ -37,7 +37,6 @@ class SpeakerAssigneeQueryDaoImpl(private val query: JPAQueryFactory) : SpeakerA
                     requireNotNull(row.get(transcriptSegment.speakerLabel))
                 pair to row.get(participantId)
             }
-            // 노트 IN × 라벨 IN 은 요청한 쌍의 상위집합이라 여기서 좁힌다
             .filter { (pair, _) -> pair in wanted }
             .groupBy({ it.first }, { it.second })
             .mapValues { it.value.toSet() }

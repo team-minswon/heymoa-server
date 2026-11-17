@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 앱 안 에이전트가 사용자 이름으로 읽는 제안과 제안 이력. 공개 경로를 거울로 옮겼습니다. */
 @AgentApi
 @RestController
 class InternalProposalAgentController(

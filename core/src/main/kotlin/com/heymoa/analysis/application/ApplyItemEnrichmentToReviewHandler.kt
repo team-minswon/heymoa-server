@@ -8,13 +8,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * ITEM_ENRICHMENT 결과의 담당·기한을 검토 항목에 반영합니다. 사람이 손댄(`edited`) 항목은 덮지 않고, 확정된 검토본은 바꾸지
- * 않습니다. 결과에 값이 없는 필드는 지금 값을 그대로 둡니다.
- *
- * 검토본을 처음 읽는 것이 잠금 조회여야 합니다. 비잠금으로 먼저 읽으면 그 사이 커밋된 사람의 편집이 영속성 컨텍스트에 낡은 채로 남아
- * `edited` 판정이 틀립니다. 없으면 만든 뒤 반영합니다(요청 A 보다 요청 B 가 먼저 와도 같습니다).
- */
+/** 검토본을 처음 읽는 것이 잠금 조회여야 합니다. 비잠금으로 먼저 읽으면 그 사이 커밋된 사람의 편집이 영속성 컨텍스트에 낡은 채 남습니다. */
 @Component
 class ApplyItemEnrichmentToReviewHandler(
     private val reviews: MeetingReviewRepository,
@@ -50,7 +44,6 @@ class ApplyItemEnrichmentToReviewHandler(
             changed++
         }
         if (changed == 0) return
-        // 모델은 변경 감지로 저장되지 않으므로 바꾼 뒤 명시 저장합니다. 호출자가 곧 `changed(noteId)` 를 부르니 그 앞입니다.
         reviews.save(review)
         lifecycle.enriched(noteId, reviewId, changed, review.revision)
     }

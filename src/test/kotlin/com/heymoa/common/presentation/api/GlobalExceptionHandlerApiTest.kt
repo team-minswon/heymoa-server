@@ -15,21 +15,12 @@ import org.slf4j.LoggerFactory
 import java.net.Socket
 import java.time.Duration
 
-/**
- * 단위 검사는 예외를 손으로 만들어 넣는다. 여기는 **진짜 Tomcat** 에 소켓으로 붙어 상태줄만 읽고
- * 끊는다 — Jackson 3 가 `IOException` 을 무엇으로 감싸고 Spring 7 컨버터가 그것을 다시 무엇으로
- * 감싸는지는 버전이 바뀌면 같이 바뀌므로, 손으로 만든 사슬이 아니라 실제 사슬로 본다.
- *
- * MockMvc 로는 못 잰다. 소켓이 없어 끊을 것이 없다.
- */
+/** Jackson 3·Spring 7 이 끊김을 감싸는 사슬은 버전마다 바뀌어 진짜 Tomcat 소켓으로 봅니다. MockMvc 는 소켓이 없어 못 잽니다. */
 class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractApiTest() {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
     private lateinit var appender: ListAppender<ILoggingEvent>
 
-    /**
-     * `ListAppender.list` 는 맨 `ArrayList` 다. 톰캣 워커가 쓰고 검사 스레드가 읽으므로 그대로
-     * 쓰면 `ConcurrentModificationException` 이 나고, 쓴 것이 보인다는 보장도 없다.
-     */
+    /** `ListAppender.list` 는 맨 `ArrayList` 라 톰캣 워커가 쓰는 동안 읽으면 `ConcurrentModificationException` 이 납니다. */
     private class SynchronizedListAppender : ListAppender<ILoggingEvent>() {
         init {
             list = java.util.Collections.synchronizedList(mutableListOf())
@@ -61,7 +52,6 @@ class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractAp
                     ).toByteArray(),
             )
             socket.getOutputStream().flush()
-            // 상태줄만 읽는다. 서버는 아직 본문 수 MB 를 쓰는 중이다.
             val input = socket.getInputStream()
             val statusLine = StringBuilder()
             while (true) {
@@ -70,12 +60,9 @@ class GlobalExceptionHandlerApiTest(private val fixtures: Fixtures) : AbstractAp
                 statusLine.append(b.toChar())
             }
             assertThat(statusLine.toString()).startsWith("HTTP/1.1 200")
-            // RST 로 닫는다. 서버의 다음 write 가 확실히 실패한다.
             socket.setSoLinger(true, 0)
         }
 
-        // 이 리스트는 톰캣 워커가 쓰고 검사 스레드가 읽는다. 사본을 떠서 보고, 단언을 전부
-        // `untilAsserted` 안에 둔다 — 밖에 두면 워커가 아직 쓰는 중에 훑어 CME 가 난다.
         await().atMost(Duration.ofSeconds(10)).untilAsserted {
             val events = appender.list.toList()
             val errors = events.filter { it.level == Level.ERROR }

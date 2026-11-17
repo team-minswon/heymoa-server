@@ -2,14 +2,6 @@ package com.heymoa.support
 
 import java.io.File
 
-/**
- * 소스에서 이벤트 처리 시점을 읽는다 (APP-969). 키는 **클래스·이벤트의 단순 이름**이라 패키지나 경로에 의존하지 않는다 —
- * 이벤트 타입이나 파일이 모듈로 옮겨가도 같은 목록이 나와야 하기 때문이다.
- *
- * 읽는 것은 줄 맨 앞의 애너테이션과 `fun` 선언, `publishEvent`·`afterCommit {`·`registerSynchronization` 호출이다.
- * KDoc·주석 줄은 건너뛴다. 어노테이션 종류만 보지 않는다 — 트랜잭션 없는 발행에서 `AFTER_COMMIT` 리스너가 안 도는 것은
- * 발행 쪽의 문제라 발행 위치와 그 트랜잭션 선언도 함께 읽는다.
- */
 object EventTimingScanner {
     data class Listener(
         val owner: String,
@@ -18,10 +10,8 @@ object EventTimingScanner {
         val timing: String,
         val order: Int?,
     ) {
-        /** 기준 파일의 키. 같은 클래스가 같은 이벤트를 두 번 받으면 키가 겹쳐 [scan] 이 실패한다. */
         val key: String get() = "$owner | $event"
 
-        /** 실행 단계. 동기는 발행 시점, 커밋 뒤는 커밋 시점이라 같은 이벤트 안에서도 단계가 다르다. */
         val stage: Int
             get() = when {
                 timing.startsWith("SYNC") -> 0
@@ -31,13 +21,7 @@ object EventTimingScanner {
             }
     }
 
-    class Scan(
-        val listeners: List<Listener>,
-        /** `publish`·`afterCommit`·`sync-register`·`async-enable` 줄. 같은 줄이 여러 번 나올 수 있다. */
-        val sites: List<String>,
-        /** 이벤트 → 직접 선언한 상위 타입 이름. */
-        val supertypes: Map<String, Set<String>>,
-    ) {
+    class Scan(val listeners: List<Listener>, val sites: List<String>, val supertypes: Map<String, Set<String>>) {
         fun ancestors(type: String): Set<String> {
             val seen = linkedSetOf<String>()
             val queue = ArrayDeque(supertypes[type].orEmpty())
@@ -48,13 +32,11 @@ object EventTimingScanner {
             return seen
         }
 
-        /** [event] 가 발행되면 받는 리스너 전부. 상위 타입(`NoteTopicEvent`)을 받는 리스너도 포함한다. */
         fun listenersOf(event: String): List<Listener> {
             val heard = ancestors(event) + event
             return listeners.filter { it.event in heard }
         }
 
-        /** 리스너가 하나라도 있는 이벤트와 그 하위 타입 이름 전부. */
         fun events(): Set<String> = (listeners.map { it.event } + supertypes.keys).toSortedSet()
     }
 
@@ -140,7 +122,6 @@ object EventTimingScanner {
         }
     }
 
-    /** `@Order(1)` 의 숫자, 또는 `@Order(Ordered.LOWEST_PRECEDENCE - 1)` 의 `Int.MAX_VALUE - 1`. */
     private fun orderValue(annotation: String): Int? {
         val number = Regex("\\d+").find(annotation)?.value?.toInt()
         return if (annotation.contains("LOWEST_PRECEDENCE")) Int.MAX_VALUE - (number ?: 0) else number
@@ -202,7 +183,6 @@ object EventTimingScanner {
         if (line.trim().startsWith("@EnableAsync")) sites += "async-enable | $owner"
     }
 
-    /** `class A(...) : B, C(...) {` 의 `B`, `C`. 본 생성자의 괄호는 균형을 맞춰 건너뛴다. */
     private fun supertypesOf(text: String): Map<String, Set<String>> = declaration.findAll(text).associate { match ->
         var p = match.range.last + 1
         if (p < text.length && text[p] == '<') p = text.indexOf('>', p).let { if (it < 0) p else it + 1 }

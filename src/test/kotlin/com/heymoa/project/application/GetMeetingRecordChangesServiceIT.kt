@@ -28,7 +28,6 @@ class GetMeetingRecordChangesServiceIT(
     private val segments: TranscriptSegmentRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
-    /** 회의록에만 남긴 결정·할 일은 이 축에만, 프로젝트에 반영한 결정은 지식 축에만 있다. 회의록에서 뺀 결정은 어디에도 없다. */
     @Test
     fun `승인된 회의록 전용 결정과 할 일만 담당과 근거와 함께 나오고 지식 변경분과 겹치지 않는다`() {
         val f = fixtures.memberWithNote()
@@ -74,7 +73,6 @@ class GetMeetingRecordChangesServiceIT(
         assertThat(ids(2)).isEmpty()
     }
 
-    /** 이어 읽는 사이 할 일 변경 등으로 프로젝트 판이 오르면 지식 축과 같이 처음부터 다시 읽게 한다. */
     @Test
     fun `이어 읽기는 첫 쪽이 본 판에 고정하고 판이 오르면 충돌이다`() {
         val f = fixtures.memberWithNote()
@@ -109,7 +107,6 @@ class GetMeetingRecordChangesServiceIT(
             .isEqualTo(failure { knowledgeChanges(f.userId, f.workspaceId, outsider.projectId, 0, null, 100) })
     }
 
-    /** 확정이 하던 프로젝트 판 올림을 시험 전제로만 한다. 승인 기록의 판과 맞춘다. */
     private fun advance(f: MemberWithNote, times: Int) {
         TransactionTemplate(transactionManager).executeWithoutResult {
             val project = requireNotNull(projects.findById(f.projectId))

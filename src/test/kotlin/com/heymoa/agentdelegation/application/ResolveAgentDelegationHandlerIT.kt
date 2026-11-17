@@ -42,7 +42,6 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(stored(created.delegation.delegationId).lastUsedAt).isNotNull()
     }
 
-    /** 판정은 잠그지 않으므로 판정과 사용 기록 사이에 회수가 끼어들 수 있다. 기록이 잠근 채 다시 봐야 그 요청이 막힌다. */
     @Test
     fun `판정 뒤 회수되면 사용 기록이 거절하고 사용으로 세지 않는다`() {
         val workspace = fixtures.workspace()
@@ -83,7 +82,6 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(resolveAgentDelegationHandler.resolve(created.token, firstExpiry.plusSeconds(1))).isNotNull()
     }
 
-    /** 떠나면 리스너가 회수하지만, 회수가 빠져도 그 시점 멤버십으로 다시 막혀야 한다. 멤버 행만 직접 지워 그 경우를 만든다. */
     @Test
     fun `회수가 빠져도 지금 멤버가 아니면 거절된다`() {
         val workspace = fixtures.workspace()
@@ -96,11 +94,6 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
     }
 
-    /**
-     * 사용 기록이 위임을 읽은 뒤 회수가 커밋되고, 그다음 사용 기록이 커밋되면 행 전체가 다시 쓰여 회수가 지워질 수 있다.
-     * 기록이 행을 잠근 채 커밋하기 전에 회수를 들이밀어 그 순서를 만든다 — 회수는 기록 뒤에 줄 서야 하고, 끝나면 회수가
-     * 남아 있어야 한다.
-     */
     @Test
     fun `사용을 기록하는 동안 회수하면 기록 뒤에 회수가 남는다`() {
         val workspace = fixtures.workspace()
@@ -116,8 +109,6 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(stored(created.delegation.delegationId).revokedAt).isNotNull()
         assertThat(resolveAgentDelegationHandler.resolve(created.token, Instant.now())).isNull()
     }
-
-    // ── OAuth access 토큰(APP-886): 찾는 길만 다르고 위임 판정은 개인 토큰과 같다 ──────────────────
 
     @Test
     fun `OAuth 토큰도 살아 있는 위임의 맡긴 사람과 워크스페이스를 돌려준다`() {
@@ -143,7 +134,6 @@ class ResolveAgentDelegationHandlerIT(
         assertThat(resolveAgentDelegationHandler.resolve(issued.token, Instant.now())).isNull()
     }
 
-    /** 위임 만료만 보려고 토큰 수명을 위임 만료보다 길게 잡는다. */
     @Test
     fun `OAuth 위임이 마지막 사용 뒤 90일 지나면 그 토큰이 거절된다`() {
         val workspace = fixtures.workspace()

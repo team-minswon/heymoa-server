@@ -31,19 +31,6 @@ import org.springframework.web.ErrorResponseException
 import org.springframework.web.multipart.MultipartException
 import org.springframework.web.servlet.resource.NoResourceFoundException
 
-/**
- * 레벨은 **누가 고쳐야 하는가**로 정한다(APP-662).
- *
- * | 누가 | 레벨 |
- * |---|---|
- * | 화면. 예상된 4xx | INFO, 스택 없음 |
- * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN + 스택 |
- * | 인프라. 5xx 로 매핑된 업무 예외 | WARN |
- * | 우리. 캐치올 | ERROR + 스택 |
- *
- * 30일 핸들러 WARN 609건 중 428건이 재로그인(`InvalidRefreshTokenException`)과 봇의 경로
- * 스캔(`NoResourceFoundException`)이었다. 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
- */
 class GlobalExceptionHandlerLevelTest :
     DescribeSpec({
         val handler = GlobalExceptionHandler()
@@ -179,11 +166,7 @@ class GlobalExceptionHandlerLevelTest :
         }
 
         describe("로그 한 줄은") {
-            // 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다. 경로 파라미터 자리에
-            // 토큰이 잘못 실려 오면 그것이 Loki 에 남는다 — rule `logging` 의 「안 남깁니다」다.
             it("★ 거부된 요청 값을 안 싣는다 — 예외 이름·상태·경로까지만이다") {
-                // 운영에서 오는 모양: 본문을 못 읽은 예외가 파싱에 실패한 조각을 메시지에 물고 온다.
-                // 타입 변환 실패(`MethodArgumentTypeMismatchException`)도 거부된 값을 같은 자리에 싣는다.
                 val rejected = "sk-live-0000-secret-value"
                 val e = HttpMessageNotReadableException(
                     "JSON parse error: unexpected token \"$rejected\"",

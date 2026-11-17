@@ -60,8 +60,7 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.participants[0].userId").value(DocsFixtures.MEMBER_ID))
-            // **교체가 임시 참여자를 안 건드린다**는 것이 이 엔드포인트의 좁아진 뜻이다.
-            // `doesNotExist()`를 쓰면 Spring이 null을 「없음」으로 쳐서 계약과 반대인 단언이 통과한다.
+            // `doesNotExist()` 는 Spring 이 null 을 없음으로 쳐서 계약과 반대인 단언이 통과합니다.
             .andExpect(jsonPath("$.data.participants[1].guestId").value(DocsFixtures.GUEST_ID))
             .andExpect(jsonPath("$.data.participants[1].userId").isEmpty)
             .andDo(
@@ -165,7 +164,6 @@ class NoteParticipantControllerDocsTest : AbstractDocsTest() {
         expectedUserIds = listOf(DocsFixtures.MEMBER_ID),
     )
 
-    /** 교체된 계정 참여자와, 이 요청이 안 건드린 임시 참여자. */
     private fun participants() = listOf(
         NoteParticipantInfo(
             participantId = DocsFixtures.PARTICIPANT_ID,

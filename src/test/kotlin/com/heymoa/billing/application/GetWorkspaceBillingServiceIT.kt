@@ -78,10 +78,6 @@ class GetWorkspaceBillingServiceIT(
         assertThat(count("billing_subscriptions")).isZero()
     }
 
-    /**
-     * V04 5번. 기간이 끝났는데 갱신 tick 이 아직 회차를 열지 않은 틈에도 갱신 대기(Pro)로 보인다. 틈(`billing.renewal-gap`)이 지나도록
-     * 회차가 안 열리거나 해지 예약이면 Free 다.
-     */
     @Test
     fun `유료 기간 끝과 갱신 tick 사이에는 갱신 대기로 보이고 틈이 지나거나 해지 예약·수단 없음이면 Free 로 보인다`() {
         val team = scenario.team()
@@ -104,7 +100,6 @@ class GetWorkspaceBillingServiceIT(
         assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement?.kind)
             .isEqualTo(GrantSourceKind.FREE)
 
-        // 결제자가 떠나 카드가 내려간 것과 같은 상태 — 해지 예약 없이 수단만 없다
         jdbcTemplate.update("UPDATE billing_subscriptions SET cancel_at_period_end = false WHERE id = ?", root.id)
         jdbcTemplate.update("UPDATE billing_payment_methods SET status = 'REVOKED' WHERE subscription_id = ?", root.id)
         assertThat(getWorkspaceBillingService(team.workspaceId, team.memberId).entitlement?.kind)

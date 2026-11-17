@@ -7,10 +7,6 @@ import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import org.springframework.stereotype.Component
 
-/**
- * 첫 가입 안내 메일(PRO-73)의 제목과 본문. 본문은 운영에서 보내 온 두 언어의 완성된 HTML 이라 템플릿 엔진을 거치지 않고 리소스를 그대로 싣는다
- * (모든 링크의 UTM 값이 이미 들어 있다). 정보성 안내라 `(광고)` 를 붙이지 않는다.
- */
 @Component
 class FirstMeetingGuideEmailContent : EmailContent {
     override val kind = MailKind.FIRST_MEETING_GUIDE

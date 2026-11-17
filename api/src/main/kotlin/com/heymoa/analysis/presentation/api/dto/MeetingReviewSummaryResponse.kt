@@ -12,7 +12,6 @@ data class MeetingReviewSummaryResponse(
     val lead: List<LeadSentenceResponse>,
     val topics: List<TopicResponse>,
 ) {
-    /** [topics] 의 새 이름(APP-925). 웹이 옮겨 가는 동안 두 이름으로 같은 목록을 내고, server ② 에서 [topics] 를 지웁니다. */
     val agendas: List<TopicResponse> get() = topics
 
     data class HeadlineResponse(val text: String, val topics: List<Int>)

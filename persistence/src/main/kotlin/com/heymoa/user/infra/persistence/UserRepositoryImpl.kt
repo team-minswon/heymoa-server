@@ -9,7 +9,6 @@ import java.time.Instant
 
 @Repository
 class UserRepositoryImpl(private val userJpaRepository: UserJpaRepository) : UserRepository {
-    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값을 반영한다. 반환값은 id 와 감사 시각이 채워진 모델이다. */
     override fun save(user: User): User {
         val entity = user.id
             ?.let { id -> requireNotNull(userJpaRepository.findByIdOrNull(id)) { "사용자가 없습니다: id=$id" } }

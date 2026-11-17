@@ -31,10 +31,6 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Instant
 
-/**
- * 큐에서 받은 중지 회의 메일 한 통. [queuedAt] 은 접수 표식이다 — 행의 표식과 다르면 이미 처리된 중복 배달이다.
- * [eventId] 는 아웃박스 행 id 로, 접수 로그·큐 처리 로그와 이 소비 로그를 잇는 데만 쓴다.
- */
 data class SendPausedMeetingMailCommand(
     val kind: FollowupMail,
     val followupId: String,
@@ -43,23 +39,6 @@ data class SendPausedMeetingMailCommand(
     val eventId: Long? = null,
 )
 
-/**
- * 중지 회의 메일 한 통을 보내기 직전에 전부 다시 확인하고 보낸다 (PRO-67 I17·I30). 트랜잭션 하나이고 잠금 순서는
- * **노트 → 후속 행 → 하루 상한 카운터**다. SES 왕복 동안 트랜잭션을 쥔다(초대 소비자와 같다).
- *
- * 1. 행이 열려 있고 `PENDING` 이고 이 메시지의 접수 표식인가 — 아니면 버린다(중복 배달)
- * 2. 노트: 종료·더 새로운 녹음 세션이면 닫고, 재개 시도 중이면 표식만 지워 보류한다(안내 메일은 노트를 보지 않는다)
- * 3. DB 플래그(리마인더 소비)·시험 모드 아님·허용 목록: 아니면 **보내지 않고 이월**(`feature_off`). 그래서 생산을 꺼도 쌓인
- *    메시지가 나가지 않는다
- * 4. 수신자: 이메일·현재 멤버·사용자 설정. 영구 사유면 건너뜀으로 마감
- * 5. 발송 허용 시간: 밖이면 이월(`outside_window`)
- * 6. 하루 상한 예약: 넘으면 **건너뛰지 않고** 다음 영업일 10시로 이월(`daily_cap`). 건너뛰면 예고 없이 자동 종료되는 회의가 생긴다
- * 7. 리마인더면 자동 종료 예고를 판정하고 보낸 뒤 마감한다
- *
- * 표식은 **보낸 뒤에 찍는다.** SES 가 받은 뒤 커밋 전에 죽으면 드물게 두 통이 나갈 수 있고 그것을 허용한다(먼저 찍으면 누락된다).
- * SES 거절은 받는 주소 탓(`recipient_invalid`, 건너뜀으로 마감하고 던지지 않는다)과 요청·내용 탓(`request_or_content_rejected`,
- * 우리 쪽 결함이라 지표를 따로 올리고 던져 롤백한다 — 예약도 돌아간다)으로 나눈다.
- */
 @Service
 class SendPausedMeetingMailService(
     private val handler: PausedMeetingFollowupHandler,
@@ -141,11 +120,9 @@ class SendPausedMeetingMailService(
             rejected(locked, kind, e, flag, announced, now, userId)
             return
         } catch (e: Exception) {
-            // 실패 줄은 SesEmailSender 가 referenceId(=followupId)로 한 번 남긴다. 여기서는 세기만 하고 던진다
             mailMetrics.failed(email.kind)
             throw e
         }
-        // SES 는 이미 받았다. 마감 커밋이 실패하면 재배달이 한 통 더 보낼 수 있다(표식은 보낸 뒤에 찍는다)
         mailMetrics.sent(email.kind)
         handler.settle(locked, kind, FollowupMailStatus.SENT, null, now, flag, announced)
         afterCommit {
@@ -159,7 +136,6 @@ class SendPausedMeetingMailService(
                 userId,
                 PausedMeetingFollowup.idleDays(locked.row.pausedAt, now),
                 announced,
-                // 늦은 리마인더(행이 생길 때 이미 기한이 지남)인가. 제품 사건의 `late` 와 같은 판정입니다
                 kind == FollowupMail.REMINDER && locked.row.createdAt.isAfter(locked.row.reminderDueAt),
             )
         }
@@ -186,7 +162,6 @@ class SendPausedMeetingMailService(
                 noteTitle = locked.note.title,
                 pausedAt = row.pausedAt,
                 idleDays = PausedMeetingFollowup.idleDays(row.pausedAt, now),
-                // 보내는 시점에 확정한 최종 기한. 이 뒤로는 뒤로만 움직여 메일이 말한 시각보다 일찍 종료되지 않는다
                 autoEndAt = if (announced) maxOf(row.autoEndDueAt, handler.autoEndFloor(now)) else null,
                 noteUrl = noteUrl,
                 unsubscribe = links,
@@ -222,12 +197,10 @@ class SendPausedMeetingMailService(
         val mailKind = PausedMeetingFollowupHandler.mailKind(kind)
         mailMetrics.failed(mailKind)
         if (!e.byRecipient) {
-            // 거절 줄(errorCode)은 SesEmailSender 가 referenceId(=followupId)로 한 번 남긴다
             metrics.mailRejected(mailKind.name, MeetingFollowupMetrics.REJECT_REQUEST_OR_CONTENT)
             throw e
         }
         metrics.mailRejected(mailKind.name, MeetingFollowupMetrics.REJECT_RECIPIENT_INVALID)
-        // 던지지 않고 마감하므로 보내지 못한 예약을 돌린다
         cap.release(userId, PausedMeetingFollowupHandler.CAP_GROUP, now.atZone(SERVICE_ZONE).toLocalDate())
         handler.settle(
             locked,
@@ -240,7 +213,6 @@ class SendPausedMeetingMailService(
         )
     }
 
-    /** 이월. 마감하지 않고 다음 시도 시각만 옮긴다. 메시지는 소비된 것으로 끝나고 접수 틱이 그 시각에 다시 접수한다. */
     private fun defer(locked: Locked, kind: FollowupMail, until: Instant, reason: String, now: Instant) {
         val mail = requireNotNull(locked.row.mail(kind))
         followups.update(locked.row.withMail(kind, mail.deferred(until, reason)), now)
@@ -256,7 +228,6 @@ class SendPausedMeetingMailService(
         }
     }
 
-    /** 보류. 행은 그대로 두고 접수 표식만 지워 다음 틱이 다시 판정하게 한다. */
     private fun hold(locked: Locked, kind: FollowupMail, reason: String, now: Instant) {
         val mail = requireNotNull(locked.row.mail(kind))
         followups.update(locked.row.withMail(kind, mail.released()), now)
@@ -279,7 +250,6 @@ class SendPausedMeetingMailService(
                 ProductEventName.MEETING_PAUSED_REMINDER_SENT,
                 userId,
                 locked.workspaceId,
-                // 늦은 리마인더: 행이 생길 때 이미 기한이 지나 있었다(켜는 날 지난 중지분)
                 mapOf("idle_days" to idle, "late" to locked.row.createdAt.isAfter(locked.row.reminderDueAt)),
             )
 

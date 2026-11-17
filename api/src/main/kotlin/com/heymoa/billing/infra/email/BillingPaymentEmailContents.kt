@@ -15,7 +15,6 @@ import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.Instant
 
-/** 결제 완료 안내(APP-1560)의 제목·본문. 필수 메일 푸터이고 버튼은 그 워크스페이스의 결제 관리 화면이다. 문구는 [BillingMailText] 다. */
 @Component
 class PaymentCompletedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.PAYMENT_COMPLETED
@@ -86,7 +85,6 @@ class PaymentCompletedEmailContent(private val templateEngine: SpringTemplateEng
     }
 }
 
-/** 환불 완료 안내(APP-1560)의 제목·본문. 필수 메일 푸터이고 버튼은 결제 관리 화면이다. 문구는 [BillingMailText] 다. */
 @Component
 class PaymentRefundedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.PAYMENT_REFUNDED
@@ -155,9 +153,6 @@ class PaymentRefundedEmailContent(private val templateEngine: SpringTemplateEngi
     }
 }
 
-/**
- * 결제 미승인 안내(APP-1600)의 제목·본문. 필수 메일 푸터이고 버튼은 결제 관리 화면이다(요금제 탭만 여는 web 주소가 없다). 문구는 [BillingMailText] 다.
- */
 @Component
 class PaymentNotApprovedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.PAYMENT_NOT_APPROVED
@@ -210,7 +205,6 @@ class PaymentNotApprovedEmailContent(private val templateEngine: SpringTemplateE
     }
 }
 
-/** 갱신 미승인·카드 재등록 안내(APP-1623)의 제목·본문. 필수 메일 푸터이고 버튼은 그 공간의 요금제 탭이다. 문구는 [BillingMailText] 다. */
 @Component
 class PaymentDeclinedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.PAYMENT_DECLINED

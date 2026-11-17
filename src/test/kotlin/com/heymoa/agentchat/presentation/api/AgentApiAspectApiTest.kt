@@ -67,7 +67,6 @@ class AgentApiAspectApiTest(
         val gate = AgentApiFixtureController.Gate().also { controller.slowWriteGate = it }
         val pool = Executors.newFixedThreadPool(2)
         val results = try {
-            // 첫 요청이 키를 잡은 채 서비스 안에 머무는 동안 둘째 요청이 같은 키에서 기다리는 것을 확인한 뒤에 풀어 줍니다
             val first = pool.submit<Int> { write(approvalId, t.userId, "slow-writes").extract().statusCode() }
             assertThat(gate.entered.await(TIMEOUT.seconds, TimeUnit.SECONDS)).isTrue()
             val second = pool.submit<Int> { write(approvalId, t.userId, "slow-writes").extract().statusCode() }
@@ -306,7 +305,6 @@ class AgentApiAspectApiTest(
         val t = fixtures.liveTurn(card = ScopeRefKind.NOTE)
         val other = requireNotNull(fixtures.note(t.f.project, "다른 회의").id)
         val approvalId = fixtures.toolApproval(t, AgentWriteOperation.NOTE_UPDATE)
-        // 승인한 턴 뒤에 다른 카드를 붙인 질문 행. 살아 있는 턴이 하나뿐이라 실제 다음 턴은 승인 턴이 끝나야 생깁니다
         messages.save(AgentChatMessage.createUser(t.chatId, null, "다음 질문", listOf(ScopeRef(ScopeRefKind.NOTE, other))))
 
         noteWrite(approvalId, t, other).statusCode(403).body("error.code", equalTo(SCOPE_DENIED))
@@ -339,7 +337,6 @@ class AgentApiAspectApiTest(
         .get("/internal/v1/test/agent-api/notes/{noteId}/reads", noteId)
         .then()
 
-    /** 행 잠금을 기다리는 이 DB 의 연결 수입니다. */
     private fun lockWaiters() = jdbcTemplate.queryForObject(
         "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
         Int::class.java,
