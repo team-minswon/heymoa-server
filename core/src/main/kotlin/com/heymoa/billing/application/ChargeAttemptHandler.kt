@@ -29,61 +29,24 @@ class ChargeAttemptHandler(
 
     fun charge(claimed: PaymentAttempt, clock: Clock): Boolean {
         val attemptId = requireNotNull(claimed.id)
-        var noMethod = false
-        var deferred = false
-        val dispatched = transactionTemplate.execute {
-            val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
-            val attempt = lockClaimed(claimed) ?: return@execute null
-            val now = clock.instant()
-            if (pause.isPaused(now)) {
-                attempts.save(attempt.apply { deferUndispatched() })
-                deferred = true
-                return@execute null
+        val dispatch = when (val prepared = requireNotNull(transactionTemplate.execute { prepare(claimed, clock) })) {
+            Preparation.Deferred -> return false
+
+            Preparation.Stopped -> return true
+
+            Preparation.NoActiveMethod -> {
+                results.apply(attemptId, claimed.claimGeneration, ChargeDeclined(NO_ACTIVE_METHOD), clock.instant())
+                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, NO_ACTIVE_METHOD)
+                return true
             }
-            if (root.haltedSince(attempt.chargeGenerationSnapshot)) {
-                attempts.save(attempt.apply { fail(CHARGE_HALTED, now) })
-                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, CHARGE_HALTED)
-                return@execute null
-            }
-            if (attempts.findAllByCycleId(attempt.cycleId).any { it.id != attempt.id && it.requiresManualReview }) {
-                attempts.save(attempt.apply { fail(CYCLE_UNDER_REVIEW, now) })
-                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, CYCLE_UNDER_REVIEW)
-                return@execute null
-            }
-            if (root.pastDueExpiredAt(now)) {
-                attempts.save(attempt.apply { fail(PAST_DUE_EXPIRED, now) })
-                log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, PAST_DUE_EXPIRED)
-                return@execute null
-            }
-            val active = methods.findActiveBySubscriptionId(attempt.subscriptionId)
-                ?.takeIf { it.contractId == attempt.contractId }
-            if (active == null) {
-                noMethod = true
-                return@execute null
-            }
-            val bound = if (active.id ==
-                attempt.paymentMethodId
-            ) {
-                attempt
-            } else {
-                attempts.rebindUndispatched(attempt, active)
-            }
-            val ciphertext = checkNotNull(active.billingKeyCiphertext) { "폐기된 수단으로 청구할 수 없습니다: methodId=${active.id}" }
-            val billingKey = secrets.decrypt(ciphertext)
-            val port = registry.portFor(bound.scope)
-            bound.recordDispatch(now)
-            Dispatch(attempts.save(bound), billingKey, port)
+
+            is Preparation.Dispatch -> prepared
         }
-        if (noMethod) {
-            results.apply(attemptId, claimed.claimGeneration, ChargeDeclined(NO_ACTIVE_METHOD), clock.instant())
-            log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attemptId, NO_ACTIVE_METHOD)
-            return true
-        }
-        val (sent, billingKey, port) = dispatched ?: return !deferred
-        val result = port.charge(
+        val sent = dispatch.attempt
+        val result = dispatch.port.charge(
             ChargeRequest(
                 scope = sent.scope,
-                billingKey = billingKey,
+                billingKey = dispatch.billingKey,
                 orderId = sent.orderId,
                 orderName = sent.orderName,
                 amountKrw = sent.amountKrw,
@@ -103,6 +66,40 @@ class ChargeAttemptHandler(
         }
         results.apply(attemptId, claimed.claimGeneration, lookup, clock.instant())
         return true
+    }
+
+    private fun prepare(claimed: PaymentAttempt, clock: Clock): Preparation {
+        val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
+        val attempt = lockClaimed(claimed) ?: return Preparation.Stopped
+        val now = clock.instant()
+        if (pause.isPaused(now)) {
+            attempts.save(attempt.apply { deferUndispatched() })
+            return Preparation.Deferred
+        }
+        val stopReason = when {
+            root.haltedSince(attempt.chargeGenerationSnapshot) -> CHARGE_HALTED
+
+            attempts.findAllByCycleId(attempt.cycleId).any { it.id != attempt.id && it.requiresManualReview } ->
+                CYCLE_UNDER_REVIEW
+
+            root.pastDueExpiredAt(now) -> PAST_DUE_EXPIRED
+
+            else -> null
+        }
+        if (stopReason != null) {
+            attempts.save(attempt.apply { fail(stopReason, now) })
+            log.info("결제 승인 전송 중단 완료: attemptId={}, reason={}", attempt.id, stopReason)
+            return Preparation.Stopped
+        }
+        val active = methods.findActiveBySubscriptionId(attempt.subscriptionId)
+            ?.takeIf { it.contractId == attempt.contractId }
+            ?: return Preparation.NoActiveMethod
+        val bound = if (active.id == attempt.paymentMethodId) attempt else attempts.rebindUndispatched(attempt, active)
+        val ciphertext = checkNotNull(active.billingKeyCiphertext) { "폐기된 수단으로 청구할 수 없습니다: methodId=${active.id}" }
+        val billingKey = secrets.decrypt(ciphertext)
+        val port = registry.portFor(bound.scope)
+        bound.recordDispatch(now)
+        return Preparation.Dispatch(attempts.save(bound), billingKey, port)
     }
 
     private fun returnUndispatched(claimed: PaymentAttempt, result: ChargeNotSent, clock: Clock) {
@@ -165,7 +162,16 @@ class ChargeAttemptHandler(
         }
     }
 
-    private data class Dispatch(val attempt: PaymentAttempt, val billingKey: SecretText, val port: BillingProviderPort)
+    private sealed interface Preparation {
+        data class Dispatch(val attempt: PaymentAttempt, val billingKey: SecretText, val port: BillingProviderPort) :
+            Preparation
+
+        data object Deferred : Preparation
+
+        data object Stopped : Preparation
+
+        data object NoActiveMethod : Preparation
+    }
 
     private fun lockClaimed(claimed: PaymentAttempt): PaymentAttempt? =
         attempts.findByIdForUpdate(requireNotNull(claimed.id))
