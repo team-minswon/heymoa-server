@@ -98,6 +98,7 @@ channels:
       SEND 프레임에 **`reply-id` header(UUID)가 필수**다. 서버는 이 값으로 event를 돌려보낼
       destination을 정하므로, client는 같은 UUID로 만든 transcriptionEvents를 **먼저 SUBSCRIBE한 뒤**
       이 SEND를 보낸다. 순서가 뒤집히면 connected event를 놓친다.
+      `reply-id` 가 없거나 UUID 가 아니면 돌려보낼 곳이 없어 서버는 응답 없이 무시한다.
 
       선택 header `clientInstanceId`(최대 64자)는 브라우저 인스턴스를 가른다. 없으면 같은 인스턴스로 본다.
       지금 부착의 `clientInstanceId` 가 다르고 그 리스가 15초 안에 갱신됐으면
@@ -729,7 +730,8 @@ components:
       summary: event 수신 후 client는 STOMP 연결을 deactivate한다.
       description: |
         code별 원인:
-        - `INVALID_CLIENT_MESSAGE` — 같은 STOMP session의 중복 connect, 바인딩과 다른 sessionId로 온 command
+        - `INVALID_CLIENT_MESSAGE` — 같은 STOMP session의 중복 connect, 바인딩과 다른 sessionId로 온 command,
+          읽을 수 없는 stop body(이때는 세션을 끝내지 않는다)
         - `INVALID_AUDIO_FRAME` — 빈 body·홀수 byte·크기 초과
         - `STT_CONNECTION_FAILED` — connect 처리 중 예상하지 못한 예외. 업무 예외는 `SESSION_NOT_CONNECTABLE` 로 가고, provider 장애는 connect 를 막지 않는다. **다시 시도할 수 있다**
         - `STT_TRANSCRIPTION_FAILED` — 지금은 안 나간다. provider 오류는 capture_state(DEGRADED)로 알리고 세션을 안 끝낸다

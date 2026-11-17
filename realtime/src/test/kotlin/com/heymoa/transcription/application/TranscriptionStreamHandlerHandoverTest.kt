@@ -1,5 +1,7 @@
 package com.heymoa.transcription.application
 
+import ch.qos.logback.classic.Level
+import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.HandoverCut
@@ -298,6 +300,33 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 val after = alive.get()
                 Thread.sleep(100)
                 alive.get() shouldBeInRange after..after + 1
+            }
+
+            it("옛 서버가 살아 있다고 적지 못하는 실패가 되풀이돼도 WARN 은 한 번만 남긴다") {
+                val fixture = fixture(waits = handoverWaits.copy(handoverAttach = Duration.ZERO))
+                fixture.saved()
+                every { fixture.handover.openHandover(sessionId, 1) } returns true
+                val attempts = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.handover.markHandoverAlive(sessionId, 1) } answers {
+                    attempts.incrementAndGet()
+                    throw IllegalStateException()
+                }
+                every { fixture.connection.finish() } answers {
+                    eventually { attempts.get() >= 3 }
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
+                }
+                fixture.attach()
+                fixture.sendAll(0..4)
+                fixture.tokens(tok("안녕", 0, 400))
+
+                LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.drainAll(drainWithin)
+
+                    logs.lines("겹쳐 넘기기 폴링 실패", Level.WARN) shouldContainExactly listOf(
+                        "겹쳐 넘기기 폴링 실패: sessionId=$sessionId, epoch=1, step=mark_alive, " +
+                            "exception=IllegalStateException",
+                    )
+                }
             }
 
             it("옛 서버는 자를 때마다 까닭과 자른 자리를 남겼는지를 센다") {

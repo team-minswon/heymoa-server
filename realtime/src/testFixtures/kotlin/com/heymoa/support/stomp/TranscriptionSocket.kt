@@ -244,6 +244,10 @@ class TranscriptionSocket internal constructor(
         nextCaptureSamples += pcm.size / 2
     }
 
+    fun sendRaw(headers: StompHeaders, payload: Any) {
+        session.send(headers, payload)
+    }
+
     fun sendStop(sessionId: String) {
         val headers = StompHeaders().apply {
             destination = "/app/transcription-sessions/$sessionId/stop"
