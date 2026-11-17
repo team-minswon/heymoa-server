@@ -1,4 +1,3 @@
--- APP-106: 개인 챗봇 scope/활성 세션 모델. note 없는 기존 채팅은 워크스페이스를 알 수 없어 삭제(프리릴리즈 결정).
 DELETE FROM agent_chat_messages
  WHERE chat_id IN (SELECT id FROM agent_chats WHERE note_id IS NULL);
 DELETE FROM agent_chats WHERE note_id IS NULL;
@@ -15,7 +14,6 @@ UPDATE agent_chats
   JOIN projects p ON p.id = n.project_id
  WHERE agent_chats.note_id = n.id;
 
--- 대상(user, note)별 최신 1건만 활성으로 남긴다
 UPDATE agent_chats c
    SET active = (c.id = (
      SELECT c2.id FROM agent_chats c2

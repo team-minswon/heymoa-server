@@ -1,4 +1,3 @@
--- 기존 선택과 APPLIED 이력은 유지하고, 새 미확정 업무 변경만 별도 열에 저장합니다.
 ALTER TABLE meeting_review_item_decisions
   ADD COLUMN expected_task_revision BIGINT,
   ADD COLUMN task_status VARCHAR(16),

@@ -16,7 +16,6 @@ CREATE TABLE workspace_invitations
   CONSTRAINT fk_workspace_invitations_invitee FOREIGN KEY (invitee_user_id) REFERENCES users (id)
 );
 
--- 중복 PENDING 초대를 DB 레벨에서 차단 (uk_transcription_sessions_note_open과 같은 partial unique 패턴)
 CREATE UNIQUE INDEX uk_workspace_invitations_pending
   ON workspace_invitations (workspace_id, invitee_user_id)
   WHERE status = 'PENDING';
