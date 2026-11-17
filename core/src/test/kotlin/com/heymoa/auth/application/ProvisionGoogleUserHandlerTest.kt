@@ -4,9 +4,11 @@ import com.heymoa.auth.application.dto.OAuth2LoginCommand
 import com.heymoa.auth.domain.AccountProvider
 import com.heymoa.shared.application.event.WorkspaceCreatedEvent
 import com.heymoa.user.application.UserRepository
+import com.heymoa.user.application.UserWriteHandler
 import com.heymoa.user.domain.User
 import com.heymoa.workspace.application.WorkspaceMemberRepository
 import com.heymoa.workspace.application.WorkspaceRepository
+import com.heymoa.workspace.application.WorkspaceWriteHandler
 import com.heymoa.workspace.domain.Workspace
 import com.heymoa.workspace.domain.WorkspaceMember
 import com.heymoa.workspace.domain.WorkspaceMemberRole
@@ -28,9 +30,8 @@ class ProvisionGoogleUserHandlerTest :
             val eventPublisher = mockk<ApplicationEventPublisher>(relaxed = true)
             val handler =
                 ProvisionGoogleUserHandler(
-                    workspaceRepository,
-                    userRepository,
-                    workspaceMemberRepository,
+                    WorkspaceWriteHandler(workspaceRepository, workspaceMemberRepository, mockk(), mockk()),
+                    UserWriteHandler(userRepository, mockk()),
                     eventPublisher,
                 )
             val command = OAuth2LoginCommand(

@@ -4,7 +4,7 @@ import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.billing.application.RecordingUsageTarget
 import com.heymoa.note.application.MeetingStarterHandler
 import com.heymoa.note.application.NoteAccessHandler
-import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.PausedMeetingFollowupRepository
 import com.heymoa.note.application.event.NoteMeetingStartedEvent
 import com.heymoa.note.domain.AutoEndStatus
@@ -21,7 +21,7 @@ import com.heymoa.transcription.application.exception.ActiveTranscriptionSession
 import com.heymoa.transcription.application.exception.MeetingAutoEndedException
 import com.heymoa.transcription.application.exception.RecorderDisconnectedException
 import com.heymoa.transcription.domain.TranscriptionSession
-import com.heymoa.user.application.UserRepository
+import com.heymoa.user.application.UserWriteHandler
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
@@ -32,7 +32,7 @@ import java.time.Clock
 @Service
 class StartTranscriptionSessionService(
     private val noteAccessHandler: NoteAccessHandler,
-    private val noteRepository: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val transcriptionSessionRepository: TranscriptionSessionRepository,
     private val clock: Clock,
     private val transcriptionProperties: TranscriptionProperties,
@@ -41,7 +41,7 @@ class StartTranscriptionSessionService(
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val transactionTemplate: TransactionTemplate,
     private val newWorkspaceMeetingStartAlert: NewWorkspaceMeetingStartAlert,
-    private val userRepository: UserRepository,
+    private val userWriter: UserWriteHandler,
     private val followups: PausedMeetingFollowupRepository,
     private val meetingStarter: MeetingStarterHandler,
     private val recordingUsage: RecordingUsagePort,
@@ -118,7 +118,7 @@ class StartTranscriptionSessionService(
             }
         }
         note.startMeetingBy(command.userId, if (meetingStarts) meetingStarter.languageOf(command.userId) else null)
-        noteRepository.save(note)
+        noteWriter.save(note)
         val session = TranscriptionSession.create(
             command.noteId,
             command.userId,
@@ -134,7 +134,7 @@ class StartTranscriptionSessionService(
             throw e
         }
         usageTarget?.let { recordingUsage.open(requireNotNull(saved.id), it) }
-        val firstRecording = userRepository.markFirstRecording(command.userId, now)
+        val firstRecording = userWriter.markFirstRecording(command.userId, now)
         val result = TranscriptionSessionResult.from(saved)
         if (meetingStarts) {
             afterCommit { newWorkspaceMeetingStartAlert(command.userId, command.noteId, note.projectId) }

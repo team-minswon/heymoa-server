@@ -11,6 +11,7 @@ import com.heymoa.agentchat.domain.ScopeRef
 import com.heymoa.agentchat.domain.ScopeRefKind
 import com.heymoa.analysis.application.ReadMeetingAnalysisFlowHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.UserEventHint
@@ -25,6 +26,7 @@ class AgentChatTurnCreationHandler(
     private val turnRepository: AgentChatTurnRepository,
     private val messageRepository: AgentChatMessageRepository,
     private val noteRepository: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val readMeetingAnalysisFlowHandler: ReadMeetingAnalysisFlowHandler,
     private val clock: Clock,
     private val hints: UserEventHints,
@@ -33,7 +35,7 @@ class AgentChatTurnCreationHandler(
 ) {
     @Transactional
     fun create(userId: String, chatId: String, message: String, scope: List<ScopeRef>): String {
-        noteRepository.lockAllForShare(scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id }.sorted())
+        noteWriter.lockAllForShare(scope.filter { it.kind == ScopeRefKind.NOTE }.map { it.id }.sorted())
         if (!agentChatRepository.lockForKeyShare(chatId)) throw AgentChatNotFoundException()
         val chat = agentChatRepository.findByIdAndUserId(chatId, userId) ?: throw AgentChatNotFoundException()
 

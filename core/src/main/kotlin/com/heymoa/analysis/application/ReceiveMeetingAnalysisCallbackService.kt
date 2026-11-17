@@ -16,6 +16,7 @@ import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.exception.InvalidNoteAgendasException
 import com.heymoa.note.application.exception.NoteNotFoundException
@@ -49,6 +50,7 @@ class ReceiveMeetingAnalysisCallbackService(
     private val responses: MeetingAnalysisResponseReadPort,
     private val changed: PublishMeetingAnalysisChangedHandler,
     private val notes: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val agendas: NoteAgendasHandler,
     private val events: ApplicationEventPublisher,
     private val clock: Clock,
@@ -181,7 +183,7 @@ class ReceiveMeetingAnalysisCallbackService(
         if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
         summary.headline?.let(::singleLine)?.takeIf { it.isNotEmpty() && note.title.isBlank() }?.let { headline ->
             note.updateTitle(headline.take(Note.MAX_TITLE_LENGTH))
-            notes.save(note)
+            noteWriter.save(note)
         }
         if (summary.settled) settleAgendas(requestId, noteId, summary)
     }

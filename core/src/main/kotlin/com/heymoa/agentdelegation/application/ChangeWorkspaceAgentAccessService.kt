@@ -3,7 +3,7 @@ package com.heymoa.agentdelegation.application
 import com.heymoa.agentdelegation.domain.AgentDelegationRevokeReason
 import com.heymoa.workspace.application.WorkspaceAccessHandler
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
-import com.heymoa.workspace.application.WorkspaceRepository
+import com.heymoa.workspace.application.WorkspaceWriteHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -13,7 +13,7 @@ import java.time.Clock
 class ChangeWorkspaceAgentAccessService(
     private val workspaceMemberChangeHandler: WorkspaceMemberChangeHandler,
     private val workspaceAccessHandler: WorkspaceAccessHandler,
-    private val workspaceRepository: WorkspaceRepository,
+    private val workspaceWriter: WorkspaceWriteHandler,
     private val delegationRepository: AgentDelegationRepository,
     private val revocation: AgentDelegationRevocationHandler,
     private val clock: Clock,
@@ -25,7 +25,7 @@ class ChangeWorkspaceAgentAccessService(
         val workspace = workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireAdmin(workspaceId, userId)
         workspace.changeAgentAccess(allowed)
-        workspaceRepository.save(workspace)
+        workspaceWriter.save(workspace)
         val revokedCount = if (allowed) 0 else revokeAll(workspaceId)
         log.info(
             "외부 에이전트 허용 변경 완료: userId={}, workspaceId={}, allowed={}, count={}",

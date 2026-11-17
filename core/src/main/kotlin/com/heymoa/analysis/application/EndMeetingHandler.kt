@@ -3,7 +3,7 @@ package com.heymoa.analysis.application
 import com.heymoa.analysis.application.exception.MeetingNotStartedException
 import com.heymoa.analysis.application.exception.MeetingRecordingException
 import com.heymoa.note.application.NoteQueryDao
-import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.domain.EndBlock
@@ -18,7 +18,7 @@ import java.time.Clock
 @Component
 class EndMeetingHandler(
     private val noteQueryDao: NoteQueryDao,
-    private val noteRepository: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val openSessionCleanupHandler: OpenTranscriptionSessionCleanupHandler,
     private val eventPublisher: ApplicationEventPublisher,
     private val clock: Clock,
@@ -36,7 +36,7 @@ class EndMeetingHandler(
         locked.endMeeting(clock.instant())
         openSessionCleanupHandler.interruptOpenSession(locked, TranscriptionSessionEndReason.MEETING_ENDED)
         // PostgreSQL timestamp 는 마이크로초까지라, 메모리의 나노초 값을 응답하면 직후 GET 과 달라집니다. DB 가 저장한 그대로 되읽은 모델을 씁니다
-        val note = noteRepository.saveAndRefresh(locked)
+        val note = noteWriter.saveAndRefresh(locked)
         val timing = noteQueryDao.findTimingSnapshotByNoteId(noteId)
         eventPublisher.publishEvent(
             NoteMeetingEndedEvent(

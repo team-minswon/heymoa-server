@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunHandler
 import com.heymoa.proposal.application.ApplyTranscriptAnalysisRunService
 import com.heymoa.proposal.application.StartTranscriptAnalysisRunHandler
@@ -203,7 +204,7 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         watch,
         input,
         autoRequest,
-        notes,
+        NoteWriteHandler(notes),
         requests,
         legacy,
         analysisProperties.copy(autoRequest = true),

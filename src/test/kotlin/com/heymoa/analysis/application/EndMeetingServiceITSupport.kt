@@ -8,6 +8,7 @@ import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.event.NoteMeetingEndedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.MeetingStatus
@@ -53,7 +54,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         com.heymoa.transcription.application.NewWorkspaceMeetingStartAlert
 
     @Autowired
-    protected lateinit var userRepository: com.heymoa.user.application.UserRepository
+    protected lateinit var userWriter: com.heymoa.user.application.UserWriteHandler
 
     @Autowired
     protected lateinit var getNoteService: GetNoteService
@@ -184,7 +185,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
 
     protected fun startService(audioIngest: AudioIngestHandler) = StartTranscriptionSessionService(
         noteAccessHandler,
-        noteRepository,
+        NoteWriteHandler(noteRepository),
         sessionRepository,
         clock,
         transcriptionProperties,
@@ -193,7 +194,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         cleanupHandler(audioIngest),
         transactionTemplate,
         newWorkspaceMeetingStartAlert,
-        userRepository,
+        userWriter,
         followupRepository,
         meetingStarterHandler,
         recordingUsage,
@@ -204,7 +205,13 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         meetingStarterHandler,
         noteParticipantHandler,
         cleanupHandler(audioIngest),
-        EndMeetingHandler(noteQueryDao, noteRepository, cleanupHandler(audioIngest), eventPublisher, clock),
+        EndMeetingHandler(
+            noteQueryDao,
+            NoteWriteHandler(noteRepository),
+            cleanupHandler(audioIngest),
+            eventPublisher,
+            clock,
+        ),
         transactionTemplate,
     )
 

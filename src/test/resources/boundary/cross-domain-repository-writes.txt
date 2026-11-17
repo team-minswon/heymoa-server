@@ -1,0 +1,3 @@
+# application 이 다른 도메인의 *Repository 에 쓰는 것 — CrossDomainRepositoryWriteRuleTest 가 읽는다. 줄이기만 하고 늘리지 않는다.
+# 형식: <소스 루트 기준 파일> <저장소> <메서드> <이유 한 단어>
+# 읽기(find·exists·count·has·is·get, 잠그는 find…ForUpdate 포함)와 공용 아웃박스는 세지 않는다. 쓰기는 소유 도메인의 Handler 를 거친다.

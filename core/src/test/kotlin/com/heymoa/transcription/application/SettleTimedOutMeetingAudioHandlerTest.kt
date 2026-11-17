@@ -1,6 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
 import com.heymoa.shared.domain.TranscriptionSessionStatus
@@ -30,11 +31,13 @@ class SettleTimedOutMeetingAudioHandlerTest :
                 every { captureOriginSamples } returns 0L
                 every { noteOffsetMs } returns null
             }
+            val notes = mockk<NoteRepository> {
+                every { findByIdForUpdate("N") } returns note
+                every { save(any()) } answers { firstArg() }
+            }
             val handler = SettleTimedOutMeetingAudioHandler(
-                mockk<NoteRepository> {
-                    every { findByIdForUpdate("N") } returns note
-                    every { save(any()) } answers { firstArg() }
-                },
+                notes,
+                NoteWriteHandler(notes),
                 mockk<TranscriptionSessionRepository> {
                     every { findByIdForUpdate("S") } returns session
                     every { save(any()) } answers { firstArg() }

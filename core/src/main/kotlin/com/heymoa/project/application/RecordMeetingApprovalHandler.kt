@@ -1,6 +1,6 @@
 package com.heymoa.project.application
 
-import com.heymoa.analysis.application.MeetingReviewRepository
+import com.heymoa.analysis.application.MeetingAnalysisWriteHandler
 import com.heymoa.analysis.domain.MeetingReview
 import com.heymoa.project.application.dto.MeetingApprovalResult
 import com.heymoa.project.domain.MeetingApproval
@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional
 class RecordMeetingApprovalHandler(
     private val projects: ProjectRepository,
     private val approvals: MeetingApprovalRepository,
-    private val reviews: MeetingReviewRepository,
+    private val analysisWriter: MeetingAnalysisWriteHandler,
     private val results: MeetingApprovalResultQueryDao,
 ) {
     @Transactional(propagation = Propagation.MANDATORY)
@@ -39,7 +39,7 @@ class RecordMeetingApprovalHandler(
         )
         write(approval.id)
         review.approve(approval.id)
-        reviews.save(review)
+        analysisWriter.saveReview(review)
         return requireNotNull(results.find(approval.id))
     }
 }

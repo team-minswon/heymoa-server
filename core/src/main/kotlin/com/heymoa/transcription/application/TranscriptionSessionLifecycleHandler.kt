@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
@@ -42,6 +43,7 @@ class TranscriptionSessionLifecycleHandler(
     private val clock: Clock,
     private val eventPublisher: ApplicationEventPublisher,
     private val noteRepository: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val audioObjectRepository: AudioObjectRepository,
     private val segmentRepository: TranscriptSegmentRepository,
     private val metrics: TranscriptionMetrics,
@@ -129,7 +131,7 @@ class TranscriptionSessionLifecycleHandler(
         sessionRepository.save(session)
         if (note.meetingStartedAt == null) {
             note.markMeetingStartedAt(sessionRepository.findEarliestStartedAt(noteId) ?: now)
-            noteRepository.save(note)
+            noteWriter.save(note)
         }
         eventPublisher.publishEvent(
             NoteRecordingStartedEvent(
@@ -226,7 +228,7 @@ class TranscriptionSessionLifecycleHandler(
         sessionRepository.save(session)
         if (audioSamples > 0) note.markAudioRetained()
         note.seal(seal)
-        noteRepository.save(note)
+        noteWriter.save(note)
         log.atLevel(if (seal == RecordingSeal.TRUNCATED) Level.WARN else Level.INFO).log(
             "전사 세션 봉인: sessionId={}, seal={}, finalChunkSeq={}, throughSeq={}, audioSamples={}, objectCount={}",
             sessionId,
@@ -256,7 +258,7 @@ class TranscriptionSessionLifecycleHandler(
         sessionRepository.save(session)
         recordingUsage.settle(sessionId, audioSamples)
         if (audioSamples > 0) note.markAudioRetained()
-        noteRepository.save(note)
+        noteWriter.save(note)
         log.info(
             "닫힌 세션의 늦은 오디오 봉인 추가 완료: sessionId={}, noteId={}, fromSeq={}, toSeq={}, " +
                 "audioSamples={}, previousAudioSamples={}, captureSpanSamples={}, meetingStatus={}",
@@ -290,7 +292,7 @@ class TranscriptionSessionLifecycleHandler(
         sessionRepository.save(session)
         usageClose.close(session)
         note.pauseMeeting()
-        noteRepository.save(note)
+        noteWriter.save(note)
         eventPublisher.publishEvent(
             NoteRecordingStoppedEvent(
                 session.noteId,
@@ -326,7 +328,7 @@ class TranscriptionSessionLifecycleHandler(
             sessionRepository.save(session)
             usageClose.close(session)
             note.pauseMeeting()
-            noteRepository.save(note)
+            noteWriter.save(note)
             if (wasActive) {
                 eventPublisher.publishEvent(
                     NoteRecordingStoppedEvent(
