@@ -14,6 +14,8 @@ data class AgentTaskFilterRequest(
     val dueMissing: Boolean = false,
     val overdue: Boolean = false,
 ) {
+    fun hasTaskConditions() = status != null || assignee != null || dueBefore != null || dueMissing || overdue
+
     fun toQuery() = GetAgentTasksService.Query(
         projectId,
         status,

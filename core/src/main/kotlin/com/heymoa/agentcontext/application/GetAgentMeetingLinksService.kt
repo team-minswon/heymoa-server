@@ -11,7 +11,9 @@ import com.heymoa.analysis.application.MeetingSummaryReader
 import com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler
 import com.heymoa.analysis.application.dto.EndedMeetingHeader
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
+import com.heymoa.analysis.application.dto.MeetingAnalysisReference
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
+import com.heymoa.analysis.application.dto.RelationsCallbackSelection
 import com.heymoa.analysis.domain.MeetingRegionStatus
 import com.heymoa.note.application.AgendaQueryDao
 import com.heymoa.note.domain.Agenda
@@ -46,26 +48,121 @@ class GetAgentMeetingLinksService(
         query: AgentMeetingLinksQuery,
     ): AgentMeetingLinks {
         val size = query.limit ?: properties.defaultLimit
-        if (size !in 1..properties.maxLimit || query.afterLinkIndex < 0 ||
-            (query.afterLinkIndex > 0 && query.requestId == null && query.summaryRequestId == null) ||
-            (query.beforeCreatedAt == null) != (query.beforeRequestId == null) ||
-            (query.phase == MeetingLinkReadPhase.LINKS && query.beforeRequestId != null) ||
-            (query.phase == MeetingLinkReadPhase.RELATIONS && query.requestId != null && query.beforeRequestId != null)
-        ) {
-            throw AgentQueryInvalidException()
-        }
+        if (isInvalid(query, size)) throw AgentQueryInvalidException()
         val source = meetings.headers(projectId, noteIds, null, null, 1, setOf(sourceNoteId)).singleOrNull()
             ?: throw AgentQueryItemNotFoundException()
+        val read = CallbackRead(sourceNoteId, query)
+        val stop = read.walkToLinks() ?: read.loadPinnedResults()
+        if (stop != null) return read.partial(source, query.afterLinkIndex, stop)
+        return select(projectId, source, noteIds, read, query, size)
+    }
+
+    private fun isInvalid(query: AgentMeetingLinksQuery, size: Int): Boolean = size !in 1..properties.maxLimit ||
+        query.afterLinkIndex < 0 ||
+        (query.afterLinkIndex > 0 && query.requestId == null && query.summaryRequestId == null) ||
+        (query.beforeCreatedAt == null) != (query.beforeRequestId == null) ||
+        (query.phase == MeetingLinkReadPhase.LINKS && query.beforeRequestId != null) ||
+        (query.phase == MeetingLinkReadPhase.RELATIONS && query.requestId != null && query.beforeRequestId != null)
+
+    private fun succeededAgenda(callbackBody: String): MeetingAgendaSummaryResult? =
+        summaries.summary(callbackBody)?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }?.agenda
+
+    private inner class CallbackRead(private val sourceNoteId: String, query: AgentMeetingLinksQuery) {
         var phase = if (query.afterLinkIndex > 0) MeetingLinkReadPhase.LINKS else query.phase
+            private set
         var requestId = query.requestId
+            private set
         var summaryId = query.summaryRequestId
-        var beforeTime = query.beforeCreatedAt
-        var beforeId = query.beforeRequestId
-        var calls = 0
-        val started = System.nanoTime()
+            private set
         var links: MeetingRelationsResult? = null
+            private set
         var summary: MeetingAgendaSummaryResult? = null
-        fun stopped(): KnowledgeTraversalStop? = when {
+            private set
+        var calls = 0
+            private set
+        private var beforeTime = query.beforeCreatedAt
+        private var beforeId = query.beforeRequestId
+        private val started = System.nanoTime()
+
+        fun walkToLinks(): KnowledgeTraversalStop? {
+            while (phase != MeetingLinkReadPhase.LINKS) {
+                stopReason()?.let { return it }
+                if (phase == MeetingLinkReadPhase.RELATIONS) readRelations() else readSummary()
+            }
+            beforeTime = null
+            beforeId = null
+            return null
+        }
+
+        fun loadPinnedResults(): KnowledgeTraversalStop? {
+            val pinnedLinks = requestId?.takeIf { links == null }
+            val pinnedSummary = summaryId?.takeIf { summary == null }
+            if (pinnedLinks == null && pinnedSummary == null) return null
+            stopReason()?.let { return it }
+            val selected = meetings.selectedCallbacks(sourceNoteId, requestId, summaryId).associateBy { it.requestId }
+            calls++
+            if (pinnedLinks != null) {
+                links = selected[pinnedLinks]?.let { reader.relations(it.body) }
+                    ?: throw AgentQueryItemNotFoundException()
+            }
+            if (pinnedSummary != null) {
+                summary = selected[pinnedSummary]?.let { succeededAgenda(it.body) }
+                    ?: throw AgentQueryItemNotFoundException()
+            }
+            return null
+        }
+
+        fun partial(source: EndedMeetingHeader, afterLinkIndex: Int, stop: KnowledgeTraversalStop) = AgentMeetingLinks(
+            sourceNoteId = sourceNoteId,
+            requestId = requestId,
+            notes = listOf(source),
+            meetingLinks = emptyList(),
+            agendaLinks = emptyList(),
+            nextLinkIndex = afterLinkIndex.takeIf { phase == MeetingLinkReadPhase.LINKS },
+            nextBeforeCreatedAt = beforeTime,
+            nextBeforeRequestId = beforeId,
+            inspectedLinks = 0,
+            callbackQueries = calls,
+            hasMore = true,
+            stopReason = stop,
+            summaryRequestId = summaryId,
+            phase = phase,
+        )
+
+        private fun readRelations() {
+            val callback = nextCallback(requestId, MeetingAnalysisRegion.RELATIONS)
+            val parsed = callback?.let { reader.relations(it.body) }
+            if (!accepts(requestId, callback, parsed)) return
+            links = parsed
+            requestId = callback?.requestId
+            phase = MeetingLinkReadPhase.SUMMARY
+        }
+
+        private fun readSummary() {
+            val callback = nextCallback(summaryId, MeetingAnalysisRegion.SUMMARY)
+            val parsed = callback?.let { succeededAgenda(it.body) }
+            if (!accepts(summaryId, callback, parsed)) return
+            summary = parsed
+            summaryId = callback?.requestId
+            phase = MeetingLinkReadPhase.LINKS
+        }
+
+        private fun nextCallback(pinned: String?, region: MeetingAnalysisRegion): RelationsCallbackSelection? =
+            meetings.relationCallback(sourceNoteId, pinned, beforeTime, beforeId, region).also { calls++ }
+
+        private fun accepts(pinned: String?, callback: RelationsCallbackSelection?, parsed: Any?): Boolean {
+            if (parsed == null && pinned != null) throw AgentQueryItemNotFoundException()
+            if (parsed == null && callback != null) {
+                beforeTime = callback.createdAt
+                beforeId = callback.requestId
+                return false
+            }
+            beforeTime = null
+            beforeId = null
+            return true
+        }
+
+        private fun stopReason(): KnowledgeTraversalStop? = when {
             calls >= properties.maxRelationQueries -> KnowledgeTraversalStop.QUERY_LIMIT
 
             calls > 0 && (System.nanoTime() - started) / 1_000_000 >= properties.maxTraversalMillis ->
@@ -73,111 +170,128 @@ class GetAgentMeetingLinksService(
 
             else -> null
         }
-        fun partial(stop: KnowledgeTraversalStop) = AgentMeetingLinks(
-            sourceNoteId, requestId, listOf(source), emptyList(), emptyList(),
-            query.afterLinkIndex.takeIf { phase == MeetingLinkReadPhase.LINKS },
-            beforeTime, beforeId, 0, calls, true, stop, summaryId, phase,
-        )
-        while (phase != MeetingLinkReadPhase.LINKS) {
-            stopped()?.let { return partial(it) }
-            val region = if (phase ==
-                MeetingLinkReadPhase.RELATIONS
-            ) {
-                MeetingAnalysisRegion.RELATIONS
-            } else {
-                MeetingAnalysisRegion.SUMMARY
-            }
-            val fixed = if (phase == MeetingLinkReadPhase.RELATIONS) requestId else summaryId
-            val callback = meetings.relationCallback(sourceNoteId, fixed, beforeTime, beforeId, region)
-            calls++
-            if (phase == MeetingLinkReadPhase.RELATIONS) {
-                val parsed = callback?.let { reader.relations(it.body) }
-                if (parsed != null || callback == null) {
-                    if (fixed != null && parsed == null) throw AgentQueryItemNotFoundException()
-                    links = parsed
-                    requestId = callback?.requestId
-                    phase = MeetingLinkReadPhase.SUMMARY
-                    beforeTime = null
-                    beforeId = null
-                    continue
-                }
-            } else {
-                val parsed = callback?.let { summaries.summary(it.body) }
-                    ?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }?.agenda
-                if (parsed != null || callback == null) {
-                    if (fixed != null && parsed == null) throw AgentQueryItemNotFoundException()
-                    summary = parsed
-                    summaryId = callback?.requestId
-                    phase = MeetingLinkReadPhase.LINKS
-                    break
-                }
-            }
-            if (fixed != null) throw AgentQueryItemNotFoundException()
-            beforeTime = callback?.createdAt
-            beforeId = callback?.requestId
-        }
-        beforeTime = null
-        beforeId = null
-        if ((requestId != null && links == null) || (summaryId != null && summary == null)) {
-            stopped()?.let { return partial(it) }
-            val selected = meetings.selectedCallbacks(sourceNoteId, requestId, summaryId).associateBy { it.requestId }
-            calls++
-            if (requestId != null && links == null) {
-                links = selected[requestId]?.let { reader.relations(it.body) }
-                    ?: throw AgentQueryItemNotFoundException()
-            }
-            if (summaryId != null && summary == null) {
-                summary = selected[summaryId]?.let { summaries.summary(it.body) }
-                    ?.takeIf { it.status == MeetingRegionStatus.SUCCEEDED }?.agenda
-                    ?: throw AgentQueryItemNotFoundException()
-            }
-        }
-        return select(projectId, source, noteIds, requestId, summaryId, links, summary, query, size, calls)
+    }
+
+    private class LinkWindow(
+        meetingList: List<MeetingRelationsResult.MeetingLink>,
+        agendaList: List<MeetingRelationsResult.AgendaLink>,
+        conflictList: List<MeetingRelationsResult.MeetingLink>,
+        private val afterLinkIndex: Int,
+        scan: Int,
+    ) {
+        val total = meetingList.size.toLong() + agendaList.size + conflictList.size
+        val end = minOf(total, afterLinkIndex.toLong() + scan).toInt()
+        val meetings = slice(meetingList, 0)
+        val agendas = slice(agendaList, meetingList.size)
+        val conflicts = slice(conflictList, meetingList.size + agendaList.size)
+        val relations = meetings + conflicts
+
+        private fun <T> slice(values: List<T>, offset: Int) = values.withIndex().asSequence()
+            .drop(maxOf(0, afterLinkIndex - offset)).take(maxOf(0, end - maxOf(afterLinkIndex, offset)))
+            .map { IndexedValue(it.index + offset, it.value) }.toList()
     }
 
     private fun select(
         projectId: String,
         source: EndedMeetingHeader,
         noteIds: Set<String>?,
-        requestId: String?,
-        summaryId: String?,
-        links: MeetingRelationsResult?,
-        summary: MeetingAgendaSummaryResult?,
+        read: CallbackRead,
         query: AgentMeetingLinksQuery,
         size: Int,
-        calls: Int,
     ): AgentMeetingLinks {
         val sourceId = source.noteId
-        val meetingsList = links?.meetingLinks.orEmpty()
-        val conflicts = links?.conflicts.orEmpty()
-        val agendaSource = if (summary?.agendaLinks != null) {
-            ReadMeetingAgendaLinksHandler.Source(checkNotNull(summaryId), checkNotNull(summary.agendaLinks), summary)
-        } else {
-            ReadMeetingAgendaLinksHandler.Source(requestId.orEmpty(), links?.agendaLinks.orEmpty())
-        }
-        val total = meetingsList.size.toLong() + agendaSource.links.size + conflicts.size
-        if (query.afterLinkIndex.toLong() > total) throw AgentQueryInvalidException()
+        val requestId = read.requestId
+        val agendaSource = agendaSourceOf(read)
         val scan = minOf(properties.maxCandidates, properties.maxNodes / 2)
-        val end = minOf(total, query.afterLinkIndex.toLong() + scan).toInt()
-        fun <T> slice(values: List<T>, offset: Int) = values.withIndex().asSequence()
-            .drop(maxOf(0, query.afterLinkIndex - offset)).take(maxOf(0, end - maxOf(query.afterLinkIndex, offset)))
-            .map { IndexedValue(it.index + offset, it.value) }.toList()
-        val meetingSlice = slice(meetingsList, 0)
-        val agendaSlice = slice(agendaSource.links, meetingsList.size)
-        val conflictSlice = slice(conflicts, meetingsList.size + agendaSource.links.size)
-        val relationSlice = meetingSlice + conflictSlice
+        val window = LinkWindow(
+            read.links?.meetingLinks.orEmpty(),
+            agendaSource.links,
+            read.links?.conflicts.orEmpty(),
+            query.afterLinkIndex,
+            scan,
+        )
+        if (query.afterLinkIndex.toLong() > window.total) throw AgentQueryInvalidException()
         val selectedIds =
-            setOf(sourceId) + relationSlice.mapNotNull { it.value.targetNoteId } +
-                agendaSlice.map { it.value.targetNoteId }
+            setOf(sourceId) + window.relations.mapNotNull { it.value.targetNoteId } +
+                window.agendas.map { it.value.targetNoteId }
         val headers = meetings.headers(projectId, noteIds, null, null, selectedIds.size, selectedIds)
         val allowed = headers.map { it.noteId }.toSet()
-        val refs = mutableMapOf<String, MutableList<com.heymoa.analysis.application.dto.MeetingAnalysisReference>>()
-        relationSlice.forEach { (_, link) ->
+        val resolveMeetingLink =
+            meetingLinkResolver(projectId, noteIds, sourceId, requestId.orEmpty(), headers, allowed, window.relations)
+        val meetingResults = window.meetings.mapNotNull { (index, link) ->
+            resolveMeetingLink(link)?.let { AgentMeetingLinks.MeetingLink(index, it) }
+        }
+        val conflictResults = window.conflicts.mapNotNull { (index, link) ->
+            resolveMeetingLink(link)?.let { AgentMeetingLinks.MeetingLink(index, it) }
+        }
+        val agendaResults = agendaLinksOf(sourceId, agendaSource, headers, allowed, window.agendas)
+
+        val positions = (
+            meetingResults.map { it.index } + agendaResults.map { it.index } +
+                conflictResults.map { it.index }
+            ).sorted()
+        val next = if (positions.size > size) positions[size - 1] + 1 else window.end
+        val kept = positions.take(size).toSet()
+        val selectedMeetings = meetingResults.filter { it.index in kept }
+        val selectedConflicts = conflictResults.filter { it.index in kept }
+        val selectedAgendaLinks = agendaResults.filter { it.index in kept }
+        val returnedNotes =
+            setOf(sourceId) +
+                (selectedMeetings + selectedConflicts).flatMap {
+                    listOfNotNull(it.link.source.noteId, it.link.target.noteId)
+                } +
+                selectedAgendaLinks.flatMap { listOf(it.link.source.noteId, it.link.target.noteId) }
+        val hasMore = next.toLong() < window.total
+        return AgentMeetingLinks(
+            sourceNoteId = sourceId,
+            requestId = requestId,
+            notes = headers.filter { it.noteId in returnedNotes },
+            meetingLinks = selectedMeetings,
+            agendaLinks = selectedAgendaLinks,
+            nextLinkIndex = next.takeIf { hasMore },
+            nextBeforeCreatedAt = null,
+            nextBeforeRequestId = null,
+            inspectedLinks = window.end - query.afterLinkIndex,
+            callbackQueries = read.calls,
+            hasMore = hasMore,
+            stopReason = when {
+                !hasMore -> KnowledgeTraversalStop.EXHAUSTED
+                scan == 0 -> KnowledgeTraversalStop.NODE_LIMIT
+                else -> KnowledgeTraversalStop.LIMIT
+            },
+            summaryRequestId = read.summaryId,
+            phase = MeetingLinkReadPhase.LINKS,
+            conflicts = selectedConflicts,
+        )
+    }
+
+    private fun agendaSourceOf(read: CallbackRead): ReadMeetingAgendaLinksHandler.Source {
+        val summary = read.summary
+        return if (summary?.agendaLinks != null) {
+            ReadMeetingAgendaLinksHandler.Source(
+                checkNotNull(read.summaryId),
+                checkNotNull(summary.agendaLinks),
+                summary,
+            )
+        } else {
+            ReadMeetingAgendaLinksHandler.Source(read.requestId.orEmpty(), read.links?.agendaLinks.orEmpty())
+        }
+    }
+
+    private fun meetingLinkResolver(
+        projectId: String,
+        noteIds: Set<String>?,
+        sourceId: String,
+        requestId: String,
+        headers: List<EndedMeetingHeader>,
+        allowed: Set<String>,
+        relations: List<IndexedValue<MeetingRelationsResult.MeetingLink>>,
+    ): (MeetingRelationsResult.MeetingLink) -> ProjectMeetingLinks.MeetingLink? {
+        val refs = mutableMapOf<String, MutableList<MeetingAnalysisReference>>()
+        relations.forEach { (_, link) ->
             refs.getOrPut(sourceId) { mutableListOf() }.add(link.source)
             val targetNoteId = link.targetNoteId
-            if (targetNoteId in
-                allowed
-            ) {
+            if (targetNoteId in allowed) {
                 link.target?.let { refs.getOrPut(checkNotNull(targetNoteId)) { mutableListOf() }.add(it) }
             }
         }
@@ -186,17 +300,17 @@ class GetAgentMeetingLinksService(
             proposals.page(noteId, true, null, null, null, ids.size, proposalIds = ids)
         }
         val revisions = meetings.findProposalRevisions(allowed, refs.values.flatten())
-        val approvedRefs = relationSlice.mapNotNull { it.value.approvedTarget }.toSet()
+        val approvedRefs = relations.mapNotNull { it.value.approvedTarget }.toSet()
         val permittedIds = knowledge.existingItemIds(projectId, approvedRefs.map { it.itemId }, noteIds)
         val approved = targets.find(projectId, approvedRefs.filter { it.itemId in permittedIds })
-        fun relation(link: MeetingRelationsResult.MeetingLink): ProjectMeetingLinks.MeetingLink? {
-            val result = ProjectMeetingLinkAssembly.connections(
+        return { link ->
+            ProjectMeetingLinkAssembly.connections(
                 headers,
                 heads,
                 listOf(
                     ProjectMeetingLinkAssembly.Source(
                         sourceId,
-                        requestId.orEmpty(),
+                        requestId,
                         MeetingRelationsResult(
                             contexts = emptyList(),
                             relations = emptyList(),
@@ -206,15 +320,17 @@ class GetAgentMeetingLinksService(
                 ),
                 approved,
                 revisions,
-            )
-            return result.meetingLinks.singleOrNull()
+            ).meetingLinks.singleOrNull()
         }
-        val meetingResults = meetingSlice.mapNotNull { (index, link) ->
-            relation(link)?.let { AgentMeetingLinks.MeetingLink(index, it) }
-        }
-        val conflictResults = conflictSlice.mapNotNull { (index, link) ->
-            relation(link)?.let { AgentMeetingLinks.MeetingLink(index, it) }
-        }
+    }
+
+    private fun agendaLinksOf(
+        sourceId: String,
+        agendaSource: ReadMeetingAgendaLinksHandler.Source,
+        headers: List<EndedMeetingHeader>,
+        allowed: Set<String>,
+        links: List<IndexedValue<MeetingRelationsResult.AgendaLink>>,
+    ): List<AgentMeetingLinks.AgendaLink> {
         val agendaIds = mutableMapOf<String, MutableSet<String>>()
         val origins = mutableSetOf<Agenda.Origin>()
         fun wanted(noteId: String, id: String?, ref: String?) {
@@ -226,14 +342,14 @@ class GetAgentMeetingLinksService(
                 origins.add(Agenda.Origin(agendaSource.requestId, ref))
             }
         }
-        agendaSlice.forEach { (_, link) ->
+        links.forEach { (_, link) ->
             wanted(sourceId, link.sourceAgendaId, link.sourceRef)
             wanted(link.targetNoteId, link.targetAgendaId, link.targetRef)
         }
         val selectedAgendas = (agendaIds.keys + sourceId).associateWith {
             agendas.references(it, agendaIds[it].orEmpty(), if (it == sourceId) origins else emptySet())
         }
-        val agendaResults = agendaSlice.mapNotNull { (index, link) ->
+        return links.mapNotNull { (index, link) ->
             agendaLinks.resolveLink(headers, selectedAgendas, sourceId, agendaSource, link)?.let {
                 AgentMeetingLinks.AgendaLink(
                     index,
@@ -244,30 +360,5 @@ class GetAgentMeetingLinksService(
                 )
             }
         }
-        val positions = (
-            meetingResults.map { it.index } + agendaResults.map { it.index } +
-                conflictResults.map { it.index }
-            ).sorted()
-        val next = if (positions.size > size) positions[size - 1] + 1 else end
-        val kept = positions.take(size).toSet()
-        val selectedMeetings = meetingResults.filter { it.index in kept }
-        val selectedConflicts = conflictResults.filter { it.index in kept }
-        val selectedAgendaLinks = agendaResults.filter { it.index in kept }
-        val returnedNotes =
-            setOf(sourceId) +
-                (selectedMeetings + selectedConflicts).flatMap {
-                    listOfNotNull(it.link.source.noteId, it.link.target.noteId)
-                } +
-                selectedAgendaLinks.flatMap { listOf(it.link.source.noteId, it.link.target.noteId) }
-        return AgentMeetingLinks(
-            sourceId, requestId, headers.filter { it.noteId in returnedNotes }, selectedMeetings, selectedAgendaLinks,
-            next.takeIf { it.toLong() < total }, null, null, end - query.afterLinkIndex, calls, next.toLong() < total,
-            when {
-                next.toLong() >= total -> KnowledgeTraversalStop.EXHAUSTED
-                scan == 0 -> KnowledgeTraversalStop.NODE_LIMIT
-                else -> KnowledgeTraversalStop.LIMIT
-            },
-            summaryId, MeetingLinkReadPhase.LINKS, selectedConflicts,
-        )
     }
 }

@@ -45,7 +45,7 @@ class DispatchAgentChatHandler(
             projectIds = scope.idsOf(ScopeRefKind.PROJECT),
             requestedBy = memberNames.requireName(workspaceId, userId),
             requestedByUserId = userId,
-            language = chats.findById(chatId)?.language?.code ?: "ko",
+            language = languageOf(chatId),
             turnId = turnId,
             toolCredentials = credentials,
             noteStates = row?.noteStates,
@@ -72,7 +72,7 @@ class DispatchAgentChatHandler(
             projectIds = claimed.scope.idsOf(ScopeRefKind.PROJECT),
             requestedBy = memberNames.requireName(claimed.workspaceId, userId),
             requestedByUserId = userId,
-            language = chats.findById(chatId)?.language?.code ?: "ko",
+            language = languageOf(chatId),
             turnId = claimed.turnId,
             toolCredentials = credentials,
             noteStates = claimed.noteStates,
@@ -95,6 +95,8 @@ class DispatchAgentChatHandler(
     } catch (_: AgentChatAiBusyException) {
         call()
     }
+
+    private fun languageOf(chatId: String) = chats.findById(chatId)?.language?.code ?: "ko"
 
     private fun seoul(at: Instant): String = at.atZone(SERVICE_ZONE).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
 
