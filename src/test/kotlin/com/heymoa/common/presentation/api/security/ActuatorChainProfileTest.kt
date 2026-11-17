@@ -8,14 +8,6 @@ import org.springframework.context.annotation.Profile
 import org.springframework.core.env.Profiles
 import org.springframework.core.env.StandardEnvironment
 
-/**
- * actuator 체인은 `@Profile` 둘로 갈려 있다 — `dev` 는 진단 넷을 인증 없이 열고 나머지는
- * `health` 만 연다. **그 표현식이 뒤집히면 운영이 `/actuator/env` 를 통째로 연다.**
- *
- * yml 검사는 이걸 못 본다. 컨텍스트를 띄우는 검사도 `test` 프로필 하나만 지나므로 못 본다.
- * 그래서 스프링의 프로필 평가기에 직접 물어본다 — 문자열 비교가 아니라 표현식 평가라
- * `!prod` 로 잘못 쓰거나 `@Profile` 을 빼먹어도 잡힌다.
- */
 class ActuatorChainProfileTest :
     DescribeSpec({
         val chains = SecurityConfig::class.java.declaredMethods

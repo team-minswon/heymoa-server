@@ -5,7 +5,6 @@ import com.heymoa.note.application.dto.NoteResult
 import com.heymoa.note.domain.MeetingStatus
 import java.time.Instant
 
-/** 에이전트용 노트 상세. 공개 [NoteResponse] 와 달리 회의 시작자와 참여자의 `email` 이 없습니다. */
 data class InternalNoteResponse(
     val noteId: String,
     val projectId: String,

@@ -8,10 +8,6 @@ import org.springframework.transaction.annotation.Transactional
 class MarkFeedbackAnswersSeenService(private val feedbackRepository: FeedbackRepository) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 내 문의 중 답변이 있고 안 읽은 것을 전부 읽음으로 한다. 멱등이다(다시 부르면 0건). 남의 문의는 건드리지 않는다.
-     * 로그에는 사용자와 개수만 싣는다 — 문의 본문·이름은 싣지 않는다.
-     */
     @Transactional
     operator fun invoke(userId: String): Int {
         val count = feedbackRepository.markAnswersSeen(userId)

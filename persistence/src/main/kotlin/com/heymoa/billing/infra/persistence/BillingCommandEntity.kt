@@ -11,7 +11,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 명령 기록은 한 번 쓰고 바뀌지 않는다. */
 @Entity
 @Table(name = "billing_commands")
 class BillingCommandEntity private constructor(

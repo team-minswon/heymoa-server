@@ -10,16 +10,10 @@ import org.springframework.security.oauth2.server.authorization.authentication.O
 import org.springframework.security.web.authentication.AuthenticationConverter
 import java.util.function.Consumer
 
-/**
- * 인가·토큰 요청의 `resource`(RFC 8707) 검사(APP-886). SAS 는 이 파라미터를 보지 않는다. 판정은
- * [AgentOAuthClientRules.isAcceptableResource] 하나이고, 여기서는 두 엔드포인트에 끼우는 모양만 맞춘다.
- *
- * **스프링 빈이 아니다.** [AgentOAuthSecurityConfig] 가 만든다.
- */
+/** SAS 는 `resource`(RFC 8707) 파라미터를 보지 않아 여기서 봅니다. 스프링 빈이 아닙니다. */
 class AgentOAuthResourceChecks(private val resource: String) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 인가 요청. redirect 검증 뒤에 두므로, 거절은 믿을 수 있는 돌아갈 주소로 `error=invalid_target` 을 보낸다. */
     val authorizationRequest = Consumer<OAuth2AuthorizationCodeRequestAuthenticationContext> { context ->
         val request = context.getAuthentication<OAuth2AuthorizationCodeRequestAuthenticationToken>()
         if (AgentOAuthClientRules.isAcceptableResource(values(request.additionalParameters[RESOURCE]), resource)) {
@@ -38,18 +32,16 @@ class AgentOAuthResourceChecks(private val resource: String) {
         throw OAuth2AuthorizationCodeRequestAuthenticationException(INVALID_TARGET, result)
     }
 
-    /** 토큰 요청. SAS 토큰 엔드포인트가 변환기의 OAuth 오류를 400 JSON 으로 돌려준다. */
     fun tokenRequest(delegate: AuthenticationConverter) = AuthenticationConverter { request ->
         delegate.convert(request)?.also {
             val values = request.getParameterValues(RESOURCE)?.toList().orEmpty()
             if (!AgentOAuthClientRules.isAcceptableResource(values, resource)) {
-                // 거절 로그는 토큰 엔드포인트 핸들러 한 곳이 남긴다
                 throw OAuth2AuthenticationException(INVALID_TARGET)
             }
         }
     }
 
-    /** SAS 는 한 번 온 파라미터를 문자열로, 여러 번 온 것을 배열로 담는다. */
+    /** SAS 는 한 번 온 파라미터를 문자열로, 여러 번 온 것을 배열로 담습니다. */
     private fun values(value: Any?): List<String> = when (value) {
         null -> emptyList()
         is Array<*> -> value.map { it.toString() }

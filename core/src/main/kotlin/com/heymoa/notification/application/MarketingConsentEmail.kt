@@ -5,7 +5,6 @@ import com.heymoa.shared.domain.Language
 import com.heymoa.shared.domain.MailKind
 import java.time.Instant
 
-/** 광고성 정보 수신 동의·철회 확인 한 통(APP-1392). 광고가 아닌 필수 안내라 `(광고)` 표기도 수신거부 링크도 없다. */
 data class MarketingConsentEmail(
     val userId: String,
     override val to: String,

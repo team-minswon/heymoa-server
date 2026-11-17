@@ -24,24 +24,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
-/**
- * 저장한 원격 거래를 우리 시도·환불과 **연결하고 분류만** 한다(APP-1561 적용 뼈대). 금전 효과(권한 지급·회수, 환불 확정, 구독 종료)는
- * 적용하지 않고 [PENDING_APPLY] 로 남긴다. 목록에 없다는 이유로 우리 기록을 실패·재청구·회수하지 않는다(이 handler 는 목록에 있는 것만 본다).
- *
- * 연결은 같은 상점의 주문 번호로만 한다(금액·시각이 비슷하다는 이유로 잇지 않는다). 결제 키가 있으면 같은 시도를 가리켜야 한다.
- *
- * | 원격 | 우리 | 분류 |
- * |---|---|---|
- * | 승인(DONE) | 같은 결제 키로 SUCCEEDED | MATCHED |
- * | 승인 | 결과 불명·진행 중·실패(승인 사실을 모름) | PENDING_APPLY `UNKNOWN_APPROVAL` |
- * | 취소(CANCELED) 전액 | 그 취소 키로 SUCCEEDED 환불 | MATCHED |
- * | 취소 전액 | 그 밖(PG 화면 직접 취소, 진행 중 환불의 결과 등) | PENDING_APPLY `UNKNOWN_CANCEL` |
- * | 연결 없음 / 키 어긋남 / 금액·통화 모순 / 부분 취소 / 같은 키 다른 내용 | | QUARANTINED, 연결한 시도는 수동 확인 |
- * | 그 밖의 상태(ABORTED 등) | | QUARANTINED `UNSUPPORTED_STATUS`(시도는 건드리지 않는다) |
- *
- * 행마다 TX 하나다. 시도에 수동 확인을 세울 때만 결제 잠금 순서(root → 시도)를 따른다 — staging 행을 쥔 채 root 를 잠그지만 수집 TX 는
- * root 를 잠그지 않아 순서가 엇갈리지 않는다.
- */
 @Component
 class ClassifyRemoteTransactionsHandler(
     private val repository: TransactionCollectionRepository,
@@ -52,8 +34,6 @@ class ClassifyRemoteTransactionsHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 분류한 행 수. */
-    // 한 행의 실패가 뒤의 행을 막지 않게 행마다 삼킨다. 실패한 행은 RECEIVED 로 남아 다음 tick 이 다시 본다
     fun classifyReceived(limit: Int, clock: Clock): Int = repository.findReceivedIds(limit).count { id ->
         runCatching { transactionTemplate.execute { classifyOne(id, clock) } == true }
             .onFailure { log.warn("원격 거래 분류 실패: remoteTransactionId={}, exception={}", id, it.javaClass.simpleName) }
@@ -101,7 +81,6 @@ class ClassifyRemoteTransactionsHandler(
                 if (refund?.status == RefundStatus.SUCCEEDED && refund.remoteTransactionKey == tx.remoteKey) {
                     Classification(MATCHED, null, refundId = refund.id)
                 } else {
-                    // 진행 중인 우리 환불이 있으면 이어 둔다. 그 환불의 결과인지 외부 취소인지는 적용 절반이 PG 상세로 가린다
                     Classification(PENDING_APPLY, UNKNOWN_CANCEL, refundId = refund?.id)
                 }
             }
@@ -112,10 +91,6 @@ class ClassifyRemoteTransactionsHandler(
         }
     }
 
-    /**
-     * 연결한 시도와 「결제 키가 다른 시도를 가리킨다(또는 시도의 결제 키가 다르다)」 여부. 잇는 열쇠는 **주문번호**다(APP-1585 — 조회·취소와
-     * 같은 열쇠, 목록 행의 결제 키는 어댑터가 정한 원격 키라 우리 결제 키와 다를 수 있다). 주문번호가 없거나 모르는 주문이면 null(미매칭).
-     */
     private fun findAttempt(staged: StagedTransaction): Pair<PaymentAttempt, Boolean>? {
         val tx = staged.transaction
         val id = tx.orderId?.let { repository.findAttemptIdByOrderId(staged.scope, it) } ?: return null
@@ -126,7 +101,6 @@ class ClassifyRemoteTransactionsHandler(
         return attempt to mismatch
     }
 
-    // 까닭은 staging 행이 갖는다. 시도의 errorCode(COMPENSATION_REQUIRED 등)는 덮지 않는다
     private fun flagManualReview(link: AttemptLink) {
         subscriptions.findByIdForUpdate(link.subscriptionId)
         val attempt = requireNotNull(attempts.findByIdForUpdate(link.attemptId))
@@ -135,7 +109,6 @@ class ClassifyRemoteTransactionsHandler(
         attempts.save(attempt)
     }
 
-    /** 같은 주문에 우리 승인과 다른 결제 키의 승인(DONE)이 PG 목록에 있다. 알림이 이 문구로 읽는다(harness/rules/logging.md). */
     private fun doubleApproval(remoteTransactionId: String, tx: RemoteTransaction, attempt: PaymentAttempt) {
         val sameOrder = tx.orderId == attempt.orderId
         if (tx.status != APPROVED || attempt.status != AttemptStatus.SUCCEEDED || !sameOrder) return

@@ -3,7 +3,6 @@ package com.heymoa.project.application.dto
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 
-/** 프로젝트의 최근 끝난 노트들과 그 사이의 회의 간 연결(APP-827)입니다. */
 data class ProjectMeetingLinks(
     val notes: List<Note>,
     val meetingLinks: List<MeetingLink>,
@@ -22,7 +21,6 @@ data class ProjectMeetingLinks(
         val target: Endpoint,
     )
 
-    /** 관계가 선택한 명제 또는 승격 항목의 정확한 판입니다. */
     data class Endpoint(
         val noteId: String?,
         val proposalId: String?,

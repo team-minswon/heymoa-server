@@ -5,11 +5,6 @@ import io.micrometer.core.instrument.Metrics
 import org.springframework.stereotype.Component
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * 삭제가 끝나지 않고 남은 것(PRO-69). 주기 스케줄러가 DB 를 읽어 값을 갈아 끼우고, 게이지는 그 값만 읽는다(지표 스레드가 DB 를 부르지
- * 않게). `deletion.workspaces.deleting` 과 그 가장 오래된 나이(초), `deletion.users.unpurged`(탈퇴했는데 개인 데이터 정리가 안
- * 끝난 사용자 수)다. 실패한 걸음은 `outbox.failed.rows`(eventType 태그)가 따로 센다.
- */
 @Component
 class DeletionMetrics {
     private val deletingWorkspaces = AtomicLong()

@@ -11,7 +11,6 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
-/** 명제 변경의 JPA 매핑이다. id 는 DB 시퀀스(IDENTITY)라 저장하면 채워지고, 도메인 모델은 `toDomain()` 으로 받는다. */
 @Entity
 @Table(name = "proposal_changes")
 class ProposalChangeEntity private constructor(

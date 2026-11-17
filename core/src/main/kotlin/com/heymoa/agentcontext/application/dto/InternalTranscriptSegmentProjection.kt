@@ -8,9 +8,8 @@ data class InternalTranscriptSegmentProjection(
     val text: String,
     val startedAtMs: Long,
     val endedAtMs: Long,
-    /** 컬럼은 `created_at` 이지만 계약상 의미는 「확정 시각」이다 (APP-451). 소비자의 배치 마감이 여기 걸린다. */
+    /** 컬럼은 `created_at` 이지만 계약상 의미는 확정 시각입니다. 소비자의 배치 마감이 여기 걸립니다. */
     val finalizedAt: Instant,
-    /** PRO-32 가 회의 뒤에 채운다. 실시간에는 항상 `null`. */
     val speakerLabel: String?,
     val assignedParticipantId: String? = null,
 )

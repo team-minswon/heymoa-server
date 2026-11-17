@@ -38,7 +38,6 @@ class MeetingAnalysisSourceQueryDaoIT(
     private val agendas: AgendaRepository,
     private val transactionManager: PlatformTransactionManager,
 ) : AbstractIntegrationTest() {
-    /** 실행 상태는 변경 수로 갈린다. 실행마다 변경 수를 따로 물으면 질의 수가 실행 수를 따라간다. */
     @Test
     fun `실행이 다섯이어도 변경 수를 실행마다 따로 묻지 않는다`() {
         val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
@@ -86,7 +85,6 @@ class MeetingAnalysisSourceQueryDaoIT(
             .containsExactlyElementsOf(written.map { requireNotNull(it.id) to it.title })
     }
 
-    /** 홀수 실행은 변경 하나와 누락, 짝수 실행은 누락만. 변경 수를 잘못 세면 상태가 뒤바뀐다. */
     private fun runs(count: Int): String {
         val f = fixtures.memberWithNote()
         val session = requireNotNull(fixtures.session(f.noteId).id)
@@ -123,7 +121,6 @@ class MeetingAnalysisSourceQueryDaoIT(
         return f.noteId
     }
 
-    /** apply 커밋 직후 발행 kick 이 스케줄러 풀에서 돈다. 그 질의가 셈에 섞이지 않게 풀이 비길 기다린다. */
     private fun awaitKicks() = await().atMost(Duration.ofSeconds(10)).until {
         taskScheduler.scheduledThreadPoolExecutor.let { it.activeCount == 0 && it.queue.isEmpty() }
     }

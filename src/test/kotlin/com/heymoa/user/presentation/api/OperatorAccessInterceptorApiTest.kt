@@ -10,10 +10,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 운영자 전용 경로를 한 곳에서 지키는지 본다(APP-1615). 운영자가 아니면 모든 운영자 경로가 본문·경로 값과 상관없이 이 서버에 없는 경로와 같은
- * 404(상태·본문)이고, 로그인하지 않으면 다른 보호 경로와 같은 401 이다.
- */
 class OperatorAccessInterceptorApiTest(private val fixtures: Fixtures, private val operators: Operators) :
     AbstractApiTest() {
     private lateinit var operator: User
@@ -70,7 +66,6 @@ class OperatorAccessInterceptorApiTest(private val fixtures: Fixtures, private v
         }
         val invalid = authed(operator).body("""{"answer":" "}""").put("/v1/admin/feedbacks/0HZX2K7M9Q4AJ/answer")
         assertThat(invalid.statusCode).isEqualTo(400)
-        // 운영자에게도 없는 경로는 없는 경로다
         assertThat(authed(operator).get("/v1/admin/no-such-thing").statusCode).isEqualTo(404)
     }
 

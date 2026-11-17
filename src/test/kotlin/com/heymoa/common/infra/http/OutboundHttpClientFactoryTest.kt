@@ -10,15 +10,8 @@ import org.springframework.http.client.ClientHttpRequestFactory
 import org.springframework.http.client.JdkClientHttpRequestFactory
 
 /**
- * 나가는 HTTP 구현을 **JDK 로 못박은 것이 실제로 먹는지** 지킵니다.
- *
- * Boot 는 request factory 를 `HttpComponents → Jetty → Reactor → JDK` 순으로 **탐지**합니다.
- * 우리는 오래 JDK 를 써 왔는데, AWS SDK 가 `apache5-client` 를 끌고 오면서 **탐지 1순위가
- * 충족됐습니다** — `application.yml` 의 `spring.http.clients.imperative.factory: jdk` 가 없으면
- * 커넥션 풀링·keep-alive·타임아웃 해석이 전부 다른 구현으로 **조용히 갈아탑니다.**
- *
- * 그래서 이 검사는 선언을 되읽는 것이 아닙니다. 두 번째 케이스가 **고정을 빼면 실제로 갈아탄다**는
- * 것을 보이므로, 첫 번째 케이스가 깨지는 날은 정말로 스택이 바뀐 날입니다 (rule `testing`).
+ * Boot 는 request factory 를 `HttpComponents → Jetty → Reactor → JDK` 순으로 탐지하고 AWS SDK 가 `apache5-client` 를 끌고 옵니다.
+ * `factory: jdk` 고정이 실제로 먹는지 지킵니다.
  */
 class OutboundHttpClientFactoryTest {
     private val runner = ApplicationContextRunner().withConfiguration(

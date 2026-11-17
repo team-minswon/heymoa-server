@@ -79,7 +79,6 @@ class MeetingAnalysisCallbackControllerApiTest(
         assertThat(flow(fixture.noteId)).isEqualTo(MeetingAnalysisFlowStatus.ANALYSIS_FAILED)
     }
 
-    /** 노트 삭제가 커밋된 뒤 늦게 도착한 콜백이 지운 노트 밑에 검토본·안건을 되살리지 않는다. */
     @Test
     fun `노트를 지운 뒤 도착한 콜백은 404 이고 검토본과 안건을 만들지 않습니다`() {
         val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)

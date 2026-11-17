@@ -37,7 +37,6 @@ class AgentChatStreamReaderIT(private val reader: AgentChatStreamReader, private
         assertThat(frames[1].data).isEqualTo("""{"delta":"안"}""")
     }
 
-    /** **배타다.** 포함이면 브라우저가 마지막으로 본 프레임을 재접속마다 한 번 더 받는다. */
     @Test
     fun `after 는 그 id 를 빼고 그 뒤부터 준다`() {
         val turnId = turnId()
@@ -88,7 +87,6 @@ class AgentChatStreamReaderIT(private val reader: AgentChatStreamReader, private
         assertThat(reader.exists(turnId)).isTrue()
     }
 
-    /** 계약 밖 엔트리 하나가 리더를 죽이면 그 턴의 나머지 프레임이 전부 안 흐른다. */
     @Test
     fun `event 나 data 가 없는 엔트리는 버리고 나머지를 준다`() {
         val turnId = turnId()
@@ -100,7 +98,6 @@ class AgentChatStreamReaderIT(private val reader: AgentChatStreamReader, private
         assertThat(reader.readAll(turnId).map { it.data }).containsExactly("""{"delta":"앞"}""", """{"delta":"뒤"}""")
     }
 
-    /** 정산·재생·펌프가 같은 엔트리를 되읽는다. 읽을 때마다 WARN 을 찍으면 한 엔트리가 줄을 계속 만든다. */
     @Test
     fun `같은 계약 밖 엔트리는 몇 번을 읽어도 WARN 한 줄이다`() {
         val turnId = turnId()
@@ -118,7 +115,6 @@ class AgentChatStreamReaderIT(private val reader: AgentChatStreamReader, private
         assertThat(appender.list.single().formattedMessage).contains("recordId=")
     }
 
-    /** 삼키지 않는다. 부르는 쪽이 자기 실패 모드로 접는다. */
     @Test
     fun `Redis 예외는 그대로 올라온다`() {
         val turnId = turnId()

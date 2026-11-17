@@ -19,7 +19,6 @@ class AudioObjectTest :
                 captureStartSamples = captureStart,
             )
 
-        /** 남은 구간을 「세션:에포크:첫 조각..끝 조각」으로. 조각 하나가 1,600샘플이다. */
         fun List<AudioObject.Retained>.chunks() = map {
             "${it.source.transcriptionSessionId}:${it.source.epoch}:" +
                 "${it.captureStartSamples / 1_600}..${it.captureEndSamples / 1_600 - 1}"
@@ -42,7 +41,6 @@ class AudioObjectTest :
                     listOf("s:1:0..19", "s:2:20..39", "s:1:40..59")
             }
 
-            // 자기도 밀려날 오브젝트가 다른 것을 통째로 밀어내면 아무도 안 가진 조각이 생긴다
             it("연쇄로 겹쳐도 모든 조각이 정확히 한 번 남는다") {
                 val e1 = obj("s", 1, 0, 29)
                 val e2 = obj("s", 2, 0, 49)
@@ -68,8 +66,6 @@ class AudioObjectTest :
             }
         }
 
-        // 잃은 소리는 브라우저가 번호를 매겨 보냈는데 S3 에 없는 것이다. 번호가 이어지는데 캡처가 뛴 자리(백그라운드로
-        // 못 잡은 시간)는 애초에 소리가 없었으니 안 센다
         describe("S3 에 없는 소리는") {
             val chunk = 1_600L
 
@@ -100,13 +96,11 @@ class AudioObjectTest :
                 AudioObject.missingSamples(emptyList(), null, 60 * chunk) shouldBe 60 * chunk
             }
 
-            // S3 가 ACK 했는데 행이 아직 없는 번호는 S3 에 있다
             it("저장이 확인된 번호까지의 빈칸은 세지 않는다") {
                 val objects = listOf(obj("s", 1, 0, 9), obj("s", 1, 20, 29))
                 AudioObject.missingSamples(objects, 0, 30 * chunk, storedThroughSeq = 19) shouldBe 0
             }
 
-            // 빈 번호가 조각 한 개인데 그 사이 캡처가 60초 뛰었으면 잃은 것은 그 조각 하나다 — 조각은 1초를 못 넘는다
             it("빈 번호 자리는 빈 조각 수만큼의 최대 길이를 넘지 않는다") {
                 val objects = listOf(obj("s", 1, 0, 0), obj("s", 1, 2, 2, captureStart = 60_100 * 16L))
                 AudioObject.missingSamples(objects, 0, 0) shouldBe CaptureContract.MAX_FRAME_BYTES / 2L

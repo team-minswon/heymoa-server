@@ -14,12 +14,6 @@ import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 import java.time.Instant
 
-/**
- * 중지 회의 리마인더(PRO-67 I17)의 제목·본문. 공통 틀 위에 그리고 선택 메일 푸터(종류 설명·회신 안내·알림 설정·수신거부)를 단다.
- * 문구는 docs PRO-67 합의안 그대로다(2026-10-22 축소: 본문 문장 없이 큰 제목·예정 줄·정보 표·버튼). 재방문 권유·효익 문구는 없다.
- * 회의 제목·워크스페이스 이름은 사용자 입력이라 HTML 은 `th:text` 가 이스케이프하고, 제목줄·평문은 [singleLine] 으로 한 줄로 접는다.
- * 문구는 메일 언어마다 한 벌이다([PausedMeetingMailText.Text], APP-1509).
- */
 @Component
 class PausedMeetingReminderEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.PAUSED_MEETING_REMINDER
@@ -61,7 +55,6 @@ class PausedMeetingReminderEmailContent(private val templateEngine: SpringTempla
         ).joinToString("\n") + "\n\n" + MailLayout.textFooter(footer(email), email.language)
     }
 
-    /** 받은편지함 미리보기. 예고한 회의는 예정 줄을 먼저 쓴다. */
     fun preheader(email: PausedMeetingReminderEmail): String {
         val t = t(email)
         val since = t.pausedSince(at(email.pausedAt, email.language))
@@ -82,7 +75,6 @@ class PausedMeetingReminderEmailContent(private val templateEngine: SpringTempla
     }
 }
 
-/** 자동 종료 안내(PRO-67 I30)의 제목·본문. 리마인더와 같은 틀·푸터다. 취소·되돌리기 링크는 두지 않는다. */
 @Component
 class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.MEETING_AUTO_END_NOTICE
@@ -106,7 +98,7 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
             email.language,
         ).apply {
             setVariable("t", t)
-            // 공통 틀(layout)의 본문 자리 이름이 `body` 라 겹치면 틀이 문장을 본문 조각으로 갈아 끼운다
+            // 공통 틀(layout)의 본문 자리 이름이 `body` 라 겹치면 틀이 문장을 본문 조각으로 갈아 끼웁니다
             setVariable("summary", t.noticeBody(email.businessDays))
             setVariable("workspaceName", email.workspaceName)
             setVariable("noteTitle", email.noteTitle)
@@ -149,12 +141,9 @@ class MeetingAutoEndNoticeEmailContent(private val templateEngine: SpringTemplat
 
 private fun at(instant: Instant, language: Language) = MailLayout.at(instant, language)
 
-/** 두 메일이 함께 쓰는 문구. */
 object PausedMeetingMailText {
-    /** 선택 메일 푸터의 종류 설명. 리마인더와 안내가 한 설정 항목이라 같은 문장이다. */
     const val KIND_NOTICE = "일시정지된 회의를 알려 드리는 HeyMoa 메일입니다."
 
-    /** 두 메일의 문구 한 벌. 숫자·제목·시각이 들어가는 문장은 함수다. 예정 줄은 시각을 묶으려고 앞뒤 글로 나눈다. */
     class Text(
         val kindNotice: String,
         val actionLabel: String,

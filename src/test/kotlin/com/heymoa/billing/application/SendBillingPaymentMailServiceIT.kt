@@ -39,10 +39,6 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/**
- * 결제 완료·환불 완료 메일(APP-1560). 의도는 승인·환불을 처음 확정하는 결과 TX 한 곳에서만 아웃박스 행으로 남고(시도·환불 하나에 한 행),
- * 결과가 롤백되면 같이 없으며, 발송이 실패해도 결제 상태는 그대로이고 아웃박스가 다시 보낸다. 받는 사람은 결제자 한 명이다.
- */
 class SendBillingPaymentMailServiceIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
@@ -89,7 +85,6 @@ class SendBillingPaymentMailServiceIT(
         assertThat(runBillingRenewalTickService(end)).isEqualTo(1)
         runBillingTickService(end + Duration.ofMinutes(1))
         val renewal = attempts.findAllByCycleId(requireNotNull(rootOf(team).currentPaidCycleId)).single()
-        // 이미 SUCCEEDED 인 시도에 같은 승인이 또 와도(복구·대사 재조회) 의도를 더 남기지 않는다
         applyChargeResultHandler.apply(
             requireNotNull(first.id),
             first.claimGeneration,
@@ -114,22 +109,18 @@ class SendBillingPaymentMailServiceIT(
         assertThat(mail.workspaceName).isEqualTo(team.name)
         assertThat(mail.billingUrl).contains("/settings/payments?").contains("utm_campaign=payment-completed")
         assertThat(mail.termsUrl).endsWith("/terms#section-13")
-        // 시험 PG 는 실제로 청구하지 않는다고 선언한다
         assertThat(mail.testPayment).isTrue()
         assertNoSecrets(mail.toString() + completedContent.render(mail).let { it.html + it.text }, paid)
     }
 
     @Test
     fun `복구 조회·거래 대사·운영자 확정 어느 길로 승인이 확정돼도 시도마다 결제 완료 의도는 하나다`() {
-        // 복구 조회
         val recovered = scenario.team()
         val lost = purchase(recovered, Charge.LOSE_RESPONSE)
         val start = Instant.now()
         recoverBillingTickService(start + Duration.ofMinutes(5))
         recoverBillingTickService(start + Duration.ofMinutes(10))
-        // 거래 대사 — 응답을 잃은 승인이 목록에 있다
         val reconciled = scenario.team()
-        // 앞 결과 불명이 건 승인 전송 보류(연속 n 번째면 n 분)가 지난 tick 으로 보낸다
         val listed = purchase(reconciled, Charge.LOSE_RESPONSE, Duration.ofMinutes(15))
         val approved = requireNotNull(pg.approvals[Effect(listed.orderId, listed.amountKrw)])
         source.add(
@@ -142,7 +133,6 @@ class SendBillingPaymentMailServiceIT(
         )
         collectTransactions()
         collectionTick()
-        // 운영자 확정 — 결과 불명으로 수동 확인이 선 시도
         val resolved = scenario.team()
         val reviewed = purchase(resolved, Charge.UNKNOWN_NO_EFFECT, Duration.ofMinutes(20))
         jdbcTemplate.update(
@@ -187,7 +177,6 @@ class SendBillingPaymentMailServiceIT(
         assertThat(sender.sent.filterIsInstance<PaymentCompletedEmail>()).isEmpty()
         assertThat(mail.to).isEqualTo(emailOf(team.adminId))
         assertThat(mail.outcome).isEqualTo(PaymentRefundedEmail.Outcome.AUTO_CANCELED)
-        // 공간을 떠난 결제자도 열 수 있게 버튼은 워크스페이스 주소가 아닌 개인 결제 내역이다
         assertThat(mail.billingUrl).contains("/settings/payments?").doesNotContain("/w/")
         assertThat(refundedContent.render(mail).let { it.html + it.text }).doesNotContain(team.workspaceId)
         assertThat(refundedContent.render(mail).text).contains("결제를 Pro 이용에 반영할 수 없어 전액 취소했습니다.")
@@ -195,7 +184,6 @@ class SendBillingPaymentMailServiceIT(
 
     @Test
     fun `문의 환불과 대사 환불은 환불마다 환불 완료 의도 하나이고 구독이 끝난 환불만 Pro 종료 문장을 싣는다`() {
-        // 문의 환불 — 지금 유료 결제라 구독이 끝난다
         val asked = scenario.team()
         val paid = purchase(asked, Charge.APPROVE)
         pg.nextCancel(Cancel.COMPLETE)
@@ -208,7 +196,6 @@ class SendBillingPaymentMailServiceIT(
             ),
         )
         runBillingTickService()
-        // 대사 환불 — 갱신 뒤 지난 결제가 상점 화면에서 취소됐다. 지금 구독은 그대로다
         val external = scenario.team()
         val old = purchase(external, Charge.APPROVE)
         val end = requireNotNull(rootOf(external).currentPeriod).end
@@ -244,7 +231,6 @@ class SendBillingPaymentMailServiceIT(
         val team = scenario.team()
         val lost = purchase(team, Charge.LOSE_RESPONSE)
         val approval = pg.approvals.values.single()
-        // 의도 행을 넣은 뒤 커밋 시점에 터지는 지연 제약 트리거 — 결과 TX 안의 모든 쓰기가 끝난 다음에 실패시킨다
         jdbcTemplate.execute(
             "CREATE FUNCTION app1560_fail() RETURNS trigger AS \$\$ BEGIN RAISE EXCEPTION 'app1560'; END \$\$ LANGUAGE plpgsql",
         )
@@ -289,7 +275,6 @@ class SendBillingPaymentMailServiceIT(
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
         assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(paid.id))).isNotNull()
 
-        // 백오프가 지난 것으로 당긴다
         jdbcTemplate.update(
             "UPDATE outbox_events SET next_attempt_at = now() - interval '1 second' WHERE id = ?",
             failed.id,
@@ -369,10 +354,6 @@ class SendBillingPaymentMailServiceIT(
             .containsExactly(unknown.id)
     }
 
-    /**
-     * APP-1623. 갱신 거절은 첫 구매 미승인 메일이 아니라 ADMIN 마다 갱신 미승인 메일이다. 본문은 유예 끝 시각을 싣고 버튼은 그 공간의 요금제 탭이다.
-     * 보내기 전에 미납 유예가 아니게 됐으면(유예가 끝남) 건너뛴다.
-     */
     @Test
     fun `결과 불명이던 갱신이 거절로 확정되면 ADMIN 마다 갱신 미승인 메일이 가고 유예가 끝난 뒤의 봉투는 건너뛴다`() {
         val team = scenario.team(admins = 2)
@@ -446,7 +427,6 @@ class SendBillingPaymentMailServiceIT(
     private fun rows(type: BillingOutboxEvent) =
         outbox.findAll().filter { it.eventType == type.name }.sortedBy { it.id }
 
-    /** 메일 값·본문에 카드 번호·빌링키·주문번호가 없다. 결제 키는 PG 영수증 주소가 싣고 있어(받는 사람이 결제자다) 보지 않는다. */
     private fun assertNoSecrets(rendered: String, attempt: PaymentAttempt) {
         val billingKeys = pg.sentCharges.map { it.billingKey.reveal() }
         assertThat(billingKeys).isNotEmpty()

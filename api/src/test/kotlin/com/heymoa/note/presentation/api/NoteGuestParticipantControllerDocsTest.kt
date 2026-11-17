@@ -74,12 +74,9 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.participants[1].guestId").value(DocsFixtures.GUEST_ID))
             .andExpect(jsonPath("$.data.participants[1].name").value(DocsFixtures.GUEST_NAME))
-            // 계정이 없다는 것이 `userId`·`email`이 비었다는 사실로 드러납니다. `doesNotExist()`를
-            // 쓰면 Spring이 null을 「없음」으로 쳐서 계약과 반대인 단언이 통과합니다.
+            // `doesNotExist()` 는 Spring 이 null 을 없음으로 쳐서 계약과 반대인 단언이 통과합니다.
             .andExpect(jsonPath("$.data.participants[1].userId").isEmpty)
             .andExpect(jsonPath("$.data.participants[1].email").isEmpty)
-            // **방금 만든 참여 기록을 짚어 준다.** 같은 이름을 막지 않으므로 목록만으로는
-            // 어느 것이 방금 만든 것인지 가릴 수 없다
             .andExpect(jsonPath("$.data.participantId").value(DocsFixtures.GUEST_PARTICIPANT_ID))
             .andDo(
                 document(
@@ -141,7 +138,6 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         performReplace()
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-            // **교체가 계정 참여자를 안 건드린다**는 것이 이 엔드포인트의 뜻입니다.
             .andExpect(jsonPath("$.data.participants[0].userId").value(DocsFixtures.MEMBER_ID))
             .andExpect(jsonPath("$.data.participants[1].guestId").value(DocsFixtures.GUEST_ID))
             .andDo(
@@ -258,8 +254,7 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         )
         .docsField(JsonFieldType.ARRAY, optional = true, example = listOf(DocsFixtures.GUEST_ID))
 
-    // 요소 타입과 maxItems를 계약에 못 박지 못한다 — REST Docs가 스칼라 배열의 요소 경로를
-    // 배열 자체로 해석해 거절한다. NoteParticipantControllerDocsTest의 userIds와 같은 제약이다.
+    // REST Docs 가 스칼라 배열의 요소 경로를 배열 자체로 해석해 거절하므로 요소 타입과 maxItems 를 계약에 못 박습니다.
     private fun guestIdsRequestField(): FieldDescriptor = fieldWithPath("guestIds")
         .description("이 회의의 임시 참여자로 둘 임시 참여자 식별자 목록(13자리 TSID). 빈 배열이면 전원 뺀다. 최대 200개")
         .docsField(JsonFieldType.ARRAY, example = listOf(DocsFixtures.GUEST_ID))
@@ -284,10 +279,8 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         expectedGuestIds = listOf(DocsFixtures.GUEST_ID),
     )
 
-    /** 만들기 응답. **방금 만든 참여 기록을 함께 짚어 준다** — 동명이인 때문에 목록만으로는 못 가린다. */
     private fun created() = CreatedNoteGuestParticipant(DocsFixtures.GUEST_PARTICIPANT_ID, participants())
 
-    /** 계정 참여자와 임시 참여자를 함께 둡니다 — 한 배열에 섞이는 것이 이 계약의 요점입니다. */
     private fun participants() = listOf(
         NoteParticipantInfo(
             participantId = DocsFixtures.PARTICIPANT_ID,
@@ -307,7 +300,6 @@ class NoteGuestParticipantControllerDocsTest : AbstractDocsTest() {
         ),
     )
 
-    /** 만들기 응답에만 있는 값. 교체(PUT)는 만드는 것이 없어 이 필드가 없습니다. */
     private fun createdParticipantField(): List<FieldDescriptor> = listOf(
         tsidField(
             "data.participantId",

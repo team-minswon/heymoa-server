@@ -34,16 +34,6 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 
-/**
- * 외부 에이전트의 검색(APP-1463). 위임 범위를 server 가 정해 ai 에 대상마다 병렬로 묻고, 걸린 것을 server 정본에서 다시 읽어
- * 거른다 — ai 색인은 사본이라 지운 노트·뒤집힌 명제·사라진 안건이 늦게 남을 수 있다. 대상끼리 순위를 섞지 않고, 한 대상이
- * 실패하면 그 대상만 [AgentSearchHits.Unavailable] 이다.
- *
- * **ai 호출은 트랜잭션 밖이다.** 범위를 읽고 커넥션을 돌려준 뒤 ai 를 기다리고, 다시 읽기는 새 읽기 트랜잭션 하나에서 한다.
- * 다시 읽기는 걸린 노트·프로젝트마다 한 번이다(대상마다 결과가 `limit` 이하).
- *
- * **범위 밖 흔적이 없다.** 범위 밖 ID 는 ai 에 넘기지 않고, ai 가 범위 밖 ID 를 내도 다시 읽기가 범위 안 ID 만 받는다.
- */
 @Service
 class SearchAgentKnowledgeService(
     private val access: WorkspaceAccessHandler,
@@ -72,7 +62,6 @@ class SearchAgentKnowledgeService(
         if (meetingIds != null) {
             val notes = meetingIds.distinct().map { meetingId ->
                 val note = scope.requireNoteWithProject(userId, workspaceId, meetingId).note
-                // 프로젝트를 같이 주면 그 프로젝트의 회의여야 한다. 아니면 없는 회의와 같다
                 if (query.projectId != null && note.projectId != query.projectId) throw NoteNotFoundException()
                 AgentNoteScope(meetingId, note.projectId, note.title)
             }
@@ -91,13 +80,11 @@ class SearchAgentKnowledgeService(
         )
     }
 
-    /** 고른 대상마다 가상 스레드 하나. 각 호출의 상한은 HTTP 읽기 시간이다. */
     private fun ask(query: AgentSearchQuery, range: Range): Found {
         val noteIds = range.notes.map { it.noteId }
         val text = query.query
         val limit = query.limit
         val calls = buildMap<AgentSearchTarget, () -> AgentSearchHits<*>> {
-            // ai 는 빈 범위를 400 으로 거절한다. 범위가 비면 묻지 않고 빈 결과다
             fun target(target: AgentSearchTarget, ids: List<String>, call: () -> AgentSearchHits<*>) {
                 if (target !in query.targets) return
                 put(target, if (ids.isEmpty()) ({ AgentSearchHits.Found(emptyList<Nothing>()) }) else call)
@@ -108,7 +95,6 @@ class SearchAgentKnowledgeService(
             target(AgentSearchTarget.KNOWLEDGE, range.projectIds) { search.knowledge(text, range.projectIds, limit) }
             target(AgentSearchTarget.MEETING_RECORD, noteIds) { search.meetingRecords(text, noteIds, limit) }
         }
-        // 가상 스레드는 MDC 를 물려받지 않는다. 요청의 requestId·userId 를 ai 호출 로그에 잇는다
         val context = MDC.getCopyOfContextMap()
         val results = Executors.newVirtualThreadPerTaskExecutor().use { executor ->
             calls.mapValues { (_, call) ->
@@ -170,11 +156,6 @@ class SearchAgentKnowledgeService(
         )
     }
 
-    /**
-     * 조각이 시작하는 발화를 찾는다. ai 는 조각의 시작 시각과 본문만 주고, 같은 시각에 시작하는 발화는 여럿일 수 있다. ai 조각은
-     * 발화를 (시작, 끝) 순으로 빈칸으로 이은 것이라 첫 발화의 본문이 조각의 앞머리다 — 그 시각의 발화 가운데 본문이 조각의
-     * 앞머리인 것을 ai 와 같은 순서로 고른다. 맞는 것이 없으면(전사가 다시 정리됨) 뺀다. 다른 발화의 ID 를 붙이지 않는다.
-     */
     private fun transcripts(hits: List<TranscriptSearchHit>): List<AgentTranscriptSearchItem> = hits.mapNotNull { hit ->
         val chunk = hit.text.trimStart()
         transcripts.findAfter(hit.noteId, hit.startMs, -1, SAME_START_SEGMENTS)
@@ -184,7 +165,6 @@ class SearchAgentKnowledgeService(
             ?.let { AgentTranscriptSearchItem(hit.noteId, it.segmentId, it.startedAtMs, hit.text) }
     }.distinctBy { it.meetingId to it.segmentId }
 
-    /** 명제의 지금 판. 뒤집힌 명제와 안건 종류는 뺀다 — 안건은 안건 대상이 낸다. */
     private fun proposals(hits: List<ProposalSearchHit>): List<AgentProposalSearchItem> {
         val alive = hits.groupBy { it.noteId }.flatMap { (noteId, group) ->
             val ids = group.map { it.proposalId }.distinct()
@@ -199,7 +179,6 @@ class SearchAgentKnowledgeService(
             }
         }.toMap()
         if (alive.isEmpty()) return emptyList()
-        // 지금 판의 인용만. 지난 판의 인용은 지금 문장의 근거가 아니다
         val evidence = proposals.findCitations(alive.keys)
             .filter { alive[it.proposalId]?.proposal?.key?.revision == it.revision }
             .groupBy({ it.proposalId }, { AgentProposalEvidence(it.segmentId, it.startedAtMs) })
@@ -208,7 +187,6 @@ class SearchAgentKnowledgeService(
         }
     }
 
-    /** 안건은 다시 정리되며 ID 가 사라질 수 있다. 아직 있는 것만. */
     private fun agendas(hits: List<AgendaSearchHit>): List<AgentAgendaSearchItem> {
         val alive = hits.groupBy { it.noteId }.flatMap { (noteId, group) ->
             val ids = group.map { it.agendaId }.distinct()
@@ -219,7 +197,6 @@ class SearchAgentKnowledgeService(
         return hits.map { it.agendaId }.distinct().mapNotNull { alive[it] }
     }
 
-    /** 지식 항목의 지금 판. 없으면 뺀다. */
     private fun knowledge(hits: List<KnowledgeSearchHit>): List<AgentKnowledgeSearchItem> {
         val alive = hits.groupBy { it.projectId }.flatMap { (projectId, group) ->
             knowledge.itemsByIds(projectId, group.map { it.itemId }.distinct(), withEvidence = false)
@@ -228,7 +205,6 @@ class SearchAgentKnowledgeService(
         return hits.map { it.itemId }.distinct().mapNotNull { alive[it] }
     }
 
-    /** 승인된 회의의 회의록 포함 항목만. `get_meeting_record` 와 같은 조립이다. */
     private fun records(hits: List<MeetingRecordSearchHit>): List<AgentMeetingRecordSearchItem> {
         val alive = hits.groupBy { it.noteId }.flatMap { (noteId, group) ->
             val review = reviews.read(noteId)
@@ -248,7 +224,6 @@ class SearchAgentKnowledgeService(
     }
 
     private companion object {
-        /** 한 시각에 시작하는 발화를 이만큼까지 본다. 그보다 많으면 뒤의 것은 이을 수 없어 빠진다. */
         const val SAME_START_SEGMENTS = 20L
     }
 

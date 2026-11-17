@@ -136,7 +136,6 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         assertThat(oneAtATime.sweep(start)).isZero()
         applyRun(earlier)
 
-        // 매 tick 직전에 그 tick 기준으로 유예가 지난 새 후보(준비 전)가 하나씩 생긴다
         val recovered = (1L..3L).sumOf { minute ->
             val tick = start.plus(Duration.ofMinutes(minute))
             endedWithUtterance(tick.minusSeconds(30))
@@ -147,11 +146,9 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         assertThat(requests.findIdsByNoteId(earlier)).hasSize(1)
     }
 
-    /** 반영 적용은 노트를 FOR UPDATE 로 잡는다. 알리려는 FOR SHARE 가 그 뒤에 줄 섰다가, 커밋된 반영을 보고 알리지 않아야 한다. */
     @Test
     fun `알리려는 잠금이 반영 커밋을 기다렸으면 준비된 것을 보고 알리지 않는다`() {
         val noteId = endedWithUtterance(overdue())
-        // 접수는 따로 커밋된다(REQUIRES_NEW). 도는 반영도 준비 전이라 점검은 알리는 쪽으로 간다
         val command =
             ApplyTranscriptAnalysisRunCommand(noteId, TSID.Factory.getTsid().toString(), 1, 1, emptyList(), emptyList())
         startRun(command)
@@ -198,7 +195,6 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         assertThat(requests.findIdsByNoteId(noteId)).hasSize(1)
     }
 
-    // 테스트 프로필은 자동 요청을 끈다. 그래서 반영 완료 계기가 요청을 만들지 않는 것이 곧 「계기를 잃은」 상태다
     private fun sweeper(
         watch: MeetingAnalysisInputWatchRepository = this.watch,
         notes: NoteRepository = this.notes,
@@ -215,7 +211,6 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         batchSize,
     )
 
-    /** 후보를 고른 직후 [hook] 을 부른다. 두 인스턴스를 경합 지점(고른 뒤 각자 처리)까지 함께 데려간다. */
     private fun afterSelection(hook: () -> Unit) = object : MeetingAnalysisInputWatchRepository by watch {
         override fun findUnrequestedEnded(
             endedAfter: Instant,
@@ -225,7 +220,6 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         ) = watch.findUnrequestedEnded(endedAfter, endedBefore, after, limit).also { hook() }
     }
 
-    /** 알리기 위한 잠금 직전에 다른 스레드에서 [hook] 을 커밋한다. 점검의 트랜잭션에 섞이지 않게 따로 돌린다. */
     private fun beforeLock(hook: () -> Unit) = object : NoteRepository by notes {
         override fun lockAllForShare(ids: Collection<String>): Set<String> {
             val executor = Executors.newSingleThreadExecutor()
@@ -238,7 +232,6 @@ class RecoverUnrequestedMeetingAnalysisHandlerIT(
         }
     }
 
-    /** 점검이 항목 실패를 삼키면 WARN 만 남는다. 경합 시험이 그 실패로 결과를 맞추지 않게 WARN 이 없음을 함께 본다. */
     private fun <T> withoutSweepFailures(block: () -> T): T {
         val logger = LoggerFactory.getLogger(RecoverUnrequestedMeetingAnalysisHandler::class.java) as LogbackLogger
         val appender = ListAppender<ILoggingEvent>().apply { start() }

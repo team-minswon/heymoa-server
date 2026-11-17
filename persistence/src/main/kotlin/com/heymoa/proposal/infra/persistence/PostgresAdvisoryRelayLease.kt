@@ -15,7 +15,6 @@ class PostgresAdvisoryRelayLease(private val entityManager: EntityManager) : Rel
     }
 
     private companion object {
-        /** 이 DB 의 다른 advisory lock 과 겹치지 않으면 된다. */
         const val RELAY_LOCK_KEY = 459L
     }
 }

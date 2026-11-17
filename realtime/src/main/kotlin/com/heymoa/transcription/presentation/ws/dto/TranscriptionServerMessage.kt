@@ -3,13 +3,7 @@ package com.heymoa.transcription.presentation.ws.dto
 import com.fasterxml.jackson.annotation.JsonInclude
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 
-/**
- * 이벤트마다 자기 필드만 싣는다.
- *
- * 평평한 클래스 하나에 `@JsonInclude(NON_NULL)` 을 거는 방식으로는 값이 `null` 인 것과 그 이벤트에 없는 것을
- * 구분할 수 없다 — `final` 의 `speakerLabel` 은 화자가 아직 없다는 뜻으로 `null` 이 나가야 하는데
- * 같은 규칙에 걸려 사라진다. web 은 `z.strictObject` 로 받아서 없으면 거절한다.
- */
+/** `@JsonInclude(NON_NULL)` 로는 `null` 과 "없음" 을 못 가르므로 이벤트마다 자기 필드만 싣습니다. web 은 `z.strictObject` 로 받습니다. */
 sealed interface TranscriptionServerMessage {
     val type: TranscriptionServerMessageType
 
@@ -59,7 +53,7 @@ sealed interface TranscriptionServerMessage {
     data class Error(
         val code: TranscriptionErrorCode,
         val message: String,
-        /** 까닭이 없는 오류에는 키가 없다(null 과 다르다). */
+        /** 까닭이 없는 오류에는 키가 없습니다(null 과 다릅니다). */
         @field:JsonInclude(JsonInclude.Include.NON_NULL) val reason: String? = null,
     ) : TranscriptionServerMessage {
         override val type = TranscriptionServerMessageType.ERROR

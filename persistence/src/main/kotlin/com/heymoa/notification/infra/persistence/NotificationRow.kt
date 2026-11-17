@@ -7,10 +7,6 @@ import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-/**
- * Querydsl 이 읽는 행이다. `@QueryProjection` 은 영속 모듈에만 있고 포트에는 [NotificationProjection] 으로 나간다.
- * 초대 쪽 열은 outer join 이라 원본이 없으면 null 이다.
- */
 data class NotificationRow @QueryProjection constructor(
     val notificationId: String,
     val type: String,
@@ -25,7 +21,6 @@ data class NotificationRow @QueryProjection constructor(
     val inviterName: String?,
     val expiresAt: Instant?,
 ) {
-    /** 조회가 아는 종류만 고르므로 [type] 변환은 실패하지 않는다. 초대 원본이 하나라도 비면 초대 정보 없이 낸다. */
     fun toProjection(): NotificationProjection = NotificationProjection(
         notificationId = notificationId,
         type = NotificationType.valueOf(type),

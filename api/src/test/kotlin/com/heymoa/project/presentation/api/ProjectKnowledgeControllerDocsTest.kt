@@ -90,7 +90,6 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
         listOf(DocsFixtures.SEGMENT_ID),
     )
 
-    /** 확장 예시의 반대쪽 끝점. **관계의 양 끝이 `items` 에 다 있어야 한다** — 소비자가 끝점이 빠진 응답을 거절한다. */
     private val endpointItem = ProjectKnowledgeItem(
         KnowledgeReference(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID, 1),
         ProposalKind.DECISION,
@@ -708,7 +707,6 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             .andExpect(status().isOk).andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
             .andExpect(jsonPath("$.data.relations[0].hop").value(1))
             .andExpect(jsonPath("$.data.truncatedAtHop").value(2))
-            // 관계의 양 끝점이 모두 items 에 있어야 한다.
             .andExpect(jsonPath("$.data.items[0].reference.itemId").value(itemId))
             .andExpect(jsonPath("$.data.items[1].reference.itemId").value(DocsFixtures.OTHER_KNOWLEDGE_ITEM_ID))
             .andDo(
@@ -877,8 +875,7 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, enumValues = ProposalKind.entries.map { it.name }),
         string("$prefix.content", "승인 내용"),
         bool("$prefix.current", "현재 유효 여부. 업무 상태와 별개"),
-        // 배열 원소 하나라도 값이 null 이면 REST Docs 가 그 경로를 없는 것으로 본다. 실제 응답에는
-        // 키가 null 로 실리므로 계약에서는 required 로 남긴다.
+        // 배열 원소 하나라도 null 이면 REST Docs 가 그 경로를 없는 것으로 봅니다. 응답에는 키가 있어 계약은 required 입니다.
         fieldWithPath("$prefix.taskStatus")
             .description("업무만 OPEN/COMPLETED/CANCELLED, 그 외 null")
             .docsField(

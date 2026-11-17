@@ -7,7 +7,6 @@ import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 import jakarta.persistence.Embedded
 
-/** 병합으로 옮겨 온 관계의 원래 끝점의 JPA 임베디드 값이다. 열이 전부 비면 엔티티에서는 null 이다. */
 @Embeddable
 data class RelationOriginColumns(
     @Embedded

@@ -43,7 +43,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 
-/** 실제 소켓으로 fake PG 어댑터의 요청 모양과 결과 분류를 본다(실제 fake 서버는 부르지 않는다). */
 class FakePgBillingProviderIT {
     private val server = MockWebServer().apply { start() }
 
@@ -85,7 +84,6 @@ class FakePgBillingProviderIT {
         assertThat(request.path).isEqualTo("/v1/billing/bk_secret")
         assertThat(request.getHeader("Authorization"))
             .isEqualTo("Basic " + Base64.getEncoder().encodeToString("test_sk_fake_a:".toByteArray()))
-        // 승인에는 멱등키가 없다(시도마다 한 번만 보낸다)
         assertThat(request.getHeader("Idempotency-Key")).isNull()
         assertThat(request.body.readUtf8())
             .isEqualTo("""{"amount":9900,"orderId":"order-1","orderName":"월 구독"}""")
@@ -199,7 +197,6 @@ class FakePgBillingProviderIT {
         server.enqueue(json(200, PAYMENT_DONE))
 
         assertThat(provider.findCharge(find())).isInstanceOf(ChargeApproved::class.java)
-        // 2026-11-11T14:59:59Z 는 KST 11일 23:59:59 — 자정 경계라 다음 날로 잡혔을 수 있다
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261111")
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/orders/order-1?payDate=20261112")
     }
@@ -234,7 +231,6 @@ class FakePgBillingProviderIT {
 
     @Test
     fun `세 날짜 모두 못 찾으면 NotFound 이고 한 날짜라도 불명이면 Unknown 이다`() {
-        // 조회 하나가 전송일·다음 날·전날 세 요청이다
         listOf(404, 404, 404, 500, 404, 404, 404, 404, 500).forEach {
             server.enqueue(
                 json(
@@ -293,7 +289,6 @@ class FakePgBillingProviderIT {
         val result = provider.cancel(cancel())
 
         assertThat(result).isEqualTo(CancelCompleted("txn_1", Instant.parse("2026-11-02T00:00:00.000Z")))
-        // 주문번호 + 원 승인 시각의 KST 날짜 + 금액. 멱등키는 없다
         val request = server.takeRequest()
         assertThat(request.path).isEqualTo("/v1/payments/orders/order-1/cancel")
         assertThat(request.getHeader("Idempotency-Key")).isNull()

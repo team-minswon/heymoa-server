@@ -90,11 +90,6 @@ class ApproveMeetingReviewControllerApiTest(
             .body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
     }
 
-    /**
-     * **`requestId` 는 조회 키가 아니라 그대로 `meeting_approvals.id` 가 된다**(`VARCHAR(13)`).
-     * 기존 행을 가리키는 `reviewId` 와 달리 클라이언트가 새로 발급하는 값이라, 형식을 여기서
-     * 안 보면 저장에서 터져 **400 이어야 할 것이 500 으로 나간다.**
-     */
     @Test
     fun `저장될 requestId 의 형식을 저장 전에 본다`() {
         request(f.user, body + ("requestId" to "0HZX2K7M9Q4ABXX")).post(path()).then().statusCode(400)

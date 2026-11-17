@@ -10,10 +10,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 회의 맥락(주제·배경)을 통째로 바꾼다. 종료된 회의는 인식에 더 쓰일 일이 없어 거절한다. 회의 중에 바꾸면 이미 열린 연결의 맥락은
- * 그대로고 **다음 연결(재연결·재개)부터** 반영된다.
- */
 @Service
 class UpdateNoteContextService(
     private val noteAccessHandler: NoteAccessHandler,

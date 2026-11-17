@@ -19,10 +19,6 @@ import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 힌트 발행은 요청 스레드를 막지 않는다 (APP-1331). Valkey 가 느리거나 죽어도 `publish` 는 곧바로 돌아오고, 큐가 차면 버리고,
- * 실패는 센다. 노트 토픽처럼 커밋 콜백에서 Valkey 를 기다리면 그동안 JDBC 커넥션이 풀에 안 돌아간다.
- */
 class ValkeyUserEventHintPublisherTest {
     private val hint = UserEventHint.NoteChanged("0HZX2K7M9Q4AH", "0HZX2K7M9Q4AF", setOf(NoteChangeAspect.ANALYSIS))
     private val metrics = UserEventStreamMetrics()
@@ -52,7 +48,6 @@ class ValkeyUserEventHintPublisherTest {
 
         MeterCapture().use { meters ->
             val started = System.nanoTime()
-            // 하나는 실행기 스레드가 물고 막히고, 둘은 큐에 들어가고, 나머지 둘은 버려진다
             repeat(5) { publisher.publish(hint) }
             val elapsed = Duration.ofNanos(System.nanoTime() - started)
 

@@ -13,7 +13,6 @@ class RecordConsentService(
     private val consentProperties: ConsentProperties,
     private val clock: Clock,
 ) {
-    /** 지금 버전에만 동의를 남긴다. 하나라도 옛 버전이면 아무것도 남기지 않는다. 같은 버전을 다시 보내면 그대로다. */
     @Transactional
     operator fun invoke(userId: String, consents: Collection<ConsentVersion>) {
         val current = consentProperties.currentVersions()

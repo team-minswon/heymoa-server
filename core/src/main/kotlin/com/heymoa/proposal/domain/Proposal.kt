@@ -4,11 +4,6 @@ import com.heymoa.shared.domain.ProposalCloseReason
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.ProposalStatus
 
-/**
- * 명제의 판 하나. 고치면 다음 판을 새로 넣고 이 행은 바뀌지 않는다.
- *
- * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `ProposalEntity` 가 한다(APP-985). [id] 는 저장 전에는 null 이다.
- */
 class Proposal private constructor(
     val id: String?,
     val key: ProposalKey,
@@ -76,7 +71,6 @@ class Proposal private constructor(
             metadata,
         )
 
-        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다 — 저장된 내용은 이미 정규화돼 있어 다시 만지지 않는다. */
         fun restore(
             id: String,
             key: ProposalKey,

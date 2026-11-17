@@ -53,10 +53,6 @@ class SonioxBranchTest :
             keepalive = TranscriptionProperties.KeepaliveProperties(Duration.ofSeconds(8), Duration.ofSeconds(60)),
         )
 
-        /**
-         * 업체 하나. 진짜 연결처럼 **보낸 것·답하지 않은 것·답한 곳을 따로 센다** — 무엇이든 오면 미답을 0 으로 되돌리고,
-         * 오류가 아닌 답이면 답한 곳을 보낸 곳까지 올린다. finish 는 즉시 끝나지 않는다: [finishAnswerAfter] 뒤에 `finished` 가 오고, null 이면 영영 안 온다.
-         */
         class FakeProvider {
             inner class Stream(val onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit) {
                 val sent = AtomicLong()
@@ -79,7 +75,6 @@ class SonioxBranchTest :
                     }
                 }
 
-                /** 오류 메시지도 「살아 있다」는 답이지만 소리를 들었다는 뜻은 아니다. */
                 fun answer(event: SonioxRealtimeTranscriptionEvent? = null) {
                     unanswered.set(0)
                     if (event !is SonioxRealtimeTranscriptionEvent.Error) answered.set(sent.get())
@@ -92,7 +87,6 @@ class SonioxBranchTest :
             @Volatile
             var failConnects = 0
 
-            /** 다음 연결이 돌아오기 전에 업체가 이 오류를 먼저 보낸다(설정을 읽자마자 거절하는 업체). */
             @Volatile
             var errorBeforeConnectReturns: SonioxRealtimeTranscriptionEvent.Error? = null
             var finishAnswerAfter: Duration? = Duration.ZERO
@@ -137,7 +131,6 @@ class SonioxBranchTest :
 
         fun SonioxBranch.frame(seq: Int) = offer(seq, seq * 1_600L, ByteArray(frameBytes))
 
-        // 줄을 들여다보는 주기만 줄인다. 백오프·시한은 [nanoTime] 을 민 만큼만 흐른다
         fun branch(
             provider: FakeProvider,
             listener: SonioxBranch.Listener = RecordingListener(),
@@ -204,7 +197,6 @@ class SonioxBranchTest :
                         branch.frame(0)
                         eventually { provider.streams.size == 1 }
                         provider.streams[0].answer(badRequest)
-                        // 줄이 비면 다시 열지 않는다. 소리가 계속 오는 상황이다
                         branch.frame(1)
                         eventually { provider.streams.size == 2 }
                         verify(exactly = 1) { provider.client.connect(any(), any(), meeting, any()) }
@@ -271,7 +263,6 @@ class SonioxBranchTest :
                     provider.streams[1].answer(badRequest)
                     eventually { listener.states == listOf(false) }
                     verify(exactly = 1) { provider.client.connect(any(), any(), meeting, any()) }
-                    // 백오프(최소 0.5초) 안이라 세 번째 연결은 아직 없다
                     provider.streams.size shouldBe 2
                 } finally {
                     branch.close(Duration.ofSeconds(3))
@@ -348,7 +339,6 @@ class SonioxBranchTest :
                     }
                 }
             }
-            // D-13. 연결 성공에서 LIVE 가 되면 무응답 먹통이 1초짜리 DEGRADED 로 사라진다
             it("다시 연 스트림이 답하기 전에는 DEGRADED 를 유지하고 첫 응답에서 LIVE 로 돌아온다") {
                 val now = AtomicLong(System.nanoTime())
                 val provider = FakeProvider().apply { failConnects = 1 }
@@ -387,7 +377,6 @@ class SonioxBranchTest :
                     val branch = branch(provider, listener, epoch = 2, nanoTime = now::get)
                     branch.start()
                     branch.frame(0)
-                    // 백오프(1초·2초)는 시계를 민 만큼만 흐른다. 붙을 때까지 조금씩 민다
                     eventually {
                         now.addAndGet(Duration.ofMillis(200).toNanos())
                         provider.streams.isNotEmpty()
@@ -414,7 +403,6 @@ class SonioxBranchTest :
                     .forEach { key -> check(lines[1].contains(key)) { "$key 가 없습니다: ${lines[1]}" } }
             }
 
-            // D-17. 에피소드마다 한 번. 재연결마다 울리면 IRM 이 같은 장애로 수십 번 부른다
             it("DEGRADED 가 60초를 넘으면 에피소드당 ERROR 를 한 줄만 남긴다") {
                 val now = AtomicLong(System.nanoTime())
                 val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
@@ -444,7 +432,7 @@ class SonioxBranchTest :
             }
         }
 
-        // 가상 스레드는 MDC 를 물려받지 않는다. 안 실으면 녹음 사고의 핵심 줄(연결 실패·갈래 멈춤)이 `| noteId="…"` 타임라인에서 빠진다
+        // 가상 스레드는 MDC 를 물려받지 않습니다
         describe("갈래가 남기는 줄은") {
             val noteId = "0HZX2K7M9Q4AN"
             val userId = "0HZX2K7M9Q4AA"
@@ -491,7 +479,6 @@ class SonioxBranchTest :
                         branch.start()
                         branch.frame(0)
                         eventually { provider.streams.size == 1 }
-                        // 콜백은 업체 클라이언트의 스레드가 부른다. 여기서는 이 시험 스레드다
                         provider.streams[0].answer(
                             SonioxRealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request"),
                         )
@@ -545,7 +532,6 @@ class SonioxBranchTest :
                 branch.close()
             }
 
-            // codex astra #10. 백오프 중 stop 이면 줄에 남은 소리가 어느 공백에도 안 들어가 화면이 침묵과 못 가렸다
             it("업체에 못 붙은 채 끝나면 줄에 남은 안 보낸 소리를 TRIM 공백으로 알린다") {
                 val provider = FakeProvider().apply { failConnects = Int.MAX_VALUE }
                 val listener = RecordingListener()
@@ -562,7 +548,6 @@ class SonioxBranchTest :
         }
 
         describe("붙어 있는데 보내기가 밀리면") {
-            // codex astra #11. 보내기가 느려도 성공하고 업체가 답하면 무응답·시간 초과 둘 다 안 걸려 줄이 끝없이 밀렸다
             it("줄이 3초를 넘는 즉시 앞을 버리고 TRIM 공백으로 알린다") {
                 val provider = FakeProvider()
                 val listener = RecordingListener()
@@ -678,7 +663,6 @@ class SonioxBranchTest :
             }
         }
 
-        // 인스턴스 합이 동시 Soniox 스트림이고 한도(10, D-19)와 견준다. 끊겨 다시 여는 동안·못 붙은 동안은 칸을 안 쓴다
         describe("동시 스트림 게이지는") {
             val name = "transcription.session.active"
 
@@ -713,8 +697,6 @@ class SonioxBranchTest :
                     branch.frame(1)
 
                     eventually { meters.gauge(name) == before }
-                    // 백오프를 넘겨 다시 여는 시도를 두 번 넘게 돌린다. 못 붙은 시도는 칸을 안 쓴다. 시도는 시계를 민 뒤의
-                    // 시각에서 다음을 잡으므로, 한 번에 몰아 밀지 않고 시도가 쌓일 때까지 밀며 기다린다
                     eventually {
                         now.addAndGet(Duration.ofSeconds(30).toNanos())
                         Int.MAX_VALUE - provider.failConnects >= 2

@@ -584,9 +584,6 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         .description("확인으로 입력한 워크스페이스 이름. 지금 이름과 앞뒤 공백만 걷고 정확히 같아야 한다(PRO-69)")
         .docsField(JsonFieldType.STRING, maxLength = 200)
 
-    // 에러 문서는 responseSchema만 AppErrorResponse로 덮어써 성공 케이스와 tag·summary·description·
-    // requestSchema를 공유한다. 오퍼레이션마다 한 곳(아래 xxxResource)에서만 선언하므로 "같은
-    // operation에서 동일 유지" 규칙이 복붙이 아니라 구조로 지켜진다.
     private fun performRename(body: String) = mockMvc.perform(
         patch(
             "/v1/workspaces/{workspaceId}/members/{userId}/display-name",

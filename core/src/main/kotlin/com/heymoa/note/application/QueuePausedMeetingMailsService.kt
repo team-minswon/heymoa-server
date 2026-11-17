@@ -18,16 +18,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/**
- * 중지 회의 메일(리마인더·자동 종료 안내)을 아웃박스에 접수한다 (PRO-67 I17·I30). 보내는 것은 큐 소비자다.
- *
- * - **DB 플래그(리마인더 생산)를 틱마다 읽는다.** 표에 행이 없으면 설정 기본값(꺼짐)이고, 시험 모드(`meeting-followup.dry-run`, 기본
- *   참)이면 아무것도 하지 않는다. 그래서 배포만으로는 접수가 일어나지 않는다.
- * - 다음 시도 시각이 온 행을 **가장 오래 기다린 행부터** 잠금 없이 읽고(틱당 상한), 행마다 트랜잭션에서 노트 → 행 순서로 잠근 뒤
- *   재판정한다. 닫을 것은 닫고, 재개 시도 중·허용 목록 밖은 보류(행을 바꾸지 않음), 수신자 영구 사유면 건너뜀으로 마감한다.
- * - 접수 표식이 [MeetingFollowupProperties.queueRetryDeadline] 보다 오래된 행(큐 재배달을 다 쓰고 DLQ 로 갔거나 사라진 메시지)은
- *   `delivery_failed` 로 마감한다.
- */
 @Service
 class QueuePausedMeetingMailsService(
     private val followups: PausedMeetingFollowupRepository,
@@ -41,11 +31,9 @@ class QueuePausedMeetingMailsService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 지난 틱에 실패한 (행, 메일, 예외). 같은 행이 같은 이유로 계속 실패하면 매 틱 찍지 않고, 성공하거나 이유가 바뀌면 다시 찍는다. */
     @Volatile
     private var lastFailures: Set<String> = emptySet()
 
-    /** 이번 틱에 접수한 메일 수. 꺼져 있으면 0 이다. */
     operator fun invoke(): Int {
         val now = clock.instant()
         val flag = flags.read()
@@ -55,7 +43,6 @@ class QueuePausedMeetingMailsService(
         FollowupMail.entries.forEach { kind ->
             followups.findStaleQueued(kind, now.minus(properties.queueRetryDeadline), properties.intakePerTick)
                 .forEach { ref -> perRow(ref, kind, failures) { expire(ref, kind, now, flag) } }
-            // 커밋이 끝난 뒤에 센다 — 커밋이 실패한 행을 접수 건수에 넣지 않는다
             followups.findDueMails(kind, now, properties.intakePerTick)
                 .forEach { ref -> if (perRow(ref, kind, failures) { queue(ref, kind, now, flag) } == true) queued++ }
         }
@@ -64,7 +51,6 @@ class QueuePausedMeetingMailsService(
         return queued
     }
 
-    /** 한 행의 실패가 틱의 나머지 행을 막지 않게 한다. 행은 그대로라 다음 틱이 다시 읽는다. 커밋까지 끝나야 [block] 의 결과를 돌려준다. */
     private fun <T> perRow(ref: FollowupRef, kind: FollowupMail, failures: MutableSet<String>, block: () -> T): T? =
         runCatching { transactionTemplate.execute { block() } }.onFailure {
             val key = "${ref.id}:$kind:${it.javaClass.simpleName}"
@@ -102,7 +88,7 @@ class QueuePausedMeetingMailsService(
             handler.settle(locked, kind, FollowupMailStatus.SKIPPED, recipient.reason, now, flag)
             return false
         }
-        // DB 정밀도(마이크로초)로 자른다. 소비자는 메시지의 표식과 행의 표식이 같을 때만 처리한다
+        // DB 정밀도(마이크로초)로 자릅니다. 소비자는 메시지의 표식과 행의 표식이 같을 때만 처리합니다
         val queuedAt = now.truncatedTo(ChronoUnit.MICROS)
         followups.update(locked.row.withMail(kind, mail.queued(queuedAt)), now)
         val event = outbox.save(
@@ -110,7 +96,6 @@ class QueuePausedMeetingMailsService(
                 eventType = eventType(kind).name,
                 aggregateId = locked.row.id,
                 groupKey = locked.row.noteId,
-                // 식별자와 접수 표식만 싣는다. 수신자·제목은 소비자가 다시 읽는다
                 payload = mapOf(NOTE_ID to locked.row.noteId, QUEUED_AT to queuedAt.toString()),
                 now = now,
             ),
@@ -118,7 +103,6 @@ class QueuePausedMeetingMailsService(
         val mailKind = PausedMeetingFollowupHandler.mailKind(kind)
         afterCommit {
             metrics.mailQueued(mailKind.name)
-            // eventId 가 이 행과 큐 메시지·소비자 로그를 잇는다
             log.info(
                 "중지 회의 메일 접수 완료: noteId={}, followupId={}, kind={}, eventId={}",
                 locked.row.noteId,

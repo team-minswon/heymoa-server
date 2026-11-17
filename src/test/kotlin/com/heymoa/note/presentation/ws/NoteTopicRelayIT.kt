@@ -10,14 +10,6 @@ import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.util.UUID
 
-/**
- * **팬아웃이 JVM 을 벗어났는지**를 본다. 2대가 되면 STOMP simple broker 의 구독자 목록이 각
- * JVM 안에만 있어서 `/topic/notes/{id}` 가 자기 JVM 에 붙은 절반에게만 닿는다 (APP-533).
- *
- * 목을 만들지 않는다 — **자가 수신은 실물이 아니면 존재조차 모른다.** 발행부터 브로커까지
- * 전 구간이 진짜다(진짜 Valkey · 진짜 리스너 · 진짜 `SimpMessagingTemplate`). 브로커로
- * 나가는 것만 [RecordingBrokerChannel] 이 인터셉터로 엿본다.
- */
 class NoteTopicRelayIT(
     private val relay: NoteTopicRelay,
     private val recorded: RecordingBrokerChannel,
@@ -44,7 +36,6 @@ class NoteTopicRelayIT(
 
         relay.publish(noteId, NoteTopicMessage.MeetingEnded())
         assertThat(recorded.awaitAtLeast(destination(noteId), 1)).isTrue()
-        // 로컬 배달을 안 지우고 **더했으면** 여기서 둘이 된다. 화면에서는 오류로 안 보인다.
         Thread.sleep(DUPLICATE_WINDOW_MILLIS)
 
         assertThat(messages(noteId)).hasSize(1)

@@ -24,7 +24,6 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 앱 안 에이전트가 사용자 이름으로 하는 화자 지정입니다. 공개 `SpeakerController` 를 거울로 옮겼고, 지정 결과로 덮어씁니다. */
 @AgentApi
 @RestController
 class InternalDiarizationAgentController(

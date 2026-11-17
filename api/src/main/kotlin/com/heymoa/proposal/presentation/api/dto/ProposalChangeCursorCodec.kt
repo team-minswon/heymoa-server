@@ -2,7 +2,7 @@ package com.heymoa.proposal.presentation.api.dto
 
 import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 
-/** wire 에서는 불투명 문자열이다. 소비자는 마지막 행의 cursor 를 다음 since 로 그대로 넘긴다. */
+/** wire 에서는 불투명 문자열입니다. 소비자는 마지막 행의 cursor 를 다음 since 로 그대로 넘깁니다. */
 object ProposalChangeCursorCodec {
     const val PATTERN = "^[A-Za-z0-9_-]{1,64}$"
 

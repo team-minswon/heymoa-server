@@ -20,10 +20,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
 class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
-    /**
-     * D-10. 끊긴 ACTIVE 세션은 워치독까지 남는다. 「열린 세션이면 녹음 중」이면 끊긴 녹음 하나가 회의 종료를
-     * 몇 분씩 막는다. 녹음자 기기가 리스를 놓았으면(15초) 누구나 끝낸다.
-     */
     @Test
     fun `녹음자 기기의 리스가 식었으면 다른 멤버가 종료한다`() {
         val fixture = fixtures.memberWithNote()
@@ -58,10 +54,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         )
     }
 
-    /**
-     * 녹음하던 서버가 S3 에 올리고 ACK 한 뒤, 행을 남기기 전에 죽었다. 워치독(60초)보다 회의 종료가 먼저 오면
-     * 종료가 봉인한다 — 행만 세면 소리 0 으로 굳고 `audioRetained=false` 라 화자 분리 잡이 영영 안 생긴다.
-     */
     @Test
     fun `리스가 식은 세션의 소리가 S3 에만 있어도 종료가 그 소리로 봉인하고 화자 분리 잡을 만든다`() {
         val fixture = fixtures.memberWithNote()
@@ -97,7 +89,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         assertThat(diarizationJobRepository.findByNoteId(noteId)).isNotNull()
     }
 
-    /** 같은 구멍이 새 시작에도 있다. 워치독보다 누가 먼저 다시 시작하면 그 시작이 버려진 세션을 봉인한다. */
     @Test
     fun `새 시작이 버려진 남의 세션을 걷을 때 S3 에만 있는 소리로 봉인한다`() {
         val fixture = fixtures.memberWithNote()
@@ -132,11 +123,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         assertThat(findNote(fixture).audioRetained).isTrue()
     }
 
-    /**
-     * docker Q8. 녹음자 망이 조용히 끊긴 사이 다른 멤버가 회의를 끝내 세션이 봉인됐다. 망이 풀리며 옛 소켓 닫힘이 쉬던 조각의
-     * 주인 확인을 이겨 detach 가 남은 소리를 올렸다 — 봉인을 안 부르는 길이다. 닫힌 뒤 들어온 행이 봉인과 종료 뒤 계기에서
-     * 빠지면 화자 분리·합본이 꼬리를 못 본다.
-     */
     @Test
     fun `회의 종료로 봉인된 뒤 detach 가 올린 꼬리를 봉인에 더하고 종료 뒤 봉인을 다시 알린다`() {
         val fixture = fixtures.memberWithNote()
@@ -169,7 +155,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         assertThat(sealedAfterEndEvents(noteId)).isEqualTo(1)
     }
 
-    /** 같은 꼬리가 죽은 서버의 줄에 있었다. 행은 다음 대조가 S3 에서 되살리고, 그 길도 봉인에 더한다. */
     @Test
     fun `회의 종료로 봉인된 뒤 S3 대조가 되살린 꼬리도 봉인에 더한다`() {
         val fixture = fixtures.memberWithNote()
@@ -191,10 +176,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         assertThat(sealedAfterEndEvents(noteId)).isEqualTo(1)
     }
 
-    /**
-     * 봉인 전(스트림 봉인 대기)에 들어온 행은 봉인을 앞당기지 않는다 — 앞당기면 분석이 스트림의 마지막 소리를 안 기다린다.
-     * 스트림이 끝내 안 오면 정산이 그 행으로 센다.
-     */
     @Test
     fun `스트림 봉인을 기다리는 세션에 들어온 행은 봉인을 앞당기지 않고 정산이 센다`() {
         val fixture = fixtures.memberWithNote()
@@ -227,10 +208,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         assertThat(lines.single()).contains("recording=true", "sessionStatus=ACTIVE", "leaseHeld=true")
     }
 
-    /**
-     * 롤링 배포에서 옛 서버는 `lease_until` 을 모르고 `last_chunk_at` 만 민다. 리스만 보면 옛 서버에서 녹음 중인 회의를
-     * 새 서버가 끝낸다 (codex 적대적 리뷰 2차 P1)
-     */
     @Test
     fun `옛 서버가 조각 시각만 밀고 있는 녹음은 다른 멤버도 종료할 수 없다`() {
         val fixture = fixtures.memberWithNote()
@@ -260,7 +237,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
         val session = startRecording(fixture)
         val sessionId = requireNotNull(session.id)
         val other = fixtures.addMember(fixture.workspace, "참여자")
-        // 스트림이 `stop` 을 받으면 봉인하고 완료한다.
         lifecycleHandler.sealAudio(sessionId, 0, 0, 16_000, cause = SealCause.STOPPED)
         lifecycleHandler.complete(sessionId, session.ownerEpoch)
 
@@ -272,7 +248,6 @@ class EndMeetingServiceSealIT : EndMeetingServiceITBase() {
             .isEqualTo(TranscriptionSessionStatus.COMPLETED)
     }
 
-    /** 녹음자 브라우저가 죽어도 회의가 갇히지 않는다 — 워치독이 버려진 세션을 닫아 노트를 PAUSED 로 돌린다. */
     @Test
     fun `녹음자가 떠나 워치독이 세션을 닫은 뒤에는 다른 멤버가 종료한다`() {
         val fixture = fixtures.memberWithNote()

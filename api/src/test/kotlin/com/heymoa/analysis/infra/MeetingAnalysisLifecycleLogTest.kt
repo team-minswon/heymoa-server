@@ -17,7 +17,6 @@ import java.time.ZoneOffset
 
 private val REQUESTED_AT = Instant.parse("2026-09-29T01:00:00Z")
 
-/** 종결 로그의 `elapsedSeconds` 는 요청 보관부터 종결까지다. 대기 SLO 의 SLI 라 LogQL 이 이 키로 뽑는다. */
 class MeetingAnalysisLifecycleLogTest :
     DescribeSpec({
         val logger = LoggerFactory.getLogger(MeetingAnalysisLifecycleLog::class.java) as Logger

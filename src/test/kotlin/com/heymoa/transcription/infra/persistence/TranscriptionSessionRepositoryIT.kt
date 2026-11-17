@@ -45,39 +45,26 @@ class TranscriptionSessionRepositoryIT(
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isZero()
     }
 
-    /**
-     * **세션 길이는 봉인된 캡처 길이다.** 벽시계 60초 중 소리가 58.75초면 1.25초가
-     * 소리 없는 자리로 남아, 전사와 합본이 서로는 맞아도 둘 다 소리와 어긋난다.
-     * 노트의 녹음 시간은 회의 축 끝(원점 + 길이의 최댓값)이다.
-     */
     @Test
     fun `봉인된 세션은 캡처 길이로, 봉인 안 된 세션은 벽시계로 센다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
-        // 벽시계 60초, 캡처 58.75초
         saveEnded(noteId, "2026-07-13T00:00:00Z", "2026-07-13T00:01:00Z", captureSpanSamples = 940_000)
-        // 봉인 전에 죽었다. 벽시계 30초
         saveEnded(noteId, "2026-07-13T00:02:00Z", "2026-07-13T00:02:30Z", noteOffsetMs = 58_750)
-        // 적재가 꺼져 0 으로 봉인됐다. 벽시계 10초
         saveEnded(noteId, "2026-07-13T00:03:00Z", "2026-07-13T00:03:10Z", captureSpanSamples = 0, noteOffsetMs = 88_750)
 
         assertThat(noteQueryDao.findTimingSnapshotByNoteId(noteId).recordedDurationMs).isEqualTo(98_750)
     }
 
-    /**
-     * D-25 의 짝 검사. 끊겨 닫힌 세션은 소리가 끊긴 뒤 리스가 식을 때까지가 그 세션의 길이다.
-     */
     @Test
     fun `워치독이 닫은 세션은 리스가 식은 자리까지를 녹음 시간에 센다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)
         val startedAt = Instant.parse("2026-07-13T00:00:00Z")
         val abandoned = TranscriptionSession.create(noteId, null, startedAt.plusSeconds(60))
         abandoned.activate(startedAt, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
-        // 소리 50초. 마지막 리스 갱신이 75초라 90초에 식었고, 워치독은 150초에 닫았다
         abandoned.attach(null, startedAt.plusSeconds(75))
         abandoned.recordAudio(800_000, 800_000)
         abandoned.interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT, startedAt.plusSeconds(150))
         sessionJpaRepository.saveAndFlush(abandoned)
-        // 사람이 멈춘 세션은 그대로 소리 길이다. 벽시계 60초, 캡처 10초
         saveEnded(
             noteId,
             "2026-07-13T00:05:00Z",

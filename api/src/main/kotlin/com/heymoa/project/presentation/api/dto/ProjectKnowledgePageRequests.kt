@@ -14,7 +14,6 @@ data class ProjectKnowledgeListRequest(
     val currentOnly: Boolean = true,
     val kind: ProposalKind? = null,
 ) {
-    /** 커서는 같은 승인 판 안에서만 뜻이 있다. */
     @AssertTrue(message = "{heymoa.knowledge.cursorNeedsRevision}")
     fun isCursorVersioned() = afterItemId == null || approvalVersion != null
 
@@ -28,7 +27,6 @@ data class ProjectKnowledgeDetailRequest(
     @field:Min(0) @field:Max(100) val relationLimit: Int = 50,
     @field:Min(0) @field:Max(100) val evidenceLimit: Int = 50,
 ) {
-    /** 커서는 같은 승인 판 안에서, 그리고 그 목록을 실제로 읽을 때만 뜻이 있다. */
     @AssertTrue(message = "{heymoa.knowledge.relationCursor}")
     fun isRelationCursorReadable() = afterRelationId == null || (approvalVersion != null && relationLimit > 0)
 

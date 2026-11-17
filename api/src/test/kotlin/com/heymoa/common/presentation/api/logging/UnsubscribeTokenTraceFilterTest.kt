@@ -9,7 +9,6 @@ import org.springframework.mock.web.MockFilterChain
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 
-/** 에이전트가 서버 스팬에 실은 `url.query` 를 수신거부 경로에서만 덮어쓰는가. 에이전트 대신 SDK 스팬을 현재 스팬으로 둔다. */
 class UnsubscribeTokenTraceFilterTest :
     DescribeSpec({
         val exporter = InMemorySpanExporter.create()

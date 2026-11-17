@@ -25,7 +25,7 @@ class CycleRepositoryIT(
     fun `기간 짝의 한쪽만 채운 cycle 은 DB 가 거절한다`(column: String) {
         val cycle = billing.cycle(billing.root())
 
-        // 「둘 다 NULL 이거나 start < end」 꼴은 한쪽이 NULL 이면 UNKNOWN 이라 통과했다
+        // 「둘 다 NULL 이거나 start < end」 꼴은 한쪽이 NULL 이면 UNKNOWN 이라 CHECK 를 통과합니다
         assertThatThrownBy { jdbcTemplate.update("UPDATE billing_cycles SET $column = now() WHERE id = ?", cycle.id) }
             .isInstanceOf(DataIntegrityViolationException::class.java)
             .rootCause().hasMessageContaining("ck_billing_cycles_")

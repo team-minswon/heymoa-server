@@ -19,10 +19,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.web.client.RestClient
 import java.time.Duration
 
-/**
- * 승인 경로 `/v1/billing/{billingKey}` 의 빌링키가 어떤 로그 줄에도 안 남는지 실제 소켓으로 본다. 빌더에는 운영 auto-config 처럼
- * 공용 경계 로그 인터셉터를 미리 걸어 두고, 어댑터가 그것을 빼고 PG 경계 로그(경로 템플릿)를 거는지 확인한다.
- */
 class BillingPgHttpLogIT {
     private val server = MockWebServer().apply { start() }
     private val registry = SimpleMeterRegistry()
@@ -42,7 +38,6 @@ class BillingPgHttpLogIT {
             metrics,
         )
         server.enqueue(MockResponse().setResponseCode(500))
-        // 응답 없음 → 타임아웃 경로의 실패 줄도 본다
         server.enqueue(MockResponse().setBody("{}").setHeadersDelay(2, java.util.concurrent.TimeUnit.SECONDS))
 
         val lines = capture(FakePgBillingProvider::class) {

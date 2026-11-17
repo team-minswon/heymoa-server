@@ -27,7 +27,6 @@ class UnsubscribeTokenCodecTest :
         fun reason(token: String, codec: UnsubscribeTokenCodec = codec()) =
             shouldThrow<InvalidUnsubscribeTokenException> { codec.read(token) }.reason
 
-        /** 코덱과 같은 방식으로 임의 payload 를 서명한다 — 서명은 맞지만 내용이 틀린 토큰을 만든다. */
         fun forge(payload: String, keyId: Int = 1, key: String = "unsubscribe-secret"): String {
             val encoder = Base64.getUrlEncoder().withoutPadding()
             val body = "$keyId.${encoder.encodeToString(payload.toByteArray())}"

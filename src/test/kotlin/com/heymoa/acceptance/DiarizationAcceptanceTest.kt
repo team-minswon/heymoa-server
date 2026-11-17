@@ -8,22 +8,11 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.notNullValue
 import org.junit.jupiter.api.Test
 
-/**
- * 전사한 발화에 **업체가 준 화자가 붙고, 사람이 거기에 이름을 다는 것**까지.
- *
- * STOMP 전사 · pyannote webhook · REST 전사문 조회 · 화자 지정 넷을 잇는다. 각각은
- * `TranscriptionStompControllerApiTest` · `PyannoteWebhookControllerApiTest` ·
- * `TranscriptControllerDocsTest` · `SpeakerControllerApiTest` 가 따로 본다.
- *
- * 여기서만 보이는 것은 **좌표가 끝까지 맞는가**다. 업체는 합본 기준 초로 주고 전사는 회의
- * 축 ms 로 사는데, 그 둘을 잇는 되짚기가 어긋나도 각각의 테스트는 전부 초록이다.
- */
 class DiarizationAcceptanceTest(
     private val 노트: NoteSteps,
     private val 전사: TranscriptionSteps,
     private val 화자: DiarizationSteps,
 ) : AbstractAcceptanceTest() {
-    /** 발화 둘을 **다른 시각에** 남긴다 — 같은 자리에 있으면 화자가 갈렸는지 알 수 없다. */
     private fun 두_사람이_말한_회의(사용자ID: com.heymoa.user.domain.User, 노트ID: String): String {
         val 세션ID = 전사.전사를_시작한다(사용자ID, 노트ID)
         전사.접속한다(사용자ID, 세션ID).use { 연결 ->
@@ -56,7 +45,6 @@ class DiarizationAcceptanceTest(
         전사.전사문을_조회한다(사용자, 노트ID)
             .statusCode(200)
             .body("data.diarization.status", equalTo("MAPPED"))
-            // 업체가 준 초가 회의 축 ms 로 되짚어져 각자의 발화에 붙었나
             .body("data.segments[0].speakerLabel", equalTo("A"))
             .body("data.segments[1].speakerLabel", equalTo("B"))
             .body("data.diarization.speakers.size()", equalTo(2))
@@ -65,7 +53,6 @@ class DiarizationAcceptanceTest(
             .body("data.diarization.speakers.find { it.label == 'A' }.confirmed", equalTo(false))
     }
 
-    /** 사람이 이름을 달면 전사문에 그 이름이 실린다. 여기까지 와야 화자 분리가 쓸모가 된다. */
     @Test
     fun `화자에 참석자를 연결하면 전사문에 이름이 실린다`() {
         val (사용자, 노트ID) = 노트.회의_노트를_준비한다("기록자", "assign@example.com")

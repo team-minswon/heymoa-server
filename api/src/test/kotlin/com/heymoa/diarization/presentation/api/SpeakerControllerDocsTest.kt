@@ -49,10 +49,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var unassignSegmentSpeakerService: UnassignSegmentSpeakerService
 
-    /**
-     * 라벨 지정과 같은 검증인데 **계약에는 안 실려 있었다.** 열쇠 셋 중 둘 이상을 보내면
-     * 400 인데, 그 응답을 계약에서 확인할 방법이 없으면 클라이언트가 코드를 열어 봐야 한다.
-     */
     @Test
     @WithMockMember
     fun `발화 지정에 대상 열쇠를 둘 보내면 거절한다`() {
@@ -107,7 +103,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 이 이슈가 존재하는 이유 — 계정 없는 사람은 `userId` 로는 원리적으로 못 가리킨다. */
     @Test
     @WithMockMember
     fun `계정 없는 임시 참여자를 화자에 붙인다`() {
@@ -123,20 +118,10 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.GUEST_PARTICIPANT_ID))
-            // **임시 참여자도 이름이 나온다.** 조인을 빼먹으면 여기가 null 이 되어
-            // 「이름 안 붙임」과 화면에서 섞인다.
             .andExpect(jsonPath("$.data.speakers[0].assignedName").value(DocsFixtures.GUEST_NAME))
             .andExpect(jsonPath("$.data.speakers[0].confirmed").value(true))
     }
 
-    /**
-     * **계정으로 가리키는 길이 계약에 있다는 것을 지킨다.**
-     *
-     * 화자 후보가 워크스페이스 멤버 전원으로 넓어지면서 필요해졌다 — 아직 참여자가 아닌
-     * 멤버에게는 가리킬 참여 기록이 **없다.** 서버가 같은 요청 안에서 참여자로 넣는다.
-     *
-     * 겸용 필드였던 시절의 잔재가 아니다. 뗄 필드가 아니라 남을 필드다.
-     */
     @Test
     @WithMockMember
     fun `계정으로 가리켜도 화자가 연결된다`() {
@@ -151,8 +136,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assign("""{"userId":"${DocsFixtures.MEMBER_ID}"}""")
             .andExpect(status().isOk)
-            // **요청은 계정으로 가리켜도 응답은 참여 기록으로 답한다.** 요청의 `userId` 는
-            // 남았고(아직 참여자가 아닌 멤버를 가리키는 열쇠다) 응답 쪽만 정리했다(APP-496).
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").value(DocsFixtures.PARTICIPANT_ID))
     }
 
@@ -174,15 +157,12 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        // 서로 다른 사람을 가리키면 서버가 고를 근거가 없다. 골라 버리면 화면이 본 것과
-        // 저장된 것이 조용히 달라지므로 서비스에 닿기 전에 막는다.
         verify(exactly = 0) { assignNoteSpeakerService(any(), any(), any(), any()) }
     }
 
     @Test
     @WithMockMember
     fun `참석자 아님으로 확정한다`() {
-        // **셋 다 `null` 은 「모르겠다」가 아니다.** 미결정은 이 API 를 아직 안 부른 상태다
         every {
             assignNoteSpeakerService(
                 userId = DocsFixtures.MEMBER_ID,
@@ -194,8 +174,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assign("""{"participantId":null}""")
             .andExpect(status().isOk)
-            // `doesNotExist()` 를 쓰면 안 된다 — Spring 이 `null` 을 「없음」으로 쳐서
-            // **계약과 반대인 단언이 통과한다.** 실제 payload 에는 키가 있고 값이 null 이다.
+            // `doesNotExist()` 는 Spring 이 null 을 없음으로 쳐서 계약과 반대인 단언이 통과합니다. payload 에는 키가 있고 값이 null 입니다.
             .andExpect(jsonPath("$.data.speakers[0].assignedParticipantId").isEmpty)
             .andExpect(jsonPath("$.data.speakers[0].confirmed").value(true))
     }
@@ -219,7 +198,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `이 회의의 참석자가 아닌 사람은 연결할 수 없다`() {
-        // 403 과 가르는 이유는 **사용자가 할 일이 다르기 때문**이다
         every { assignNoteSpeakerService(any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
@@ -232,8 +210,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 ),
             )
     }
-
-    // ── 발화 단위 지정 ───────────────────────────────────────────────────────────
 
     @Test
     @WithMockMember
@@ -266,10 +242,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /**
-     * **`null` 의 뜻이 라벨 지정과 다르다.** 저쪽 `null` 은 「참석자 중에 없다」로 사람이
-     * 확정한 값이지만, 여기서는 「이 발화는 다시 라벨의 지정을 따른다」는 해제다.
-     */
     @Test
     @WithMockMember
     fun `개별 지정을 해제하면 다시 라벨을 따른다`() {
@@ -283,8 +255,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assignSegment("""{"participantId":null}""")
             .andExpect(status().isOk)
-            // `doesNotExist()` 를 쓰면 Spring 이 `null` 을 「없음」으로 쳐서 계약과 반대인
-            // 단언이 통과한다. 실제 payload 에는 키가 있고 값이 null 이다.
+            // `doesNotExist()` 는 Spring 이 null 을 없음으로 쳐서 계약과 반대인 단언이 통과합니다.
             .andExpect(jsonPath("$.data.assignedParticipantId").isEmpty)
     }
 
@@ -307,10 +278,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /**
-     * 화면은 라벨이 붙은 줄에만 이 메뉴를 띄운다. 라벨 없는 줄에 지정을 저장하면
-     * **화면에서 다시 지울 방법이 없는 행**이 남는다.
-     */
     @Test
     @WithMockMember
     fun `화자가 나뉘지 않은 발화에는 붙일 수 없다`() {
@@ -334,7 +301,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
             .content(body),
     )
 
-    /** 403 과 가르는 이유는 **사용자가 할 일이 다르기 때문**이다. */
     @Test
     @WithMockMember
     fun `이 회의의 참석자가 아닌 사람은 발화에 붙일 수 없다`() {
@@ -427,8 +393,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 "둘 이상을 함께 보내면 거절한다. 응답은 갱신된 화자 목록 전체다. " +
                 "이 화자에 달린 발화 단위 지정은 함께 지워진다 - 「모든 발화에 적용」이 말 그대로가 되도록.",
         )
-        // 요청 스키마에 이름을 준다. 안 주면 생성기가 경로 해시로 이름을 지어
-        // (`v1-notes-noteId-speakers-label-647408416`) 계약을 읽는 쪽이 그 이름으로 타입을 만든다.
+        // 이름을 안 주면 restdocs-api-spec 이 경로 해시로 스키마 이름을 지어냅니다.
         .requestSchema(Schema("AssignSpeakerRequest"))
         .responseSchema(Schema(schema))
 
@@ -438,11 +403,6 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
         .description("정규화된 화자 라벨")
         .docsParameter(example = LABEL, pattern = "^[A-Z0-9]{1,8}$")
 
-    /**
-     * **요청은 `contractRequired` 를 안 붙인다.** 응답은 서버가 두 키를 늘 내보내므로 계약이
-     * required 지만, 요청은 **셋 중 하나만 보내는 것이 정상**이다 — 둘 다 없으면 「참석자 중에
-     * 없다」다. required 로 못 박으면 계약이 그 요청을 거짓으로 만든다.
-     */
     private fun targetFields(prefix: String = ""): List<FieldDescriptor> = listOf(
         tsidField(
             "${prefix}participantId",

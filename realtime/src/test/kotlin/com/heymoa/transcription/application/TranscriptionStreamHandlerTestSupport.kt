@@ -76,20 +76,14 @@ internal infix fun Duration.shouldBeLessThan(other: Duration) {
     check(this < other) { "$this 가 $other 보다 작아야 합니다." }
 }
 
-/**
- * 스트림 핸들러 시험이 나눠 쓰는 뼈대. 본문 람다의 `this` 가 이 클래스라 `sessionId`·`fixture()`·`eventually` 를
- * 파일마다 지역으로 다시 두지 않고 그대로 부른다.
- */
 internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStreamHandlerSpec.() -> Unit) :
     DescribeSpec() {
     val userId = "0HZX2K7M9Q4AA"
 
-    // 테스트마다 다른 세션이다. 앞 테스트의 부착 스레드가 늦게 남긴 줄·호출이 뒤 테스트의 것으로 안 잡힌다
     var sessionId = TSID.fast().toString()
     val noteId = "0HZX2K7M9Q4AN"
     val frameBytes = 3_200
 
-    /** 이 테스트 세션의 줄. 세션을 안 싣는 줄은 핸들러 하나의 줄이라 그대로 둔다. */
     fun LogCapture.of(event: String, level: Level? = null): List<String> =
         lines(event, level).filter { "sessionId=" !in it || "sessionId=$sessionId" in it }
 
@@ -102,18 +96,14 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         check(condition()) { "조건이 ${timeout.toMillis()}ms 안에 참이 되지 않았습니다." }
     }
 
-    /** [thread] 가 [type] 의 [method] 에 들어갈 때까지. 다른 스레드가 그 자리에서 기다리는 동안 일어날 일을 시험할 때 쓴다. */
     fun awaitInside(thread: Thread, type: kotlin.reflect.KClass<*>, method: String) = eventually {
         thread.stackTrace.any { it.className == type.java.name && it.methodName == method }
     }
 
-    // 주기만 줄인다. 시한은 운영 값 그대로라 시한을 넘기는 시험만 제 시한을 줄여 넣는다
     val periodsShortened = TranscriptionWaits(poll = Duration.ofMillis(10), uploadRetry = Duration.ofMillis(100))
 
-    // 드레인 시한. 시한을 보는 시험만 줄인다
     val drainWithin = Duration.ofSeconds(60)
 
-    // 드레인이 발화 끝을 안 기다린다. 발화 끝을 보지 않는 드레인 시험이 쓴다
     val noEndpointWait = periodsShortened.copy(drainEndpoint = Duration.ZERO)
 
     fun properties(
@@ -207,7 +197,6 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         every { lifecycle.complete(sessionId, any()) } returns CompleteResult.COMPLETED
         every { lifecycle.interrupt(any(), any(), any()) } returns true
         every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT
-        // 두 스트림 겹치기(APP-728)는 시험이 켤 때만. 안 열리면 드레인은 한 스트림으로 넘긴다
         every { handover.openHandover(any(), any()) } returns false
         every { handover.closeHandover(any(), any(), any(), any(), any()) } returns true
         every { handover.handoverAccepted(any(), any()) } returns true
@@ -218,7 +207,6 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         every { handover.markHandoverAlive(any(), any()) } just Runs
         every { handover.handoverFromStalledMs(any(), any()) } returns null
         every { handover.lastTranscribed(any(), any()) } returns null
-        // 행의 조건부 UPDATE 처럼 먼저 적은 값이 이기고, 진 쪽은 이긴 값을 돌려받는다
         val storedOrigin = java.util.concurrent.atomic.AtomicReference<Long?>()
         every { lifecycle.fixCaptureOrigin(sessionId, any()) } answers {
             storedOrigin.updateAndGet { it ?: secondArg() }!!
@@ -235,7 +223,6 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             true
         }
         every { client.connect(any(), any(), any(), capture(onProvider)) } returns connection
-        // 진짜 업체처럼 finish 에 곧바로 답한다. 안 답하면 끊긴 부착마다 3초를 기다린다
         every { connection.finish() } answers { onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished) }
         every { persistence(any()) } answers {
             val command = firstArg<PersistTranscriptSegmentCommand>()

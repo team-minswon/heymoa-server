@@ -32,11 +32,10 @@ class AcceptWorkspaceInvitationByTokenService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    // EXPIRED 전이를 커밋하면서 409를 던지기 위해 noRollbackFor
+    // EXPIRED 전이를 커밋하면서 409를 던지려고 noRollbackFor 를 둡니다
     @Transactional(noRollbackFor = [InvitationExpiredException::class])
     operator fun invoke(token: String, userId: String): WorkspaceInvitationResult {
         val digest = invitationTokenCodec.digest(token)
-        // 워크스페이스 락을 먼저 잡는다(PRO-69) — id 경로와 같은 이유다
         val workspaceId = workspaceInvitationRepository.findWorkspaceIdByTokenDigest(digest)
             ?: throw InvitationNotFoundException()
         if (memberChange.lock(workspaceId).isDeleting) throw WorkspaceNotFoundException()
@@ -45,26 +44,21 @@ class AcceptWorkspaceInvitationByTokenService(
             ?: throw InvitationNotFoundException()
         invitationPendingHandler.require(invitation, clock.instant())
         val user = userRepository.findById(userId) ?: throw UserNotFoundException()
-        // inviteeEmail은 엔티티가 정규화해 두었다 — 유저 입력인 이쪽만 같은 규칙으로 맞춘다
         if (WorkspaceInvitation.normalizeEmail(user.email) != invitation.inviteeEmail) {
             throw InvitationEmailMismatchException()
         }
-        // 생성과 수락이 경합하면 이미 멤버에게 PENDING 초대가 남을 수 있다 — 락 뒤 읽기로 409
         if (workspaceMemberRepository.findByWorkspaceIdAndUserId(invitation.workspaceId, userId) != null) {
             throw AlreadyWorkspaceMemberException()
         }
         if (invitation.inviteeUserId == null) {
-            // 미가입자 초대 — 가입 후 첫 수락 시점에 유저를 연결한다
             invitation.assignInvitee(userId)
         }
         workspaceMemberRepository.save(
             WorkspaceMember.create(workspaceId = invitation.workspaceId, userId = userId, role = invitation.role),
         )
         invitation.accept()
-        // 초대 대상 연결과 수락 두 변경을 한 번에 저장한다
         val accepted = workspaceInvitationRepository.save(invitation)
         afterCommit { metrics.accepted() }
-        // 새 워크스페이스를 구독하게 하고, 초대 알림의 상태를 다시 읽게 한다
         hints.publishAfterCommit(UserEventHint.MembershipChanged(userId, invitation.workspaceId))
         hints.publishAfterCommit(UserEventHint.NotificationsChanged(userId))
 

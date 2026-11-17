@@ -10,11 +10,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/**
- * apply 요청 한 건의 JPA 매핑이다. 규칙은 도메인 모델 [TranscriptAnalysisRun] 이 갖는다.
- *
- * 행을 처음 넣는 것은 `ON CONFLICT DO NOTHING` 네이티브 INSERT(`insertIfAbsent`)라 이 엔티티는 읽고 종결·발행 값을 반영하는 데만 쓴다.
- */
 @Entity
 @Table(name = "transcript_analysis_runs")
 class TranscriptAnalysisRunEntity private constructor(
@@ -47,7 +42,6 @@ class TranscriptAnalysisRunEntity private constructor(
     var publishedAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. `updatable = false` 인 열은 처음 저장할 때만 쓰인다. */
     fun reflect(run: TranscriptAnalysisRun) {
         rejectionReason = run.rejectionReason
         completedAt = run.completedAt

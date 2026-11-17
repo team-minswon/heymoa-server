@@ -31,7 +31,6 @@ class RequestMeetingAnalysisServiceIT(
         val result = service(f.userId, f.noteId)
 
         assertThat(requests.findLatestByNoteId(f.noteId)?.id).isEqualTo(result.requestId)
-        // **요청을 보낸 뒤**의 상태다. 화면이 이 값을 스스로 정하지 않게 서버가 싣는다.
         assertThat(result.flowStatus).isEqualTo(MeetingAnalysisFlowStatus.ANALYZING)
         val event = outboxEvents.findAll().single()
         assertThat(event.eventType).isEqualTo("MEETING_ANALYSIS_REQUESTED")
@@ -52,10 +51,6 @@ class RequestMeetingAnalysisServiceIT(
         assertThat(outboxEvents.findAll().map { it.aggregateId }).containsExactly(result.requestId)
     }
 
-    /**
-     * 거절의 근거는 **흐름 상태 하나**다. 전에는 「시작자가 아니다」가 하나 더 있었는데, 그래서
-     * 분석이 실패한 회의를 시작자 말고는 아무도 다시 돌릴 수 없었다.
-     */
     @Test
     fun `검토 가능한 노트의 재요청은 누가 하든 거절한다`() {
         val f = endedMeeting()

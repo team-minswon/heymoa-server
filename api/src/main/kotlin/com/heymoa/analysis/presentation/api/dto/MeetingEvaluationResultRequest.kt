@@ -18,7 +18,6 @@ data class MeetingEvaluationResultRequest(
     @AssertTrue
     fun isUnavailableReasonPresentOrAbsent() = unavailableReason?.isBlank() != true
 
-    /** 관찰이 없으면 평가 불가 이유가 있어야 하고, 관찰이 있으면 이유가 없어야 한다. */
     @JsonIgnore
     @AssertTrue
     fun isObservationsConsistent() = observations.isEmpty() == (unavailableReason != null)

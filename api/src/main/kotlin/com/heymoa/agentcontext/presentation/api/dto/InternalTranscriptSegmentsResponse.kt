@@ -13,7 +13,7 @@ data class InternalTranscriptSegmentsResponse(
         val segmentId: String,
         val sequence: Long,
         val text: String,
-        /** 회의 축 좌표다. 정렬 기준으로 쓰지 않는다 — 재연결 drain 때문에 `sequence`와 어긋날 수 있다. */
+        /** 정렬 기준으로 쓰지 않습니다. 재연결 drain 때문에 `sequence` 와 어긋날 수 있습니다. */
         val startedAtMs: Long,
         val endedAtMs: Long,
         val finalizedAt: Instant,

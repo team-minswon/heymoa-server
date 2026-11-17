@@ -21,10 +21,6 @@ import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-/**
- * payload 는 heymoa-ai 가 보낸 것이라 서버가 값을 통제하지 못한다. 우리가 public edge 라 여기서 안
- * 거르면 그대로 굳어 공개 응답에 실린다 — 계약을 벗어난 형태에서 무엇이 버려지고 무엇이 통과하는지를 못박는다.
- */
 class AgentChatEventParserTest :
     DescribeSpec({
         val parser = AgentChatEventParser(jacksonObjectMapper())
@@ -52,7 +48,6 @@ class AgentChatEventParserTest :
 
         describe("생각 문장") {
             it("문자열이면 원문 그대로 돌려준다") {
-                // 다듬으면 선으로 흐른 문장과 굳은 행이 달라져 문장 경계가 바뀐다.
                 thinkingText("""{"text":"첫 단계 "}""") shouldBe "첫 단계 "
             }
 
@@ -82,7 +77,6 @@ class AgentChatEventParserTest :
             }
 
             it("제목은 안 굳힌다") {
-                // 조회할 때 재검증이 지금 제목으로 덮는다. 여기 굳히면 아무도 안 읽는 스냅샷이 남는다.
                 refs("""{"refs":[{"kind":"note","id":"$noteId","title":"옛 제목"}]}""")
                     .single().title shouldBe null
             }
@@ -185,8 +179,6 @@ class AgentChatEventParserTest :
 
         describe("버린 것을 남긴다") {
             it("항목을 버리면 WARN 이 남는다") {
-                // 이것이 넓힘의 유일한 알림이라, 조용히 비우면 없어진 것과 애초에 없던 것이
-                // 화면에서 같아 보인다.
                 refs("""{"refs":[{"kind":"note","id":"x"}]}""")
 
                 appender.list.single().level shouldBe Level.WARN
@@ -199,7 +191,6 @@ class AgentChatEventParserTest :
             }
 
             it("로그에 payload 원문을 안 싣는다") {
-                // 사용자 콘텐츠와 식별자 원문이 로그로 새면 안 된다.
                 refs("""{"refs":[{"kind":"note","id":"secret-looking-id"}]}""")
 
                 appender.list.single().formattedMessage shouldNotContain "secret-looking-id"
@@ -247,7 +238,6 @@ class AgentChatEventParserTest :
             }
 
             it("ai 가 내는 모든 승인 카드 예시가 빠짐없이 그대로 읽힌다") {
-                // docs `contracts/examples/approval-cards.json` 의 사본이다. ai·web 이 같은 파일로 생성·렌더를 맞춘다
                 val mapper = jacksonObjectMapper()
                 val examples = mapper.readTree(
                     checkNotNull(javaClass.getResource("/contracts/approval-cards.json")).readText(),
@@ -305,7 +295,6 @@ class AgentChatEventParserTest :
         }
     })
 
-/** 직렬화된 카드에서 값이 없는 칸을 지운다. 계약은 없는 칸을 생략하고 server 응답 객체는 null 로 둔다. */
 private fun withoutNulls(node: JsonNode): JsonNode = when (node) {
     is ObjectNode -> node.deepCopy().also { copy ->
         node.propertyNames().forEach { name ->

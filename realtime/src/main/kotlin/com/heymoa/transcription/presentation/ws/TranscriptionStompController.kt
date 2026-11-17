@@ -36,13 +36,7 @@ class TranscriptionStompController(
     private val log = LoggerFactory.getLogger(javaClass)
     private val connections = ConcurrentHashMap<String, Connection>()
 
-    /**
-     * 붙는다. 같은 사용자가 같은 세션에 다시 붙으면 새 쪽이 이기고 옛 소켓은 `superseded` 를 받고 닫힌다.
-     *
-     * `clientInstanceId` 는 이 SEND 프레임의 헤더다. 다른 기기가 녹음 중인지 가르는 데만 쓴다.
-     * `resendFromSeq` 는 브라우저가 아직 들고 있는 가장 앞 번호다. 그 앞은 브라우저가 이미 지웠다.
-     * `reconnectReason`·`disconnectedMs`·`pendingChunks` 는 로그에만 싣는다. 신뢰 경계라 여기서 거른다.
-     */
+    /** `resendFromSeq` 는 브라우저가 아직 들고 있는 가장 앞 번호이고 그 앞은 브라우저가 지웠습니다. `reconnectReason`·`disconnectedMs`·`pendingChunks` 는 로그에만 씁니다. */
     @MessageMapping("/transcription-sessions/{sessionId}/connect")
     fun connect(
         @DestinationVariable sessionId: String,
@@ -104,12 +98,10 @@ class TranscriptionStompController(
                     exception,
                 )
             }
-            // 거절과 장애를 가른다. 거절을 장애 코드로 내면 화면이 원리적으로 안 되는 재연결을 돈다
             send(connection, errorFor(exception))
         }
     }
 
-    /** 못 믿을 값은 버린다. 이유가 모르는 값이면 [ReconnectReason.UNKNOWN] 이라 로그에 원문이 안 실린다. */
     private fun reconnectReport(
         reason: String?,
         disconnectedMs: String?,
@@ -133,7 +125,6 @@ class TranscriptionStompController(
             "이 녹음을 시작한 기기에서만 조작할 수 있습니다.",
         )
 
-        // 끊긴 사이 남이 회의를 끝냈다. 화면이 「회의가 끝나 이 기기에 남은 소리를 올리지 못했어요」를 말한다
         is MeetingAlreadyEndedException -> TranscriptionStreamEvent.Error(
             TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
             "회의가 끝나 이 녹음을 더 받을 수 없습니다.",
@@ -146,8 +137,6 @@ class TranscriptionStompController(
             TranscriptionStreamEvent.Reason.SESSION_CLOSED,
         )
 
-        // 노트 접근이 막힌 경우도 여기다. 무엇이 없는지는 말하지 않는다 — 존재를 숨기는
-        // REST 쪽 판단과 같다. 화면에게 필요한 것은 「재시도해도 같다」 하나다.
         is BaseException -> TranscriptionStreamEvent.Error(
             TranscriptionStreamEvent.Code.SESSION_NOT_CONNECTABLE,
             "연결할 수 있는 전사 세션이 아닙니다.",
@@ -159,16 +148,6 @@ class TranscriptionStompController(
         )
     }
 
-    /**
-     * 조각이 자기 자리를 싣는다.
-     *
-     * ```
-     * chunkSeq        몇 번째인가   번호가 유실 판정의 유일한 근거다
-     * captureSamples  언제인가      백그라운드로 못 잡은 20초는 번호로 안 보인다
-     * ```
-     *
-     * RTP 가 시퀀스와 타임스탬프를 둘 다 싣는 것과 같은 이유다.
-     */
     @MessageMapping("/transcription-sessions/{sessionId}/audio")
     fun audio(
         @DestinationVariable sessionId: String,
@@ -198,12 +177,7 @@ class TranscriptionStompController(
         }
     }
 
-    /**
-     * 종료는 이것 하나이고, 브라우저가 보낸
-     * 마지막 조각 번호를 함께 싣는다. 서버가 받은 것과 대조해 봉인을 가른다.
-     *
-     * 하나도 못 보냈으면 `-1` 이다.
-     */
+    /** 브라우저가 보낸 마지막 조각 번호를 싣습니다. 하나도 못 보냈으면 `-1` 입니다. */
     @MessageMapping("/transcription-sessions/{sessionId}/stop")
     fun stop(
         @DestinationVariable sessionId: String,
@@ -215,10 +189,6 @@ class TranscriptionStompController(
         }
     }
 
-    /**
-     * 둘 다 있고 둘 다 수를 이룰 때만 받는다. 하나만 있으면 좌표가 반쪽이라 그 조각은
-     * 어디에도 못 꽂는다 — 조용히 받아 두면 오브젝트가 엉뚱한 자리에 앉는다.
-     */
     private fun parsePosition(chunkSeq: String?, captureSamples: String?): Pair<Int, Long>? {
         val seq = chunkSeq?.toIntOrNull() ?: return null
         val samples = captureSamples?.toLongOrNull() ?: return null
@@ -270,7 +240,6 @@ class TranscriptionStompController(
         )
     }
 
-    /** `type` 은 web 이 싣지만 서버는 destination 으로 이미 안다. 받아만 두고 안 쓴다. */
     data class StopCommand(val type: String? = null, val finalChunkSeq: Int = NO_CHUNK_SENT)
 
     private inner class SocketSink(private val connection: Connection) : TranscriptionAttachmentSink {
@@ -295,16 +264,12 @@ class TranscriptionStompController(
         private const val DISCONNECTED_MS_HEADER = "disconnectedMs"
         private const val PENDING_CHUNKS_HEADER = "pendingChunks"
 
-        /** DB 열 폭. */
         private const val CLIENT_INSTANCE_ID_MAX_LENGTH = 64
 
-        /** 하루. 그보다 긴 끊김은 이 세션에 다시 붙을 수 없으니 거짓이다. */
         private const val MAX_DISCONNECTED_MS = 86_400_000L
 
-        /** 브라우저 버퍼 5분 30초가 100ms 조각으로 3,300개다. 넉넉히 둔다. */
         private const val MAX_PENDING_CHUNKS = 100_000
 
-        /** 조각을 하나도 못 보냈다. 봉인이 이 값으로 「보낸 것이 없다」를 안다. */
         const val NO_CHUNK_SENT = -1
     }
 }

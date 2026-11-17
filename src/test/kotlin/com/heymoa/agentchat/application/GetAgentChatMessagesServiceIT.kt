@@ -54,13 +54,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(messages[1].content).isEqualTo("답변")
     }
 
-    /**
-     * ★ **모든 행이 자기 턴을 든다.**
-     *
-     * 진행 중인 턴의 `TOOL`·`THINKING` 행은 히스토리와 스트림 백로그 **양쪽에서** 온다.
-     * 화면은 이 값으로 두 벌을 접는데, `toolEvent` 에 `toolCallId` 가 없어 **대신 쓸
-     * 열쇠가 없다** — 안 실으면 같은 도구 카드가 두 개 그려진다.
-     */
     @Test
     fun `메시지가 자기를 만든 턴을 든다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -74,7 +67,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(messages[1].role).isEqualTo(AgentChatMessageRole.THINKING)
     }
 
-    /** 턴을 지워도 대화 기록은 남는다(`ON DELETE SET NULL`). 옛 행은 null 이다. */
     @Test
     fun `턴이 없는 옛 행은 turnId 가 null 이다`() {
         val f = fixtures.memberWithNote()
@@ -111,10 +103,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(toolEvent.url).isNull()
     }
 
-    /**
-     * 저장된 제목이 아니라 **읽을 때의 제목**이 온다. JSONB 는 대화가 진행되던 시점의 값을 들고
-     * 있고, 그것을 그대로 보여주면 이름이 바뀐 회의록이 옛 이름으로 남는다.
-     */
     @Test
     fun `범위 제목은 조회 시점에 다시 붙는다`() {
         val f = fixtures.memberWithNote()
@@ -127,10 +115,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(service(f.userId, chatId).messages.single().scope.single().title).isEqualTo("이름이 바뀐 회의")
     }
 
-    /**
-     * cascade 사슬이 끊긴 자리다. 회의록을 지워도 대화는 남고, 죽은 id 는 **읽을 때** 빈 제목이
-     * 된다. 삭제와 권한 상실을 같은 값으로 접는다 — 갈라 표시하면 「거기 무언가 있었다」가 샌다.
-     */
     @Test
     fun `지워진 회의록은 제목이 빈 채로 온다`() {
         val f = fixtures.memberWithNote()
@@ -142,16 +126,10 @@ class GetAgentChatMessagesServiceIT(
         noteStore.flush()
 
         val scope = service(f.userId, chatId).messages.single().scope
-        // 항목 자체는 안 사라진다 — 그때 무엇을 봤는지는 기록이고, 살아 있는지만 지금 판정한다.
         assertThat(scope.single().id).isEqualTo(f.noteId)
         assertThat(scope.single().title).isNull()
     }
 
-    /**
-     * 재검증이 노트·프로젝트의 **지금 제목**을 다시 당기므로, 소유권만 보면 워크스페이스에서
-     * 제거된 사람이 자기 옛 대화를 통해 그 뒤의 제목 변경까지 계속 읽는다. 중계는 이미 현재
-     * 멤버십을 보고 있었고 여기만 빠져 있었다.
-     */
     @Test
     fun `워크스페이스에서 제거된 유저는 자기 대화도 못 읽는다`() {
         val f = fixtures.memberWithNote()
@@ -167,11 +145,6 @@ class GetAgentChatMessagesServiceIT(
             .isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
-    /**
-     * **한 번 읽고 둘을 파생한다.** 두 번 읽으면 READ_COMMITTED 에서 서로 다른 스냅샷을 봐서,
-     * 그 사이 새 턴이 시작되면 `activeTurn=null` 인데 `lastTurn=IN_PROGRESS` 같은
-     * **자기모순 응답**이 나간다.
-     */
     @Test
     fun `도는 턴이 있으면 activeTurn 과 lastTurn 이 같은 행이다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -225,11 +198,6 @@ class GetAgentChatMessagesServiceIT(
             .isInstanceOf(AgentChatNotFoundException::class.java)
     }
 
-    /**
-     * ★ **밀린 것은 히스토리가 한 덩어리로 준다.** 그래서 커서가 마지막 프레임이다 — 이 둘은
-     * 한 몸이라 따로 못 움직인다. 커서만 옮기면 생각·도구가 어디에서도 안 오고, 행만 실으면
-     * 스트림이 같은 것을 또 보낸다.
-     */
     @Test
     fun `도는 턴의 생각과 답 조각이 히스토리에 실린다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -251,15 +219,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(history.cursor).isEqualTo(last)
     }
 
-    /**
-     * ★ **정산 전에 보던 화면과 정산 뒤 화면이 같아야 한다.**
-     *
-     * 프레임을 행으로 옮기는 규칙이 두 곳에 있으면 어긋나는데 **그 어긋남은 오류를 안 낸다** —
-     * 사용자 눈에는 답이 끝나는 순간 글자가 바뀐 것으로 보일 뿐이다. 정산과 재구성이
-     * [TurnRows] 를 같이 쓰는 것이 그것을 막고, 다시 갈라지면 여기가 빨개진다.
-     *
-     * `createdAt` 만 뺀다 — 재구성은 프레임 시각이고 굳은 행은 감사 필드다.
-     */
     @Test
     fun `도는 턴의 행과 정산이 굳힌 행이 같다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -272,7 +231,6 @@ class GetAgentChatMessagesServiceIT(
         settleHandler.settle(chatId, turnId, Settler.PUMP)
 
         val settled = liveRows(f.userId, chatId)
-        // 답 행 하나가 는다. 그 앞은 글자 하나 안 달라져야 한다.
         assertThat(settled.last().content).isEqualTo("끝났습니다")
         assertThat(settled.dropLast(1))
             .usingRecursiveFieldByFieldElementComparatorIgnoringFields("createdAt")
@@ -282,7 +240,6 @@ class GetAgentChatMessagesServiceIT(
     private fun liveRows(userId: String, chatId: String) =
         service(userId, chatId).messages.filterNot { it.role == AgentChatMessageRole.USER }
 
-    /** 도구 행도 같이 와야 한다. 답만 실으면 새로고침에서 도구 카드가 사라진다(APP-627). */
     @Test
     fun `도는 턴의 도구 행이 히스토리에 실린다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -296,7 +253,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(tool.toolEvent?.status).isEqualTo("success")
     }
 
-    /** 카드까지의 행은 정산이 이미 DB 에 넣었다. 그 뒤 구간만 재구성해야 두 벌이 안 된다. */
     @Test
     fun `카드 앞 구간은 다시 안 싣는다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -321,7 +277,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(service(f.userId, chatId).cursor).isNull()
     }
 
-    /** 처음부터 재생하면 된다. 겹치면 web 이 히스토리로 접는다 — 히스토리가 안 나가는 쪽이 더 나쁘다. */
     @Test
     fun `Redis 가 던지면 커서가 null 이고 히스토리는 나간다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -333,10 +288,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(history.activeTurn?.id).isEqualTo(turnId)
     }
 
-    /**
-     * 카드를 띄운 채 나갔다 돌아오면 인자를 나른 `tool_call_start` 는 이미 버퍼에서 밀려났다.
-     * 그래서 그 값이 프레임이 아니라 **행**에 있다.
-     */
     @Test
     fun `승인 대기 중이면 카드가 인자와 함께 복원된다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -350,10 +301,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(card.args).contains("배포 게이트")
     }
 
-    /**
-     * ★ **상태로 안 가르면** 중지된 옛 턴의 `PENDING` 행이 새 턴 위에 **「눌러도 404 인 카드」**로
-     * 뜬다 — 만료를 안 두므로 그 행이 저절로 사라지지 않는다.
-     */
     @Test
     fun `중지된 옛 턴의 카드는 새 턴 위에 안 뜬다`() {
         val f = fixtures.memberWithNote()
@@ -374,7 +321,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(service(f.userId, chatId).pendingApproval).isNull()
     }
 
-    /** 카드 내용은 정산이 승인 행에 굳히고, 확정되면 승인 기록 행도 같은 카드를 든다. 새로고침 뒤에도 같은 카드를 그린다. */
     @Test
     fun `승인 카드 내용이 대기 중에도 확정 뒤에도 히스토리로 돌아온다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -398,7 +344,6 @@ class GetAgentChatMessagesServiceIT(
         assertThat(decided.toolEvent?.card).isEqualTo(CARD)
     }
 
-    /** 인자 없는 도구와 옛 행은 비어 있고, 그때 카드는 요약만으로 묻는다. */
     @Test
     fun `인자 없는 도구의 카드는 요약만으로 뜬다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -428,7 +373,6 @@ class GetAgentChatMessagesServiceIT(
     companion object {
         private const val APPROVAL_ID = "0K9GVJT2C4APM"
 
-        /** ai 가 쓰는 모양. 모르는 키(`extra`)는 버려진다. */
         private val CARD_FRAME = mapOf(
             "title" to "이슈를 만들까요?",
             "target" to "HeyMoa 팀",

@@ -28,7 +28,6 @@ class CaptureNoteDeletionReconnectionHandler(
         var ended = meetings.findInProject(projectId, Int.MAX_VALUE)
         var deleted = ended.firstOrNull { it.noteId == noteId } ?: return
         var groups = NoteDeletionReconnectionGroups.collect(deleted, ended, links.readForDeletion(projectId, noteId))
-        // 명제 쓰기와 같은 회의 잠금을 잡고 현재 판으로 범위를 다시 읽습니다.
         groups.flatMap { it.predecessors + it.successors }.map { it.noteId }.distinct().sorted().forEach {
             checkNotNull(notes.findByIdForUpdate(it))
         }

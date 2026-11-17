@@ -164,7 +164,6 @@ class ProjectControllerApiTest(
 
     private data class Fixture(val workspace: Workspace, val user: User)
 
-    /** 노트 없는 `workspace → user → member`. `Fixtures.memberWithNote()`는 프로젝트까지 만들어 여기 안 맞는다. */
     private fun saveFixture(role: WorkspaceMemberRole): Fixture {
         val workspace = fixtures.workspace()
         val user = fixtures.user("테스트 사용자")

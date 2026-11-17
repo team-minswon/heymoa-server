@@ -357,7 +357,6 @@ class InternalTranscriptAnalysisControllerDocsTest : AbstractDocsTest() {
             .containsExactly("SCREENED_ANSWER", "SCREENED_JUDGE", "SCREENED_PRECISION", "UNPROCESSABLE")
     }
 
-    // ai 가 버림 사유를 늘릴 때마다 server 가 요청 전체를 400 으로 거절하면 lane 이 멈춘다. 사유는 기록용이다.
     @Test
     fun `모르는 버림 사유는 UNKNOWN 으로 받는다`() {
         val command = slot<ApplyTranscriptAnalysisRunCommand>()

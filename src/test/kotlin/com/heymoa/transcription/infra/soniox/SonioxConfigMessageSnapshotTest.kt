@@ -11,12 +11,6 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import tools.jackson.module.kotlin.jacksonObjectMapper
 
-/**
- * 공통 문서의 `transcription.*` 를 실제로 바인딩해 만든 시작 메시지가 운영 메시지와
- * **바이트 단위로 같아야 한다.** 설정 키를 늘려도 운영이 보내는 것은 그대로여야 한다 (APP-693).
- * 기본값을 바꾼 것은 APP-720(화자 분리 켬, 끝점 상한 1000ms)과 APP-1012(화자 분리 끔, 끝점 상한 1500ms),
- * APP-1018(끝점 상한 1000ms)이다.
- */
 class SonioxConfigMessageSnapshotTest :
     DescribeSpec({
         @EnableConfigurationProperties(TranscriptionProperties::class)
@@ -76,7 +70,7 @@ class SonioxConfigMessageSnapshotTest :
                 message shouldContain """"context":{"text":"주간 회의","terms":["헤이모아","pyannote"]}"""
             }
 
-            // 문서에 없는 설정이고 360~6000 어느 값도 확정을 못 당겼다 (APP-720). 옛 환경변수가 남아도 안 나간다
+            // 업체 문서에 없는 설정이고 360~6000 어느 값도 확정을 못 당겼습니다. 옛 환경변수가 남아도 안 나갑니다
             it("확정 전 토큰 상한은 설정해도 안 보낸다") {
                 codec.configure(sonioxOf("SONIOX_MAX_NON_FINAL_TOKENS_DURATION_MS=2000"), 16_000, 1) shouldNotContain
                     "max_non_final_tokens_duration_ms"

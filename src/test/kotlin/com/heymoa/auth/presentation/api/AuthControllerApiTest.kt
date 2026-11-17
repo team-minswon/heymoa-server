@@ -78,9 +78,7 @@ class AuthControllerApiTest(
 
         assertThat(cookies).anyMatch { it.startsWith("$accessCookieName=") }
         val refreshCookie = cookies.refreshCookie()
-        // 값은 그대로다. 이 응답이 브라우저에 닿지 않아도 브라우저가 든 쿠키는 여전히 이 세션이다.
         assertThat(refreshCookie.cookieValue()).isEqualTo(rawToken)
-        // 브라우저 쿠키의 수명이 DB 슬라이딩과 같이 밀린다.
         assertThat(refreshCookie.maxAge()).isGreaterThan(Duration.ofDays(29).seconds)
         val extended = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
         assertThat(extended.token).isEqualTo(refreshTokenGenerator.hash(rawToken))
@@ -88,15 +86,7 @@ class AuthControllerApiTest(
         assertThat(extended.userAgent).isEqualTo("test-agent")
     }
 
-    /**
-     * **밸브가 진짜로 도는지**를 본다. 앱은 `remoteAddr` 만 읽으므로, 이 검사가 초록이려면
-     * 톰캣 `RemoteIpValve` 가 `X-Forwarded-For` 를 오른쪽부터 신뢰 프록시(여기선 루프백)를
-     * 떼고 남는 주소로 `remoteAddr` 를 바꿔 놓아야 한다. `forward-headers-strategy` 가 빠지면
-     * 저장되는 값이 `127.0.0.1` 이 되어 빨개진다.
-     *
-     * 첫 항목 `1.2.3.4` 는 클라이언트가 붙인 위조값이다 -- 프록시는 뒤에 덧붙이므로 진짜
-     * 주소는 오른쪽 것이다.
-     */
+    /** 톰캣 `RemoteIpValve` 가 `X-Forwarded-For` 를 오른쪽부터 신뢰 프록시를 떼고 `remoteAddr` 를 바꿔야 초록입니다. 첫 항목은 위조값입니다. */
     @Test
     fun `위조된 X-Forwarded-For 를 보내도 프록시가 덧붙인 주소가 세션에 남는다`() {
         val user = fixtures.user("테스트 사용자")
@@ -121,7 +111,6 @@ class AuthControllerApiTest(
         val rawToken = "lost-response-token"
         sessionOf(user, rawToken)
 
-        // 첫 응답은 브라우저에 닿지 않았다고 치고, 브라우저는 같은 쿠키로 다시 온다.
         refresh(rawToken).then().statusCode(200)
         val cookies = refresh(rawToken)
             .then()
@@ -145,7 +134,6 @@ class AuthControllerApiTest(
 
         assertThat(cookies.refreshCookie().cookieValue()).isEqualTo(staleRaw)
         val kept = sessionJpaRepository.findById(requireNotNull(session.id)).orElseThrow()
-        // 이 브라우저가 든 것은 직전 값이다. 별칭을 거두지 않는다.
         assertThat(kept.previousToken).isEqualTo(refreshTokenGenerator.hash(staleRaw))
         assertThat(kept.token).isEqualTo(refreshTokenGenerator.hash(currentRaw))
     }
@@ -159,7 +147,6 @@ class AuthControllerApiTest(
 
         refresh(currentRaw).then().statusCode(200)
 
-        // 현재 값이 심기기 전에 다른 탭이 보낸 요청이 뒤늦게 도착한다. 별칭을 지웠다면 여기서 로그아웃이다.
         val cookies = refresh(staleRaw)
             .then()
             .statusCode(200)

@@ -82,9 +82,6 @@ class TranscriptionSessionLifecycleHandlerTest :
             every { meetingStatus } returns MeetingStatus.IN_PROGRESS
         }
 
-        // 공유 mock의 **호출 기록**을 테스트 사이에 지운다(answers는 남긴다). eventPublisher만
-        // 지우면 repository·noteAccessHandler의 호출이 누적돼 verify(exactly = 1)이 선언 순서에
-        // 따라 깨진다 — 실제로 새 블록을 추가하며 그렇게 됐고 리뷰가 짚었다.
         beforeTest { clearMocks(eventPublisher, repository, noteAccessHandler, noteRepository, answers = false) }
 
         describe("READY 세션에 부착하면") {
@@ -121,7 +118,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
                 stopped.captured.transcriptionSessionId shouldBe sessionId
                 stopped.captured.activeSessionStartedAt shouldBe null
-                // 붙지 않은 세션의 길이(0)가 아니라 회의의 누적 길이다
                 stopped.captured.recordedDurationMs shouldBe 60_000
             }
 
@@ -150,7 +146,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
             }
 
-            // 근거는 노트의 회의 시작자가 아니라 **이 세션의 소유자**다. 남의 마이크를 못 끄는 것만이 진짜 제약이다
             it("세션 소유자가 아니면 부착을 거부한다") {
                 val session = mockk<TranscriptionSession> {
                     every { this@mockk.noteId } returns noteId
@@ -229,11 +224,9 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 1) { eventPublisher.publishEvent(capture(stopped)) }
                 stopped.captured.noteId shouldBe noteId
                 stopped.captured.transcriptionSessionId shouldBe sessionId
-                // 방금 닫았다 — 열린 세션이 없다.
                 stopped.captured.activeSessionStartedAt shouldBe null
             }
 
-            // 다른 인스턴스에 새로 붙은 부착이 있는데 옛 소켓에서 stop 이 오면, 새 부착의 못 올린 소리를 두고 끝난다
             it("다른 부착이 주인이면 완료하지 않는다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE
@@ -274,7 +267,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 interrupted.captured.transcriptionSessionId shouldBe sessionId
             }
 
-            // codex astra #8. 밀려난 부착의 프로토콜 오류가 새 부착의 세션을 끊었다
             it("주인이 아닌 에포크의 중단은 세션을 그대로 둔다") {
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.ACTIVE
@@ -295,7 +287,6 @@ class TranscriptionSessionLifecycleHandlerTest :
             }
 
             it("READY 세션을 중단하면 회의만 중지하고 녹음 종료 이벤트는 안 보낸다") {
-                // 녹음이 시작되지 않았으므로 "종료"를 알릴 대상이 없다. ACTIVE와 갈리는 자리다.
                 val session = mockk<TranscriptionSession> {
                     every { status } returns TranscriptionSessionStatus.READY
                     every { id } returns sessionId
@@ -335,7 +326,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify(exactly = 0) { session.interrupt(any(), any()) }
             }
 
-            // APP-755. 그 사이 워치독·회의 종료가 닫고 중단을 셌다. stop 이 완료로 또 세면 한 세션이 두 번 끝난다
             it("이미 끝난 세션 완료는 바꾼 것이 없다고 알린다") {
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns mockk {
@@ -401,8 +391,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 verify { note.seal(RecordingSeal.TRUNCATED) }
             }
 
-            // 대시보드가 로그 regexp 로 세던 봉인 판정을 지표로 옮긴다. 세션마다 한 번이다 — 워치독·회의 종료 뒤 스트림이
-            // 다시 봉인해도 판정은 처음 한 번만 센다
             it("세션을 처음 봉인할 때 판정과 번호가 빈 소리를 한 번만 센다") {
                 MeterCapture().use { meters ->
                     var sealedSamples: Long? = null
@@ -432,7 +420,6 @@ class TranscriptionSessionLifecycleHandlerTest :
                 }
             }
 
-            // APP-755. TRUNCATED 한 줄에 네 까닭이 섞여 있었다. stop 을 받고도 못 받은 것만이 0 이어야 한다
             describe("까닭은") {
                 fun sealOnce(finalChunkSeq: Int?, cause: SealCause, meters: MeterCapture): Map<String, Double> {
                     every { repository.findNoteIdById(sessionId) } returns noteId
@@ -472,7 +459,6 @@ class TranscriptionSessionLifecycleHandlerTest :
             }
         }
 
-        // APP-755. 부착 때 한 번 정한 traffic 을 그 부착의 SLI 계측이 모두 쓴다
         it("시험 워크스페이스의 회의에 붙으면 부착이 traffic=test 를 든다") {
             val projects = mockk<com.heymoa.shared.application.ProjectReader> {
                 every { findById("P-TEST") } returns mockk { every { workspaceId } returns "W-TEST" }
@@ -508,8 +494,6 @@ class TranscriptionSessionLifecycleHandlerTest :
         }
 
         describe("락 재조회 사이에 대상이 사라지면") {
-            // 노트 id 는 락 없이 읽고 그다음 findByIdForUpdate로 다시 잡는다. 그 사이에
-            // 동시 삭제가 들어오면 두 조회의 결과가 갈린다. 조용히 넘기면 NPE가 난다.
             it("부착은 세션 없음 예외를 던진다") {
                 every { repository.findNoteIdById(sessionId) } returns noteId
                 every { repository.findByIdForUpdate(sessionId) } returns null

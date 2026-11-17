@@ -12,16 +12,8 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 연결을 열 때 노트가 이미 아는 것으로 받아쓰기 맥락을 만든다. 사용자가 따로 적지 않아도 프로젝트 이름·회의 제목·참석자 이름·사전
- * 안건 제목이 들어간다. 참석자 이름은 `terms` 에도 넣어 표기를 맞춘다. 계정 참석자는 그 워크스페이스에서 보이는 이름이다(APP-1204).
- *
- * `terms` 는 참석자 이름 → 워크스페이스 용어 사전 순으로 싣는다. 같은 용어(대소문자 무시)는 앞의 것 하나만 남고,
- * 전체 길이 상한은 업체에 보내는 자리(`SonioxRealtimeMessageCodec`)가 전역 힌트와 합쳐 적용한다([TranscriptionContext.capped]) — 뒤에서부터 잘리므로
- * 사전이 가득 차도 이름이 먼저 살아남는다.
- *
- * 사용자가 회의 정보 탭에 적은 주제는 `general` 의 `topic`, 배경은 `text` 로 싣는다(회의 중에 바꾸면 다음 연결부터 반영된다).
- *
- * 값이 없는 항목은 키째 뺀다. 안건은 앞의 [MAX_AGENDAS] 개만, 하나는 [MAX_AGENDA_CHARS] 자까지 — `general` 은 짧아야 크게 반영된다.
+ * 전체 길이 상한은 `SonioxRealtimeMessageCodec` 가 뒤에서부터 자르므로 `terms` 는 참석자 이름을 용어 사전보다 앞에 싣습니다.
+ * `general` 은 짧아야 크게 반영되므로 안건은 앞의 [MAX_AGENDAS] 개, 하나는 [MAX_AGENDA_CHARS] 자까지만 싣습니다.
  */
 @Component
 class BuildTranscriptionContextHandler(

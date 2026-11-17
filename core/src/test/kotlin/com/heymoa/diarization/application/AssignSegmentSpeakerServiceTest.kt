@@ -17,13 +17,6 @@ private const val TARGET_ID = "0HZX2K7M9Q4AD"
 private const val SEGMENT_ID = "0HZX2K7M9Q4AS"
 private const val PARTICIPANT_ID = "0HZX2K7M9Q4AP"
 
-/**
- * **락 순서만 본다.** 값 검증은 [AssignSegmentSpeakerServiceIT]가 진짜 Postgres에서 한다.
- *
- * `DeleteNoteService`가 **노트를 먼저 잠그고** CASCADE로 발화를 기다린다. 이쪽이 발화를 먼저
- * 잠그면 `발화 → 노트`와 `노트 → 발화`가 맞물려 순환 대기가 되고, PostgreSQL이 한쪽을 죽여
- * 500이 나간다. **재현이 안 되는 실패**라 순서를 여기서 못 박는다.
- */
 class AssignSegmentSpeakerServiceTest :
     DescribeSpec({
         lateinit var accessHandler: NoteAccessHandler
@@ -73,10 +66,7 @@ class AssignSegmentSpeakerServiceTest :
         }
 
         describe("참여자를 안 넣는 요청") {
-            // 지정 행 자체가 note_id FK 를 갖는다. INSERT 의 FK 검사가 노트를 잠그므로
-            // 넣을 일이 없어도 순서는 같아야 한다
             it("참여 기록으로 가리켜도 노트를 먼저 잠근다") {
-                // 참여 기록 경로도 이제 핸들러를 지난다 — 임시 참여자 것이면 그 행을 잠근다
                 every { joinHandler.resolveExisting(CALLER_ID, NOTE_ID, PARTICIPANT_ID) } returns
                     PARTICIPANT_ID
 

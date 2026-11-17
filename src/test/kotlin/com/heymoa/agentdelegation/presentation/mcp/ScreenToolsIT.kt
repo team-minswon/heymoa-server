@@ -42,7 +42,6 @@ class ScreenToolsIT(
         assertThat(url(token, "REVIEW", "meetingId" to ended)).isEqualTo("$notes/$ended?tab=summary")
     }
 
-    /** 「회의 시작」이 노트를 미리 만들면 사용자가 화면을 닫았을 때 빈 회의가 남는다. 어떤 화면을 몇 번 열어도 행이 늘면 안 된다. */
     @Test
     fun `몇 번 불러도 노트와 세션과 후보와 승인 행이 늘지 않는다`() {
         val f = fixtures.memberWithNote()
@@ -62,7 +61,6 @@ class ScreenToolsIT(
         assertThat(counts()).isEqualTo(before)
     }
 
-    /** 같은 사람이 속한 다른 워크스페이스도 위임 밖이다 — 노트 접근 확인은 멤버인지만 보므로 도구가 따로 묶는다. */
     @Test
     fun `위임 밖 회의와 남의 회의 발화는 없는 대상과 같은 응답이다`() {
         val f = fixtures.memberWithNote()
@@ -119,7 +117,6 @@ class ScreenToolsIT(
         return response.at("/result/structuredContent/url").asString()
     }
 
-    /** 그 프로젝트의 회의 하나를 [status] 로. 상태 전이는 녹음 흐름 전체를 요구해 시험 전제로는 열 값만 바꾼다. */
     private fun meeting(f: MemberWithNote, status: MeetingStatus): String {
         val noteId = requireNotNull(fixtures.note(f.project).id)
         jdbcTemplate.update("update notes set meeting_status = ? where id = ?", status.name, noteId)

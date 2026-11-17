@@ -16,7 +16,6 @@ import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 internal object MeetingReviewDocumentation {
     fun response() = AppResponseDocumentation.successResponseFields(*fields("data").toTypedArray())
 
-    /** 검토본 응답의 필드. 에이전트 쓰기 응답처럼 다른 자리에 실릴 때 [prefix] 를 바꿉니다. */
     fun fields(prefix: String) = listOf(
         tsidField("$prefix.noteId", "회의 식별자", DocsFixtures.NOTE_ID),
         tsidField("$prefix.reviewId", "별도 검토본 식별자", DocsFixtures.ANALYSIS_ID),
@@ -307,7 +306,6 @@ internal object MeetingReviewDocumentation {
                 minLength = 1,
             )
 
-    /** 카드 대상의 원래 명제. 웹이 회의 간 연결(명제 기준)과 같은 지난 항목을 가리키는지 맞춰 보는 데 씁니다. */
     private fun targetOriginalProposal(path: String, description: String) = arrayOf(
         fieldWithPath("$path.originalProposalRef").description(description)
             .docsField(JsonFieldType.OBJECT, optional = true, nullable = true, contractRequired = true),

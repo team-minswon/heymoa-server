@@ -5,17 +5,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.node.ArrayNode
 import tools.jackson.databind.node.ObjectNode
 
-/**
- * 여러 응답에 인라인으로 반복되는 같은 모양을 이름 있는 스키마 하나로 올린다(APP-1620).
- *
- * restdocs-api-spec 은 필드 descriptor 로 만든 중첩 객체를 자리마다 인라인으로 둔다. 그대로 나가면
- * 생성 클라이언트가 같은 모양에 자리마다 다른 타입 이름(`…TasksItemAssignee`)을 붙여, 화면이
- * 둘을 오가는 변환 함수를 따로 만든다. descriptor 에 [DocsAttribute.SCHEMA_REF] 를 단 객체를
- * 여기서 `components.schemas` 로 옮기고 그 자리를 `allOf` 참조로 바꾼다.
- *
- * 자리마다 다른 것은 설명과 nullable 뿐이라 그 둘은 참조 옆에 남긴다. 나머지가 한 자리라도 다르면
- * 같은 이름에 두 모양이 생기는 것이라 여기서 멈춘다 — 조용히 하나를 고르면 다른 자리의 계약이 바뀐다.
- */
+/** restdocs-api-spec 은 descriptor 로 만든 중첩 객체를 자리마다 인라인으로 둬 생성 타입 이름이 갈립니다. 표시한 객체를 공유 스키마로 올립니다. */
 internal object SharedSchemaHoister {
     const val MARKER = "x-heymoa-schema-ref"
     private val PER_SITE = setOf("description", "nullable", MARKER)

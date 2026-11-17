@@ -6,7 +6,7 @@ import com.heymoa.analysis.domain.Assignee
 import com.heymoa.analysis.domain.AssigneeType
 import jakarta.validation.constraints.AssertTrue
 
-/** AI 결과의 담당 참조. 말한 사람은 `{type: SPEAKER, speakerId}`, 말하지 않은 참여자는 `{type: PARTICIPANT, participantType, id}` 다. */
+/** 말한 사람은 `{type: SPEAKER, speakerId}`, 말하지 않은 참여자는 `{type: PARTICIPANT, participantType, id}` 입니다. */
 data class AssigneeReferenceRequest(
     val type: String,
     val speakerId: String? = null,

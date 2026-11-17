@@ -56,7 +56,6 @@ class CancelWorkspaceInvitationServiceIT(
         val otherWorkspaceId = requireNotNull(otherWorkspace.id)
         val otherAdminId = requireNotNull(fixtures.addMember(otherWorkspace, "다른관리자", WorkspaceMemberRole.ADMIN).id)
 
-        // requireAdmin(otherWorkspace)는 통과하지만 초대는 f.workspace 소속이라 찾지 못한다
         assertThatThrownBy { cancelWorkspaceInvitationService(otherWorkspaceId, f.invitationId, otherAdminId) }
             .isInstanceOf(InvitationNotFoundException::class.java)
     }

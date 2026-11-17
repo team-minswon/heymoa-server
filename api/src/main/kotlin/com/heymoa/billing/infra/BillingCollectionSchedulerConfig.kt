@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 
-/** 거래 수집과 분류·적용 tick 의 전용 풀(각 크기 1). 결제 실행·복구 tick 과 나눠 쓰지 않는다(`PackageLayoutTest`). */
 @Configuration
 class BillingCollectionSchedulerConfig {
     @Bean(BILLING_COLLECT_SCHEDULER)

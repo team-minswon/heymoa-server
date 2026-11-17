@@ -5,9 +5,8 @@ import jakarta.servlet.http.HttpServletResponse
 import org.springframework.web.util.HtmlUtils
 import java.util.UUID
 
-/** 앱 주소로 직접 redirect하면 브라우저에는 공급자의 로딩 문서가 남을 수 있습니다. */
+/** 앱 주소로 직접 redirect 하면 브라우저에는 공급자의 로딩 문서가 남을 수 있습니다. */
 internal object DesktopAuthCompletionPage {
-    /** [language] 는 앱이 로그인을 시작할 때 보낸 언어다. 없으면(구버전 앱) 한국어로 그린다(PRO-65). */
     fun write(response: HttpServletResponse, callback: String, language: Language? = null): Boolean {
         if (!callback.startsWith("app.heymoa:/auth/callback?")) return false
         val failed = callback.contains("error=")

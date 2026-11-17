@@ -89,10 +89,7 @@ class ProjectKnowledgeController(
         return ResponseEntity.ok(AppResponse.success(ProjectKnowledgeChangesResponse.from(result)))
     }
 
-    /**
-     * 승인 판 [since] 뒤에 승인된 회의록 전용 결정·할 일입니다(APP-1459). 매개변수·커서·충돌은 [changes] 와 같습니다.
-     * 처음 따라잡을 때는 0 을 줍니다.
-     */
+    /** 승인 판 [since] 뒤에 승인된 회의록 전용 결정·할 일입니다. 처음 따라잡을 때는 0 을 줍니다. */
     @GetMapping("/internal/v1/projects/{projectId}/meeting-records/changes")
     fun meetingRecordChanges(
         @PathVariable projectId: String,

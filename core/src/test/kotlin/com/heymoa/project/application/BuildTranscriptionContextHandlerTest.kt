@@ -64,7 +64,6 @@ class BuildTranscriptionContextHandlerTest :
                         every { guestId } returns "G"
                     },
                 )
-                // 계정 이름이 무엇이든 워크스페이스에서 보이는 이름이 맥락에 실린다
                 every { names.namesOf("W", listOf("U")) } returns mapOf("U" to "김민수")
                 every { guests.findAllByIdIn(listOf("G")) } returns
                     listOf(mockk<WorkspaceGuest> { every { displayName } returns "박동우 멘토님" })

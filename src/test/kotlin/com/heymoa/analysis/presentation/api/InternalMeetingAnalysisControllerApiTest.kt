@@ -49,7 +49,6 @@ class InternalMeetingAnalysisControllerApiTest(
         assertThat(get(new).then().statusCode(200).extract().asString()).isEqualTo(newBody)
     }
 
-    // 흐름 상태가 곧바로 분석 실패로 보는 요청이다. 중복 큐 메시지가 본문을 받아 가면 실패한 작업을 다시 돌린다
     @Test
     fun `최신 요청의 RELATIONS 가 실패한 콜백을 받았으면 본문은 404다`() {
         val fixture = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)

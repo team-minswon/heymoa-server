@@ -20,7 +20,6 @@ class MeetingAnalysisCallbackController(
         try {
             receive(requestId, reader.read(requestId, body))
         } catch (error: AiResultInvalidException) {
-            // 읽기의 모양 검사와 수신의 규칙 검사가 모두 여기로 온다. ai 는 400 뒤 다시 보내지 않는다
             rejection(requestId, error)
             throw error
         }

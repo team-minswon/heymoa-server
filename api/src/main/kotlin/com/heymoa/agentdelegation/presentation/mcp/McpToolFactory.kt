@@ -15,26 +15,12 @@ import io.modelcontextprotocol.spec.McpSchema
 import org.springframework.stereotype.Component
 import tools.jackson.databind.ObjectMapper
 
-/**
- * 도구 하나의 결과. [structured] 가 그대로 응답이 되고, 사용 내역에는 [resultCount] 만 남는다.
- * [refusal] 이 있으면 그 문구로 도구 오류를 낸다 — 대상은 있지만 지금 할 수 없는 것을 「했다」고 답하지 않게.
- */
 data class ToolOutput(val structured: Any, val resultCount: Int, val refusal: String? = null) {
     companion object {
         fun refused(message: String) = ToolOutput(emptyMap<String, Any>(), 0, message)
     }
 }
 
-/**
- * 읽기·쓰기 도구를 만든다. 위임을 맥락에서 꺼내 넘기고, 사용 내역 상자에 도구 이름·건수·실패 여부만 적는다 —
- * 인자와 결과 본문은 적지 않는다.
- *
- * 입력 형식도 여기서 본다. SDK 의 앞단 검사는 꺼 두었다([McpServerConfig]) — 거기서 걸리면 도구에 닿지 않아
- * 형식이 틀린 호출이 「도구 없음·성공」으로 남는다.
- *
- * 읽기 전용 표시는 클라이언트용 힌트일 뿐이다. 실제로 막는 것은 인증 필터의 판정, 쓰기 도구의 위임 허용 판정, 도구가 부르는
- * 서비스다.
- */
 @Component
 class McpToolFactory(private val objectMapper: ObjectMapper) {
     private val inputValidator = DefaultJsonSchemaValidator()
@@ -48,11 +34,6 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
     ): SyncToolSpecification =
         tool(name, title, description, inputSchema, readOnly = true, destructive = false, handler)
 
-    /**
-     * 쓰기 도구를 만든다(APP-1461). 할 일 변경을 허용하지 않은 위임이면 [handler] 를 부르기 전에 거절한다 — 허용은 연결할 때 사람이
-     * 고른다. 같은 호출을 다시 보내면 한 번 더 반영되므로 멱등이 아니다고 알린다. [destructive] 는 MCP 정의대로 있는 값을 덮어쓰는가다
-     * — 더하기만 하는 만들기는 거짓, 지금 값을 바꾸는 고치기는 참이다.
-     */
     fun writeTool(
         name: String,
         title: String,
@@ -128,13 +109,6 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
         .isError(true)
         .build()
 
-    /**
-     * 에이전트가 고쳐 다시 부를 수 있는 거절을 고정 문구로 옮긴다. 예외 메시지는 싣지 않는다. 여기 없는 업무 예외는
-     * 그대로 던져 SDK 의 내부 오류로 끝난다 — 조용히 삼키면 빠진 분기를 아무도 모른다.
-     *
-     * **「없음」은 하나로 묶는다.** 프로젝트·회의가 없거나 남의 워크스페이스 것이거나, 항목·발화가 없거나 남의 것이면
-     * 모두 같은 문구다 — 갈라 답하면 남의 ID 가 있는지 떠볼 수 있다.
-     */
     private fun rejection(e: BaseException): String? = when (e) {
         is ProjectNotFoundException,
         is ProjectKnowledgeItemNotFoundException,

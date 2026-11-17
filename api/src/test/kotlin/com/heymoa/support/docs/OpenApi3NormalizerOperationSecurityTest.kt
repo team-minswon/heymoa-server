@@ -127,8 +127,6 @@ class OpenApi3NormalizerOperationSecurityTest {
 
     @Test
     fun `internal 경로는 internalToken security와 공통 401을 갖는다`() {
-        // 경로 접두사로 판정한다 — 목록으로 관리하면 새 internal 경로의 계약이 필터가 실제로
-        // 보호하는 범위와 어긋난다.
         val source = tempDir.resolve("openapi3.yaml")
         val snippets = tempDir.resolve("snippets")
         val target = tempDir.resolve("openapi3.yml")
@@ -200,9 +198,7 @@ class OpenApi3NormalizerOperationSecurityTest {
         OpenApi3Normalizer.normalize(source, snippets, target)
 
         val operation = openApiYamlMapper.readTree(target.toFile()).at("/paths/~1v1~1auth~1refresh/post")
-        // 인증이 유스케이스인 경로다. 실패 응답이 계약에서 사라지면 web이 무엇을 받는지 모른다.
         assertThat(operation["responses"].has("401")).isTrue()
-        // 공통 Unauthorized ref로 덮이지도 않는다.
         assertThat(operation.at("/responses/401").has("${'$'}ref")).isFalse()
         assertThat(operation["security"]).isEmpty()
     }
@@ -261,7 +257,6 @@ class OpenApi3NormalizerOperationSecurityTest {
         val operation = root.at("/paths/~1v1~1auth~1refresh/post")
         assertThat(operation["security"].isArray).isTrue()
         assertThat(operation["security"]).isEmpty()
-        // 공통 401을 안 붙일 뿐이다. 문서화된 401은 아래 테스트가 지킨다.
         assertThat(operation["responses"].has("401")).isFalse()
         val statusParameter = operation["parameters"].single { it["name"].asString() == "status" }
         assertThat(statusParameter["required"].asBoolean()).isFalse()

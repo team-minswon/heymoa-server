@@ -12,7 +12,6 @@ import com.heymoa.shared.domain.KnowledgeReference
 import com.heymoa.shared.domain.ProposalKind
 import org.springframework.stereotype.Component
 
-/** 턴·권한은 API 가드가 확인합니다. 기존 승인 판과 실제 원본만 읽습니다. */
 @Component
 class ReadAgentKnowledgeHandler(
     private val projects: ProjectRepository,

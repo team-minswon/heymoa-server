@@ -159,9 +159,6 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
                                     .docsField(
                                         JsonFieldType.STRING,
                                         optional = true,
-                                        // **nullable 을 빠뜨리고 있었다.** optional 만으로는
-                                        // 「값이 null 일 수 있다」가 계약에 안 실려, 생성된
-                                        // 클라이언트 타입이 null 을 거부한다
                                         nullable = true,
                                         contractRequired = true,
                                         format = "date-time",
@@ -297,7 +294,6 @@ class TranscriptControllerDocsTest : AbstractDocsTest() {
             durationMs = 1_820_000,
             audioRetained = true,
         ),
-        // **빈 배열만 내면 항목 모양이 계약에서 사라진다.** 실제로 web 타입이 string[] 이 됐다
         diarization = NoteTranscript.Diarization(
             NoteTranscript.Diarization.Status.MAPPED,
             listOf(

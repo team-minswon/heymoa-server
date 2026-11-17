@@ -8,7 +8,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 클라이언트 자체 등록 시도의 JPA 매핑이다. 쓰고 나면 바뀌지 않아 감사 기반 클래스를 쓰지 않고 `reflect` 도 없다. */
 @Entity
 @Table(name = "agent_oauth_registration_attempts")
 class AgentOAuthRegistrationAttemptEntity private constructor(

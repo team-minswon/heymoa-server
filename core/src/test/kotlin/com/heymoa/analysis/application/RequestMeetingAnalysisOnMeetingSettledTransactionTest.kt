@@ -18,10 +18,6 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
-/**
- * 녹음 → 분석의 이음매를 **실제 트랜잭션 경계**로 본다. 테스트 프로필은 `analysis.auto-request: false` 라 IT 가 이 계기를
- * 지나지 않는다. DB 도 스프링 부트 컨텍스트도 없다 -- 무동작 트랜잭션 관리자가 커밋·롤백 동기화만 흉내 낸다.
- */
 class RequestMeetingAnalysisOnMeetingSettledTransactionTest {
     @Configuration
     @EnableTransactionManagement
@@ -61,7 +57,6 @@ class RequestMeetingAnalysisOnMeetingSettledTransactionTest {
         template.executeWithoutResult {
             context.publishEvent(NoteMeetingEndedEvent("N-1"))
             context.publishEvent(DiarizationCompletedEvent("N-2"))
-            // 커밋 전에는 요청이 아직 안 보이는 노트 상태를 읽으러 간다
             verify(exactly = 0) { handler.request(any()) }
         }
 

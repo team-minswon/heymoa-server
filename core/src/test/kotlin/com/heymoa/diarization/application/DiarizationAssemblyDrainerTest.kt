@@ -6,12 +6,8 @@ import com.heymoa.support.log.StackLogCapture
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-/**
- * 시계도 스레드도 없다. 실행기를 손으로 진행하므로 「언제 도나」가 아니라 「무슨 순서로 도나」만 본다.
- */
 class DiarizationAssemblyDrainerTest :
     DescribeSpec({
-        /** 부를 때마다 미리 정한 답을 하나씩 꺼낸다. `false` 는 집을 잡이 없다는 뜻이다. */
         class Jobs(vararg answers: Boolean) {
             private val queue = ArrayDeque(answers.toList())
             var calls = 0

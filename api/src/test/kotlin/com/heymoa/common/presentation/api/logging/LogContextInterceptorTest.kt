@@ -55,7 +55,7 @@ class LogContextInterceptorTest {
         assertNull(MDC.get(LogContext.USER_ID))
     }
 
-    // 비동기를 시작한 디스패치에는 afterCompletion 이 안 불린다. 필터가 안 지우면 같은 스레드의 다음 요청에 남의 노트가 붙는다
+    // 비동기를 시작한 디스패치에는 Spring 이 afterCompletion 을 부르지 않습니다
     @Test
     fun `afterCompletion 이 안 불려도 요청 필터가 끝에 지워 다음 요청으로 새지 않는다`() {
         SecurityContextHolder.getContext().authentication = UserAuthenticationToken.authenticated("0USER00000001")

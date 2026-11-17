@@ -45,7 +45,6 @@ class ReadMeetingAnalysisSourceHandlerIT(
     private val mapper: ObjectMapper,
     private val properties: AnalysisProperties,
 ) : AbstractIntegrationTest() {
-    /** 요청 보관과 같은 격리 수준의 트랜잭션에서 원본을 읽습니다. [beforeRead] 는 같은 트랜잭션에서 읽기 전에 돕니다. */
     private fun read(userId: String, noteId: String, beforeRead: () -> Unit = {}) = requireNotNull(
         TransactionTemplate(transactionManager).apply {
             isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
@@ -72,7 +71,6 @@ class ReadMeetingAnalysisSourceHandlerIT(
         assertThat(read(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
             .containsExactly(segmentId)
         segments.save(TranscriptSegment.create(sessionId, fixture.noteId, 2, "늦은 발화", 1_000, 2_000))
-        // 새 발화를 이전 성공 대상에 합치지 않습니다. 전체 집합의 대조는 AI가 합니다.
         assertThat(read(fixture.userId, fixture.noteId).contents.diarization?.speakerSourceSegmentIds)
             .containsExactly(segmentId)
         segment.assignSpeaker("B")

@@ -34,7 +34,6 @@ class CreateAgentDelegationServiceIT(
         val credential = requireNotNull(delegationStore.findCredentialByTokenDigest(tokenCodec.digest(created.token)))
         assertThat(credential.delegationId).isEqualTo(created.delegation.delegationId)
         assertThat(created.token).startsWith(created.delegation.tokenHint!!)
-        // 두 표의 모든 열을 글자로 바꿔 원문이 어디에도 없는지 본다 — 열이 늘어도 이 검사가 따라간다
         val stored = listOf("agent_delegations", "agent_credentials").flatMap { table ->
             jdbcTemplate.queryForList("select * from $table").flatMap { row -> row.values.map { it.toString() } }
         }
@@ -77,10 +76,6 @@ class CreateAgentDelegationServiceIT(
         }.isInstanceOf(WorkspaceNotFoundException::class.java)
     }
 
-    /**
-     * 내보내기는 워크스페이스를 잠그고 그 트랜잭션 안에서 위임을 회수한다. 만들기가 락 없이 멤버를 확인하면, 내보내기가
-     * 커밋하기 전에 확인을 통과해 회수를 비켜 간 위임이 남는다. 내보내기가 락을 쥔 채 커밋하기 전에 만들기를 들이민다.
-     */
     @Test
     fun `내보내기가 워크스페이스를 잠근 동안 들어온 만들기는 내보낸 뒤에 거절되고 살아 있는 위임이 남지 않는다`() {
         val workspace = fixtures.workspace()

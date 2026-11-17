@@ -64,7 +64,6 @@ class NoteAccessHandlerTest :
             }
 
             it("검증이 읽은 프로젝트를 노트와 함께 돌려준다") {
-                // 이것이 없던 동안 화면은 워크스페이스를 알려고 프로젝트를 한 번 더 조회했다.
                 val note = mockk<Note> { every { this@mockk.projectId } returns projectId }
                 val project =
                     ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = workspaceId, name = "프로젝트", approvalVersion = 0)
@@ -82,7 +81,6 @@ class NoteAccessHandlerTest :
                     ProjectView(id = "0HZX2K7M9Q4AB", workspaceId = workspaceId, name = "프로젝트", approvalVersion = 0)
                 every { noteRepository.findByIdForUpdate(noteId) } returns note
                 every { projectReader.findById(projectId) } returns project
-                // 멤버 행을 FOR SHARE 로 읽는다 — 탈퇴·워크스페이스 삭제의 멤버 삭제가 이 쓰기 뒤에 줄 선다(PRO-69)
                 every { memberRepository.findByWorkspaceIdAndUserIdForShare(workspaceId, userId) } returns mockk()
 
                 handler.requireNoteMemberForUpdate(userId, noteId) shouldBe note

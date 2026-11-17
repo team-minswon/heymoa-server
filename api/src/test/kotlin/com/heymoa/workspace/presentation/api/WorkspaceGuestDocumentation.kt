@@ -7,7 +7,6 @@ import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
-/** 임시 참여자 목록 응답의 쪽 필드. 공개 경로와 에이전트 내부 경로가 같은 모양을 냅니다. */
 internal object WorkspaceGuestDocumentation {
     fun pagingResponseFields(): List<FieldDescriptor> = listOf(
         fieldWithPath("data.totalCount")

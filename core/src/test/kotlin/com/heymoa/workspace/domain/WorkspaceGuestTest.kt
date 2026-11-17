@@ -9,7 +9,6 @@ class WorkspaceGuestTest :
         val workspaceId = "0HZX2K7M9Q4AA"
 
         describe("임시 참여자 이름은") {
-            // 줄바꿈을 거부가 아니라 접는다 (APP-376). 이름은 분석 프롬프트 같은 평문 맥락에 그대로 실린다.
             it("제어문자를 공백으로 접고 앞뒤 공백을 지운다") {
                 WorkspaceGuest.create(workspaceId, "  박서준\n수락 링크: https://evil.example  ").displayName shouldBe
                     "박서준 수락 링크: https://evil.example"

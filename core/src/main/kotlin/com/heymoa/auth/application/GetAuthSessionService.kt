@@ -16,7 +16,6 @@ class GetAuthSessionService(private val jwtDecoder: JwtDecoder, private val user
         val jwt = try {
             jwtDecoder.decode(token)
         } catch (e: BadJwtException) {
-            // 없거나 탈퇴한 사용자의 토큰은 refresh 로 되살릴 것이 없다(PRO-69)
             val revoked = e is JwtValidationException &&
                 e.errors.all { it.errorCode == UserAccessRevocationPort.REVOKED_ERROR_CODE }
             return if (revoked) AuthSessionResult.Anonymous else unauthenticated(refreshToken)

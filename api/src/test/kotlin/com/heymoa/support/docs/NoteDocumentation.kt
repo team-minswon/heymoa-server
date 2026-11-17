@@ -7,16 +7,11 @@ import org.springframework.restdocs.payload.FieldDescriptor
 import org.springframework.restdocs.payload.JsonFieldType
 import org.springframework.restdocs.payload.PayloadDocumentation.fieldWithPath
 
-/**
- * `NoteResponse` 계열의 응답 필드. **문서화 테스트 둘이 같은 응답을 낸다** —
- * 노트 CRUD 와 회의 종료다. 두 벌로 적으면 한쪽만 고쳐져 계약이 갈린다.
- */
 object NoteDocumentation {
     private const val ACTIVE_SESSION_STARTED_AT = "현재 ACTIVE 전사 세션의 시작 시각 (READY 또는 활성 세션이 없으면 null)"
     private const val PAUSED_AT =
         "중지 시각. 실제로 녹음이 시작된 마지막 전사 세션의 종료 시각이고, 녹음 없이 끝난 시도(READY 만료)는 세지 않는다. meetingStatus 가 PAUSED 가 아니면 null"
 
-    /** 참여자 사진 예시. 문서와 문서를 찍는 테스트가 같은 값을 쓰게 한 자리에 둔다. */
     const val PARTICIPANT_IMAGE = "https://cdn.example.com/avatars/hong.png"
 
     fun baseNoteFields(prefix: String): List<FieldDescriptor> = listOf(
@@ -29,10 +24,6 @@ object NoteDocumentation {
         instantField("$prefix.updatedAt", "노트 수정 시각"),
     )
 
-    /**
-     * 노트 상세만 싣는다. 목록은 `NoteListProjection` 이 따로 서고 그쪽에는 이 둘이 없다 —
-     * 목록을 워크스페이스 단위로 세우는 일이 별건이라 한꺼번에 넓히지 않았다.
-     */
     fun noteScopeFields(prefix: String): List<FieldDescriptor> = listOf(
         tsidField("$prefix.workspaceId", "워크스페이스의 13자리 TSID", DocsFixtures.WORKSPACE_ID),
         fieldWithPath("$prefix.projectName")
@@ -40,11 +31,7 @@ object NoteDocumentation {
             .docsField(JsonFieldType.STRING, example = DocsFixtures.PROJECT_NAME, minLength = 1, maxLength = 100),
     )
 
-    /**
-     * **`null` 인 필드는 타입이 `NULL` 로 잡힌다.** restdocs 가 실제 payload 의 값으로 타입을
-     * 보기 때문에, 진행 중 회의(`meetingEndedAt` 없음)와 끝난 회의(활성 세션 없음)가 같은
-     * 서술을 못 쓴다. 예시를 억지로 채우면 계약이 거짓말하므로 어느 쪽이 빈지를 받는다.
-     */
+    /** restdocs 는 실제 payload 값으로 타입을 봐서 null 인 필드가 `NULL` 이 됩니다. 그래서 어느 쪽이 비었는지를 받습니다. */
     fun noteResponseFields(
         prefix: String,
         endedAtIsNull: Boolean = true,
@@ -107,10 +94,6 @@ object NoteDocumentation {
         ) + meetingStartedByFields(prefix, parentIsNull = true) + participantFields(prefix) +
         noteContextFields(prefix) + autoEndFields(prefix) + nullableInstantField("$prefix.pausedAt", PAUSED_AT)
 
-    /**
-     * 자동 종료 예정·결과(PRO-67 I19). 예고된 중지 중 노트면 `scheduledAt` 만, 시스템이 종료한 노트면 나머지가 있다.
-     * 후속 행이 없거나 사람이 종료한 노트는 `autoEnd` 가 null 이다.
-     */
     fun autoEndFields(prefix: String, parentIsNull: Boolean = true): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.autoEnd")
             .description("자동 종료 예정·결과. 후속 조치 행이 없거나 사람이 종료한 노트는 null")
@@ -144,7 +127,6 @@ object NoteDocumentation {
             .docsField(JsonFieldType.NUMBER, nullable = true, contractRequired = true, example = 3),
     )
 
-    /** 사용자가 적은 회의 맥락. 안 적었으면 둘 다 null. */
     fun noteContextFields(prefix: String): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.contextTopic")
             .description("회의 주제(한 줄). 전사 인식에 가장 크게 반영된다. 안 적었으면 null")
@@ -154,7 +136,6 @@ object NoteDocumentation {
             .docsField(JsonFieldType.STRING, nullable = true, example = "3분기 출시 일정과 담당자를 정한다.", maxLength = 1000),
     )
 
-    /** [paused] 면 중지된 노트 예시다 — 활성 세션 시각이 null 이고 중지 시각이 있다. 아니면 그 반대다. */
     fun noteListResponseFields(prefix: String, paused: Boolean = false): List<FieldDescriptor> =
         baseNoteFields(prefix) + listOf(
             fieldWithPath("$prefix.projectName")
@@ -207,12 +188,7 @@ object NoteDocumentation {
             .docsField(JsonFieldType.STRING, nullable = true, contractRequired = true, example = PARTICIPANT_IMAGE),
     )
 
-    /**
-     * 계정 참여자와 계정 없는 임시 참여자가 한 배열에 섞입니다. 예제도 그렇게 두었기 때문에
-     * `userId`·`guestId`·`email`·`image`가 원소마다 있고 없고 하는데, REST Docs는 **배열 원소
-     * 일부가 null이면 그 경로를 「없다」로 판정**합니다. 그래서 스니펫 검증상 optional이지만
-     * 실제 응답은 키를 빼지 않고 `null`을 내보내므로 계약에서는 required입니다.
-     */
+    /** REST Docs 는 배열 원소 일부가 null 이면 그 경로를 없다고 봅니다. 응답은 키를 빼지 않고 null 을 내므로 계약은 required 입니다. */
     fun participantFields(prefix: String): List<FieldDescriptor> = listOf(
         fieldWithPath("$prefix.participants")
             .description("회의 참여자 목록. 워크스페이스 멤버와 계정 없는 임시 참여자가 섞여 이름 오름차순이다. 없으면 빈 배열")

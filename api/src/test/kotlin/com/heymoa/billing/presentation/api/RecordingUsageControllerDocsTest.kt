@@ -153,7 +153,6 @@ class RecordingUsageControllerDocsTest : AbstractDocsTest() {
     companion object {
         private const val PER_MINUTE = 16_000L * 60
 
-        /** 설정 기본값을 그대로 쓴다 — Free 한도를 바꾸면 예시도 따라온다. */
         private val FREE_MINUTES = BillingProperties.Free().recordingAllowanceMinutes
         private val ALLOWANCE = FREE_MINUTES * PER_MINUTE
         private const val USED = 45 * PER_MINUTE

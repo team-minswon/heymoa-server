@@ -29,7 +29,7 @@ class AgentChatMetricsTest :
 
         fun metrics(testWorkspaceIds: Set<String> = emptySet()) = AgentChatMetrics(TestTraffic(testWorkspaceIds))
 
-        // 채팅 실패는 원값 10건인데 증분은 4건이었다. 계열이 첫 실패에서 태어나 increase() 가 그 실패를 못 센다 (APP-755)
+        // 계열이 첫 기록에서 태어나면 PromQL increase() 가 그 첫 값을 못 셉니다
         it("턴 결과 카운터를 결과·traffic 조합마다 0 으로 미리 낸다") {
             val added = ConcurrentHashMap.newKeySet<Meter.Id>()
             val exported = object : SimpleMeterRegistry() {

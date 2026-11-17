@@ -22,10 +22,7 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import tools.jackson.databind.json.JsonMapper
 import java.net.http.HttpResponse
 
-/**
- * 에이전트가 하는 그대로 실제 포트로 흐름을 잇는다(APP-886) — 인가 요청 → 동의 API 허락 → 코드 교환. 응답은 SAS 토큰
- * 엔드포인트의 것이라 MockMvc 가 아니라 소켓으로 본다.
- */
+/** 응답이 SAS 토큰 엔드포인트의 것이라 MockMvc 가 아니라 소켓으로 봅니다. */
 class AgentOAuthTokenFlowIT(
     private val oauth: AgentOAuthTestClient,
     private val fixtures: Fixtures,
@@ -81,8 +78,6 @@ class AgentOAuthTokenFlowIT(
         assertThat(token["scope"]).isEqualTo("mcp:read")
         assertThat(token["refresh_token"] as String).startsWith("hmr_")
     }
-
-    // ── 할 일 변경 허용(APP-1461) ─────────────────────────────────
 
     @Test
     fun `쓰기를 요청한 인가에 할 일 변경을 허용하면 토큰에 쓰기 범위가 실리고 위임이 허용으로 남는다`() {
@@ -160,12 +155,6 @@ class AgentOAuthTokenFlowIT(
         assertThat(delegationStore.findAllDelegations()).noneMatch { it.userId == userId }
     }
 
-    // ── 갱신(APP-887) ──────────────────────────────────────────────
-
-    /**
-     * 공개 클라이언트가 `client_id` 만 실어 갱신한다. 등록은 SAS 기본 토큰 설정(`reuseRefreshTokens=true`)이라, 서버가 늘
-     * 교체하게 정하지 않으면 refresh 가 그대로 남는다.
-     */
     @Test
     fun `refresh 로 갱신하면 access 와 refresh 가 모두 바뀌고 이전 access 는 MCP 에서 401 이다`() {
         val approved = approve()
@@ -183,7 +172,6 @@ class AgentOAuthTokenFlowIT(
         assertThat(mcp.callTool(secondAccess, "list_projects").status).isEqualTo(200)
     }
 
-    /** 유예(10초)를 지난 것으로 만들려고 「바뀐 refresh」 행의 바뀐 시각을 당긴다. */
     @Test
     fun `바뀐 refresh 를 유예 뒤 다시 쓰면 위임이 재사용으로 회수되고 그 위임의 토큰이 모두 거절된다`() {
         val approved = approve()
@@ -203,7 +191,6 @@ class AgentOAuthTokenFlowIT(
         ).isEqualTo(400)
     }
 
-    /** 다른 클라이언트의 `client_id` 로 남의 바뀐 refresh 를 보내 그 연결을 끊게 할 수 없어야 한다. */
     @Test
     fun `다른 클라이언트가 남의 바뀐 refresh 를 보내면 거절만 하고 그 위임은 회수하지 않는다`() {
         val approved = approve()
@@ -350,7 +337,7 @@ class AgentOAuthTokenFlowIT(
             userId = approved.userId,
         )
 
-        // 클라이언트 인증 필터가 아니라 토큰 엔드포인트가 거절해 400 이다 — SAS 갱신 처리의 같은 거절과 같다
+        // 클라이언트 인증 필터가 아니라 토큰 엔드포인트가 거절해 400 입니다. SAS 갱신 처리의 같은 거절과 같습니다
         assertThat(json(response, status = 400)["error"]).isEqualTo("invalid_client")
     }
 
@@ -364,10 +351,6 @@ class AgentOAuthTokenFlowIT(
         assertThat(json(again, status = 400)["error"]).isEqualTo("invalid_grant")
     }
 
-    /**
-     * 같은 코드가 동시에 두 번 오면 SAS 는 둘 다 안 쓰인 코드로 읽는다. 행을 잠가 줄 세우면 하나만 토큰을 받고, 늦은 쪽이
-     * 재사용으로 처리돼 앞서 나간 토큰까지 무효가 된다(코드가 새어 나간 상황이라 둘 다 믿지 않는다).
-     */
     @Test
     fun `같은 인가 코드를 동시에 두 번 바꾸면 하나만 토큰을 받고 그 토큰도 무효가 된다`() {
         val approved = approve()
@@ -390,7 +373,7 @@ class AgentOAuthTokenFlowIT(
         val withoutVerifier = oauth.exchange(missing.client.clientId, missing.code, verifier = null)
         val wrongVerifier = oauth.exchange(wrong.client.clientId, wrong.code, verifier = "x".repeat(43))
 
-        // verifier 가 없으면 공개 클라이언트 요청으로 보지 않아(SAS) 클라이언트 인증 없이 체인의 401 로 끝난다
+        // verifier 가 없으면 SAS 가 공개 클라이언트 요청으로 보지 않아 클라이언트 인증 없이 체인의 401 로 끝납니다
         assertThat(withoutVerifier.statusCode()).isEqualTo(401)
         assertThat(json(wrongVerifier, status = 400)["error"]).isEqualTo("invalid_grant")
     }

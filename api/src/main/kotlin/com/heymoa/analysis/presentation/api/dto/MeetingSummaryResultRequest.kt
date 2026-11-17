@@ -8,17 +8,12 @@ import com.heymoa.shared.domain.ProposalKind
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 
-/**
- * SUMMARY 결과. 모양은 heymoa-ai 계약이 정하고, 서버는 글과 개수를 해석하지 않아 그 품질 규칙을 두지 않는다.
- * 클러스터·문단의 `ordinal` 짝만 본다 — 계약이 설명으로만 적어 두었고, 어긋나면 요약을 조립할 때 짝 없는 원소가 생긴다.
- */
 data class MeetingSummaryResultRequest(
     val clusters: List<@Valid Cluster>,
     @param:JsonProperty(required = true) val headline: Headline?,
     val lead: List<LeadSentence>,
     val paragraphs: List<@Valid Paragraph>,
 ) {
-    /** 클러스터와 문단은 같은 번호 집합이고, 헤드라인·리드는 있는 번호만 가리키며, 클러스터가 없으면 헤드라인도 없다. */
     @JsonIgnore
     @AssertTrue
     fun isOrdinalsPaired(): Boolean {

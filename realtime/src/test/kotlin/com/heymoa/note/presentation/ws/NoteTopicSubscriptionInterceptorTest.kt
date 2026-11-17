@@ -32,7 +32,6 @@ class NoteTopicSubscriptionInterceptorTest :
         val userId = "0HZX2K7M9Q4AC"
         val noteId = "0HZX2K7M9Q4AB"
 
-        /** 키 중복 가드를 겨냥할 때 쓴다 — 노트가 같으면 그다음 가드가 먼저 막는다. */
         val otherNoteId = "0HZX2K7M9Q4AD"
 
         fun fixture(maxSubscribersPerNote: Int = 100): Fixture {
@@ -473,7 +472,6 @@ class NoteTopicSubscriptionInterceptorTest :
 
                 fixture.interceptor.revalidateSubscriptions()
 
-                // 전송은 시도했지만 실패했으므로 서버 기록을 지우면 안 된다 — 다음 재검증이 다시 시도한다.
                 fixture.channel.messages shouldHaveSize 1
                 every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
                 val other = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
@@ -493,7 +491,6 @@ class NoteTopicSubscriptionInterceptorTest :
                 every { fixture.noteAccessHandler.requireNoteMember(userId, noteId) } returns mockk<Note>()
                 fixture.interceptor.preSend(first, fixture.channel) shouldBe first
 
-                // 늦게 도착한 내부 UNSUBSCRIBE가 방금 살아난 구독을 evict하면 상한 자리가 두 번 풀린다.
                 fixture.interceptor.preSend(internalUnsubscribe, fixture.channel) shouldBe internalUnsubscribe
 
                 val other = subscribe(sessionId = "session-2", subscriptionId = "subscription-2")
@@ -522,8 +519,6 @@ class NoteTopicSubscriptionInterceptorTest :
             }
 
             it("같은 session·subscription 키로 다른 노트를 SUBSCRIBE하면 드롭한다") {
-                // 노트를 바꿔야 키 중복 가드가 하중을 받는다. 같은 노트면 다음 가드(같은 noteId + 같은
-                // sessionId)가 먼저 막는다.
                 val fixture = fixture()
                 val first = subscribe(sessionId = "session-1", subscriptionId = "subscription-1")
                 fixture.interceptor.preSend(first, fixture.channel) shouldBe first
@@ -551,7 +546,6 @@ class NoteTopicSubscriptionInterceptorTest :
             }
         }
 
-        // APP-750 ALB 가 60초에 한꺼번에 끊으면 모든 화면이 같은 순간 다시 붙는다. draining 을 보면 먼저 흩어 닫는다
         describe("ALB 가 나를 뺀 것을 보면") {
             it("노트 토픽을 구독한 세션만 10초 창 안에 흩어 닫고 녹음 소켓은 안 닫는다") {
                 val fixture = fixture()
@@ -625,7 +619,6 @@ class NoteTopicSubscriptionInterceptorTest :
     private class CapturingChannel : MessageChannel {
         val messages = mutableListOf<Message<*>>()
 
-        /** broker가 프레임을 거부하는 상황을 만듭니다. 예외 없이 false만 돌려주는 경로가 따로 있습니다. */
         var accepts = true
 
         override fun send(message: Message<*>, timeout: Long): Boolean {

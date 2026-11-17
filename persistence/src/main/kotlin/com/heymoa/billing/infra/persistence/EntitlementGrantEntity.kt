@@ -13,7 +13,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 녹음 권한 지급의 JPA 매핑이다. 바뀌는 것은 회수(상태·회수 시각)뿐이다. */
 @Entity
 @Table(name = "billing_entitlement_grants")
 class EntitlementGrantEntity private constructor(
@@ -30,7 +29,6 @@ class EntitlementGrantEntity private constructor(
     val startsAt: Instant,
     @Column(nullable = false, updatable = false)
     val endsAt: Instant,
-    /** null 이면 무제한(PAID 만). */
     @Column(updatable = false)
     val recordingAllowanceMs: Long?,
     @Column(length = 40, nullable = false, updatable = false)

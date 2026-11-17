@@ -14,7 +14,6 @@ import java.time.Clock
 import java.time.Duration
 import java.util.concurrent.locks.ReentrantLock
 
-/** 버려진 발화가 글자 보존 지표(`gap.duration`)에 들어가는지 본다 (APP-877). */
 class UtteranceWriterTest :
     DescribeSpec({
         fun token(text: String, startMs: Long, endMs: Long, isFinal: Boolean) =
@@ -43,13 +42,11 @@ class UtteranceWriterTest :
         describe("발화 저장 줄이 상한을 넘으면") {
             it("버린 발화의 시간을 gap.duration{kind=queue_overflow} 에 더한다") {
                 MeterCapture().use { meters ->
-                    // DB 에 닿지 못한다 — 저장이 늘 실패해 발화가 줄에 쌓인다
                     val persist = mockk<PersistTranscriptSegmentHandler> {
                         every { this@mockk(any()) } throws IllegalStateException("db down")
                     }
                     val writer = writer(persist)
 
-                    // 발화마다 1초. 상한(200)을 하나 넘기면 가장 오래된 하나가 버려진다
                     repeat(201) { i ->
                         val start = i * 2_000L
                         writer.accept(
@@ -110,13 +107,11 @@ class UtteranceWriterTest :
                     latencyLookups++
                     null
                 }
-                // 숨 쉴 틈 없이 30초. 업체가 발화 끝을 안 주다가 마지막에 준다
                 val words = (0 until 60).map { i -> token(" 말$i", i * 500L, i * 500L + 400, true) }
 
                 writer.accept(words + token("<end>", 29_900, 29_900, true)) { it }
 
                 saved.size shouldBe 3
-                // 발화 끝 표시로 닫은 마지막 행만 지표에 든다
                 latencyLookups shouldBe 1
             }
         }

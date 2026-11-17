@@ -15,7 +15,6 @@ class NoteResultMailRepositoryImpl(
 ) : NoteResultMailRepository {
     override fun save(mail: NoteResultMail): NoteResultMail = mails.save(NoteResultMailEntity.from(mail)).toDomain()
 
-    /** id 가 있는 수신자는 저장된 행을 한 번에 읽어 바뀐 값을 반영하고, 없는 수신자는 새 행으로 넣습니다. */
     @Transactional
     override fun saveRecipients(recipients: List<NoteResultMailRecipient>): List<NoteResultMailRecipient> {
         val stored = this.recipients.findAllById(recipients.mapNotNull { it.id }).associateBy { it.id }

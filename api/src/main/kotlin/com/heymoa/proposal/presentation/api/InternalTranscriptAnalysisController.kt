@@ -40,7 +40,6 @@ class InternalTranscriptAnalysisController(
     @PutMapping("/internal/v1/notes/{noteId}/transcript-analysis-runs/{runId}")
     fun apply(
         @PathVariable noteId: String,
-        // 그대로 `transcript_analysis_runs.id`(VARCHAR(13)) 가 된다. 조회가 막아 주지 않는 자리다.
         @PathVariable @Tsid runId: String,
         @Valid @RequestBody request: ApplyTranscriptAnalysisRunRequest,
     ): ResponseEntity<AppResponse<TranscriptAnalysisRunResponse>> {

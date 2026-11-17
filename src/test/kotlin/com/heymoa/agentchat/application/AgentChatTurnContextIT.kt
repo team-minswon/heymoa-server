@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import java.time.Instant
 
-/** 턴이 굳힌 노트 상태와 턴 시각이 시작과 재개 요청에 같은 값으로 실리는지, 설정이 꺼지면 빠지는지 봅니다. */
 class AgentChatTurnContextIT(
     private val startHandler: StartAgentChatTurnHandler,
     private val changeLanguage: ChangeUserLanguageService,
@@ -53,7 +52,6 @@ class AgentChatTurnContextIT(
         assertThat(started["requestedAt"].asString()).endsWith("+09:00")
 
         changeLanguage(f.userId, Language.KO)
-        // 승인을 기다리는 동안 노트가 바뀝니다
         val note = requireNotNull(noteRepository.findById(f.noteId))
         note.startMeetingBy(f.userId)
         noteRepository.save(note)

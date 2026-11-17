@@ -28,10 +28,6 @@ import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 
-/**
- * 대화 제목의 출처 규칙(APP-1431). 첫 질문 → 그 질문을 세울 때 AI 제목 한 번(APP-1443) → 사용자 이름은 무엇도 덮지 않는다.
- * ai 는 공유 목 서버이고 아웃박스는 [OutboxDrain] 이 그 자리에서 소비자까지 잇는다.
- */
 class AgentChatTitleIT(
     private val fixtures: Fixtures,
     private val streams: TurnStreams,
@@ -84,7 +80,6 @@ class AgentChatTitleIT(
     @Test
     fun `첫 질문을 세우면 답을 기다리지 않고 AI 제목을 한 번 받아 적용하고 정렬 시각은 그대로다`() {
         val t = fixtures.liveTurn(message = "@[출시](projectId:0HZX2K7M9Q4AD) 배포 게이트 언제 켜?")
-        // 턴은 아직 돈다 — 답과 나란히 짓는다
         assertThat(requests(t.chatId)).isEqualTo(1)
         val before = updatedAt(t.chatId)
 
@@ -158,7 +153,6 @@ class AgentChatTitleIT(
 
         val failed = fixtures.liveTurn(message = "실패할 질문")
         complete(failed)
-        // 응답을 안 넣으면 목 서버가 503 이다. 소비자가 던지고 아웃박스 행은 재시도로 남는다
         drain()
         assertThat(chat(failed.chatId).title).isEqualTo("실패할 질문")
         assertThat(chat(failed.chatId).titleSource).isEqualTo(AgentChatTitleSource.QUESTION)
@@ -167,7 +161,6 @@ class AgentChatTitleIT(
     private val hints = mockk<UserEventHints>(relaxed = true)
     private val productEvents = mockk<ProductEvents>(relaxed = true)
 
-    /** 실제 저장소에 포트만 갈아 끼운다. ai 를 기다리는 사이의 일을 포트 안에서 일으킨다. */
     private fun applying(port: AgentChatTitlePort) =
         ApplyAiAgentChatTitleService(agentChatRepository, messageRepository, port, transactions, hints, productEvents)
 
@@ -272,7 +265,6 @@ class AgentChatTitleIT(
         assertThat(chat(chatId).title).isEqualTo("새 이름")
         assertThat(updatedAt(chatId)).isEqualTo(before)
 
-        // 같은 이름은 no-op 이다
         jdbc.update("update agent_chats set title_source = 'QUESTION' where id = ?", chatId)
         rename(f.userId, chatId, "새 이름")
         assertThat(chat(chatId).titleSource).isEqualTo(AgentChatTitleSource.QUESTION)

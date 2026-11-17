@@ -17,7 +17,6 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 
-/** 구독 root 의 JPA 매핑이다. 규칙은 [Subscription] 이 갖고, 여기는 anchor·기간을 열 쌍으로 펴서 옮긴다. */
 @Entity
 @Table(name = "billing_subscriptions")
 class SubscriptionEntity private constructor(
@@ -167,7 +166,6 @@ class SubscriptionEntity private constructor(
             createdAt = createdAt,
             updatedAt = updatedAt,
             pastDueEndsAt = pastDueEndsAt,
-            // 롤링 배포 중 이 열을 모르는 옛 작업자가 상태만 바꾼 행에는 낡은 예약이 남을 수 있다. 미납이 아니면 읽지 않는다
             autoRetryAt = autoRetryAt?.takeIf { status == SubscriptionStatus.PAST_DUE },
             autoRetries = autoRetries,
         )

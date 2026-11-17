@@ -54,7 +54,6 @@ class InterruptOpenTranscriptionSessionHandlerTest :
             counter("transcription.session.sealed", "seal", "TRUNCATED", "cause", it)
         }.filterValues { it > 0 }
 
-        // 리스가 식어 스트림이 봉인하지 못할 세션을 이 자리가 대신 봉인한다 (APP-755)
         describe("리스가 식은 녹음 세션을 닫으며 봉인할 때") {
             it("회의 종료가 닫았으면 ended_while_recording 이다") {
                 MeterCapture().use { meters ->
@@ -73,7 +72,6 @@ class InterruptOpenTranscriptionSessionHandlerTest :
             }
         }
 
-        // 7일 동안 중단 0 이었는데 워치독 종료 WARN 은 9건이었다. 스트림이 사라진 세션은 어느 인스턴스도 안 셌다 (APP-755)
         describe("녹음 세션을 닫으면") {
             it("중단을 닫은 까닭과 세션 길이로 한 번 센다") {
                 MeterCapture().use { meters ->

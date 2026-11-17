@@ -8,7 +8,6 @@ import org.springframework.stereotype.Repository
 @Repository
 class NoteParticipantRepositoryImpl(private val noteParticipantJpaRepository: NoteParticipantJpaRepository) :
     NoteParticipantRepository {
-    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 주인을 반영한다. 반환값은 넘긴 순서의 모델이다. */
     override fun saveAll(participants: List<NoteParticipant>): List<NoteParticipant> {
         val entities = participants.map { participant ->
             participant.id

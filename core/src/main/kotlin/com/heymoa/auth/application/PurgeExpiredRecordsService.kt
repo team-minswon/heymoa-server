@@ -6,10 +6,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 보관 기간이 지난 기록을 지운다(PRO-69, APP-1382). 로그인 기록은 3개월, 탈퇴한 사람의 동의 기록·문의 기록은 탈퇴 뒤 1년이다(처리방침
- * 보관 표). 탈퇴 사유의 자유 입력도 1년 뒤 비운다(APP-1420). 기간은 서비스 달력(KST) 기준 개월·연 단위다.
- */
 @Service
 class PurgeExpiredRecordsService(private val store: UserDataPurgePort, private val clock: Clock) {
     private val log = LoggerFactory.getLogger(javaClass)

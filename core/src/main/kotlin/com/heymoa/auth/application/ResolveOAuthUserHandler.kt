@@ -37,15 +37,13 @@ class ResolveOAuthUserHandler(
                 accountRepository.save(
                     Account.create(requireNotNull(newUser.id), command.provider, command.providerAccountId),
                 )
-                // 같은 계정의 동시 첫 로그인은 한쪽이 유니크 위반으로 롤백된다 — 커밋된 쪽만 센다
                 val newUserId = requireNotNull(newUser.id)
                 val provider = command.provider.name.lowercase()
                 afterCommit {
                     userMetrics.signedUp(provider)
-                    // 운영 알림(Grafana)이 이 줄을 읽는다 — 이름 포함은 사용자 요청, 이메일·사진은 싣지 않는다
+                    // 운영 알림(Grafana)이 이 줄을 읽습니다. 이메일·사진은 싣지 않습니다
                     log.info("신규 가입 완료: userId={}, userName={}, provider={}", newUserId, newUser.name, provider)
                 }
-                // web 은 신규인지 모른다 — 가입은 여기서만 안다(APP-1071)
                 productEvents.record(
                     ProductEvent(
                         ProductEventName.USER_SIGNED_UP,

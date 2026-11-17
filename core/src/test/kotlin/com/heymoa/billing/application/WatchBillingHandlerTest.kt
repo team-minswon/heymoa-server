@@ -31,7 +31,6 @@ class WatchBillingHandlerTest :
                 return overdue.also { overdue = emptyList() }
             }
 
-            // 감시는 건수만 읽는다 — 운영자 목록(APP-1576)은 이 시험에서 쓰이지 않는다
             override fun findReviews(): List<BillingReview> = emptyList()
 
             override fun findReview(kind: BillingReviewKind, id: String): BillingReview? = null
@@ -76,7 +75,6 @@ class WatchBillingHandlerTest :
                     meters.gauge(BillingMetrics.UNKNOWN_OLDEST_AGE) shouldBe 1200.0
                     meters.gauge(BillingMetrics.MANUAL_REVIEW_COUNT, "kind", "attempt") shouldBe 1.0
 
-                    // 경과 시각만 바뀌어도 같은 이상 건수라 다시 남기지 않는다
                     counts.value =
                         counts.value.copy(oldestUnknownSince = t0 - Duration.ofMinutes(25), unknownAttempts = 3)
                     handler.watch(t0 + Duration.ofMinutes(1)) shouldBe false

@@ -1,13 +1,5 @@
 package com.heymoa.note.domain
 
-/**
- * 노트 안건 하나입니다. 노트의 안건 목록 전체가 정본이고, 쓸 때마다 [AgendaSettlement] 가 목록을 통째로 새로 계산합니다.
- *
- * [proposalIds] 는 소속 명제이고 문장의 근거 명제는 그 안에서만 나옵니다. [origin] 은 분석 callback 이 이 안건을 처음
- * 가리킨 임시 참조라, 같은 요청의 다음 callback 이 같은 참조를 보내면 이 안건을 이어 씁니다.
- *
- * 순수 도메인 모델입니다 — JPA 를 모릅니다. [id] 는 저장 전에는 null 입니다.
- */
 data class Agenda(
     val id: String?,
     val noteId: String,
@@ -18,7 +10,6 @@ data class Agenda(
     val conclusions: List<Sentence> = emptyList(),
     val openItems: List<Sentence> = emptyList(),
     val origin: Origin? = null,
-    /** 안건 요약. 회의 뒤 분석만 채우고 회의 중에는 null 입니다. */
     val summary: String? = null,
 ) {
     companion object {
@@ -29,7 +20,6 @@ data class Agenda(
 
     data class Origin(val requestId: String, val ref: String)
 
-    /** [excluded] 명제(철회된 것)를 소속과 문장 근거에서 뺀 모습입니다. 읽을 때만 씁니다. */
     fun without(excluded: Set<String>): Agenda {
         fun List<Sentence>.trim() = map { it.copy(proposalIds = it.proposalIds - excluded) }
         return copy(

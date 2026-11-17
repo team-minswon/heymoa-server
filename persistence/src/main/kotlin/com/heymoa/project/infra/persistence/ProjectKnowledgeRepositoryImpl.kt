@@ -49,7 +49,6 @@ class ProjectKnowledgeRepositoryImpl(
             ?.toDomain()
     }
 
-    /** 노드로서 끝낸 기록만 반영한다. 검토본 저장과 겹치는 열이 없다. */
     override fun saveNode(node: MeetingReviewItemRecord) {
         requireNotNull(nodes.findById(node.itemId).orElse(null)) { "노드가 없습니다: itemId=${node.itemId}" }
             .reflectEnd(node)
@@ -58,7 +57,6 @@ class ProjectKnowledgeRepositoryImpl(
     override fun findTask(projectId: String, taskId: String): ProjectTask? =
         tasks.findByProjectIdAndId(projectId, taskId)?.toDomain()
 
-    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값을 반영한다. */
     override fun saveTask(task: ProjectTask): ProjectTask {
         val entity = task.id
             ?.let { id -> requireNotNull(tasks.findByIdOrNull(id)) { "할 일이 없습니다: id=$id" } }
@@ -70,7 +68,6 @@ class ProjectKnowledgeRepositoryImpl(
     override fun saveTaskRevision(revision: ProjectTaskRevision): ProjectTaskRevision =
         revisions.save(ProjectTaskRevisionEntity.from(revision)).toDomain()
 
-    /** id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 닫힌 시각을 반영한다. */
     override fun saveRelation(relation: KnowledgeRelation): KnowledgeRelation {
         val entity = relation.id
             ?.let { id -> requireNotNull(relations.findByIdOrNull(id)) { "관계가 없습니다: id=$id" } }

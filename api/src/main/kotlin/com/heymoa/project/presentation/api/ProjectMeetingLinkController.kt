@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
-/** 프로젝트 멤버가 회의 간 연결을 읽습니다. */
 @RestController
 class ProjectMeetingLinkController(private val getLinks: GetProjectMeetingLinksService) {
     @GetMapping("/v1/projects/{projectId}/meeting-links")

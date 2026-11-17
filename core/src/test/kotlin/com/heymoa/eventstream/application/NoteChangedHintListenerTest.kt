@@ -31,12 +31,6 @@ import io.mockk.mockk
 import io.mockk.verify
 import java.time.Instant
 
-/**
- * 분석 흐름·회의 상태에 영향을 주는 사실의 **원천 목록**이다 (APP-1331). 분석 흐름은 원본 사실에서 계산하므로 하나라도 힌트를
- * 안 내면 web 이 그 화면의 폴링을 줄인 순간 화면이 조용히 멈춘다. 사실을 빼거나 면을 바꾸면 이 표가 깨진다.
- * 발행 지점 자체(요청 보관·콜백 저장·거절·만료가 [MeetingAnalysisChangedEvent] 를 내는 곳 등)는
- * `EventListenerTimingBaselineTest` 의 `publish` 줄이 지킨다.
- */
 class NoteChangedHintListenerTest :
     DescribeSpec({
         val noteId = "0HZX2K7M9Q4AF"
@@ -44,7 +38,6 @@ class NoteChangedHintListenerTest :
         val workspaceId = "0HZX2K7M9Q4AH"
         val flow = MeetingAnalysisFlow(MeetingAnalysisFlowStatus.ANALYZING, emptyList())
 
-        /** 사실 → 그 사실을 실어 오는 이벤트 → 기대하는 면. */
         val sources: List<Triple<String, Any, Set<NoteChangeAspect>>> = listOf(
             Triple("분석 요청 보관", MeetingAnalysisChangedEvent(noteId, Instant.EPOCH, flow), setOf(ANALYSIS)),
             Triple("분석 콜백 저장", MeetingAnalysisChangedEvent(noteId, Instant.EPOCH, flow), setOf(ANALYSIS)),
@@ -103,7 +96,6 @@ class NoteChangedHintListenerTest :
 
                     deliver(listener, event)
 
-                    // 회의 상태가 바뀌면 목록 행도 바뀌어 notes.changed 를 같이 낸다(APP-1343)
                     val list = listOf(UserEventHint.NotesChanged(workspaceId, projectId)).takeIf { MEETING in aspects }
                     published shouldContainExactly
                         listOf(UserEventHint.NoteChanged(workspaceId, noteId, aspects)) + list.orEmpty()

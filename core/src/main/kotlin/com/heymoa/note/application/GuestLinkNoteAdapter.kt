@@ -3,7 +3,6 @@ package com.heymoa.note.application
 import com.heymoa.workspace.application.GuestLinkNotePort
 import org.springframework.stereotype.Component
 
-/** 임시 참여자 연동의 노트 쪽 구현 (APP-967). 동작은 연동 서비스가 직접 부르던 것과 같다. */
 @Component
 class GuestLinkNoteAdapter(
     private val noteRepository: NoteRepository,

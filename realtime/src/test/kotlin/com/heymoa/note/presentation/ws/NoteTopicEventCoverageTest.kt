@@ -8,15 +8,6 @@ import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 
-/**
- * `NoteTopicEvent` 는 sealed 가 아니고 구현체가 노트·분석·제안에 흩어져 있다. 변환부
- * (`NoteTopicMessageMapper.from`)의 마지막 분기는 `error` 라서, 구현체를 더하고 변환을 빠뜨려도
- * 컴파일은 통과하고 **발행하는 순간** 터진다 (APP-970). 그 빈자리를 소스를 훑어 메운다.
- *
- * `BaseExceptionMappingTest` 와 같은 방식이다 — 주석을 지우고, 선언 머리의 `: 부모` 에서 거슬러 올라가
- * 간접 구현(`interface A : NoteTopicEvent`, `class B : A`)까지 잇는다. 클래스 선언 머리 밖의 `: 타입`
- * (매개변수·프로퍼티 타입)은 구현으로 세지 않는다.
- */
 class NoteTopicEventCoverageTest :
     DescribeSpec({
         val blockComment = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
@@ -25,7 +16,6 @@ class NoteTopicEventCoverageTest :
 
         data class Declared(val name: String, val isInterface: Boolean, val parents: Set<String>)
 
-        // 선언 머리 = `class|interface 이름` 부터 본문 `{` 직전(또는 다음 선언)까지. 괄호 밖의 `: 부모` 를 모두 모은다.
         fun declarations(text: String): List<Declared> {
             val starts = Regex("\\b(class|interface)\\s+(\\w+)").findAll(text).toList()
             return starts.map { start ->
@@ -45,7 +35,6 @@ class NoteTopicEventCoverageTest :
             }
         }
 
-        /** 소스 텍스트들에서 `NoteTopicEvent` 를 (간접으로라도) 구현하는 구체 클래스 이름 전부. */
         fun concreteEvents(texts: List<String>): Set<String> {
             val all = texts.flatMap { declarations(it.withoutComments()) }
             val events = mutableSetOf("NoteTopicEvent")
@@ -56,7 +45,6 @@ class NoteTopicEventCoverageTest :
             return all.filter { !it.isInterface && it.name in events }.map { it.name }.toSet()
         }
 
-        /** 변환부 `when` 이 다루는 이벤트 이름. */
         fun mapped(mapperSource: String): Set<String> = Regex("^\\s*is (\\w+) ->", RegexOption.MULTILINE)
             .findAll(
                 mapperSource.withoutComments()

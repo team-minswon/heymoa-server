@@ -14,7 +14,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-/** `202` 만 보는 클라이언트. 프레임은 응답이 아니라 스트림으로 온다. */
 class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractIntegrationTest() {
     private val server get() = MockServers.ai
 
@@ -65,7 +64,6 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
     private fun failureCodeOf(block: () -> Unit): TurnFailureCode =
         runCatching(block).exceptionOrNull().let { (it as AgentChatDispatchException).failureCode }
 
-    /** 응답만 enqueue 하고 넘어가면 본문이 통째로 비어도 초록이다. 도착한 요청을 연다. */
     @Test
     fun `202 를 받으면 조용히 돌아오고 본문에 계약 필드가 실린다`() {
         server.enqueue(MockResponse().setResponseCode(202))
@@ -76,12 +74,11 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         assertThat(recorded.method).isEqualTo("POST")
         assertThat(recorded.path).isEqualTo("/internal/v1/agent-chats/0HZX2K7M9Q4AB/messages")
         assertThat(recorded.getHeader("Content-Type")).contains("application/json")
-        // h2c 업그레이드를 시도하면 이 헤더가 붙고 본문이 빠진다 (APP-217).
+        // h2c 업그레이드를 시도하면 이 헤더가 붙고 본문이 빠집니다.
         assertThat(recorded.getHeader("Upgrade")).isNull()
         assertThat(recorded.body.readUtf8())
             .contains("\"message\":\"안녕\"")
             .contains("\"turnId\":\"0K9TURN00001Z\"")
-            // 표시 이름과 멤버 확인용 식별자는 다른 값이고 둘 다 실려야 한다 (APP-568).
             .contains("\"requestedBy\":\"테스트\"")
             .contains("\"requestedByUserId\":\"0K9USER00001Z\"")
             .contains("\"toolCredentials\":{\"linear\":\"lin-at-1\"}")
@@ -118,7 +115,6 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         }
     }
 
-    /** 기본값(10초)과 다른 값이라야 헤더를 읽었는지 가려진다. */
     @Test
     fun `429 CAPACITY 는 바쁨이고 다시 시도 시각을 싣는다`() {
         server.enqueue(
@@ -144,7 +140,6 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
             .isEqualTo(TurnFailureCode.UPSTREAM_REJECTED)
     }
 
-    /** ai 는 내려가는 중이면 턴을 시작하기 전에 거절한다. 같은 `turnId` 로 다른 태스크에 다시 보내도 두 벌이 안 된다. */
     @Test
     fun `503 DRAINING 도 받기 전 거절이라 바쁨이다`() {
         server.enqueue(
@@ -177,8 +172,7 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
 
     @Test
     fun `연결이 끊기면 UPSTREAM_ERROR 다`() {
-        // 요청을 읽고 끊는다. keep-alive 로 재사용된 연결은 DISCONNECT_AT_START 를 안 탄다.
-        // JDK 클라이언트가 POST 를 한 번 재시도하므로 둘을 넣는다.
+        // keep-alive 로 재사용된 연결은 DISCONNECT_AT_START 를 안 탑니다. JDK 클라이언트가 POST 를 한 번 재시도해서 둘을 넣습니다.
         repeat(2) { server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)) }
 
         assertThat(failureCodeOf { client.start("0HZX2K7M9Q4AB", request()) }).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
@@ -197,7 +191,6 @@ class AgentChatAiClientIT(private val client: AgentChatAiClient) : AbstractInteg
         ).contains("\"decision\":\"APPROVED\"").contains("\"turnId\":\"0K9TURN00001Z\"")
     }
 
-    /** 「멈춰 선 자리가 이 승인이 아니다」. 호출부가 claim 을 되돌리고 404 로 답한다. */
     @Test
     fun `재개에 404 면 거절 예외다`() {
         server.enqueue(MockResponse().setResponseCode(404))

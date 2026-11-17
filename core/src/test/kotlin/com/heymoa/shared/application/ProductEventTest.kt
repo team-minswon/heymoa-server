@@ -16,7 +16,6 @@ class ProductEventTest :
 
             wires shouldContainAll
                 listOf("meeting_paused_reminder_sent", "notification_mail_skipped", "email_unsubscribed")
-            // 과거형: 마지막 낱말(가입의 `up` 은 그 앞)이 -ed 이거나 불규칙 과거 `sent`
             wires.forEach { it shouldMatch Regex("[a-z]+(_[a-z]+)*_([a-z]+ed|sent)(_up)?") }
         }
 

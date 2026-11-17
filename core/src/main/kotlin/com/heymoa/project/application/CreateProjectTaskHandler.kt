@@ -11,10 +11,6 @@ import com.heymoa.workspace.application.WorkspaceAccessHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
-/**
- * 할 일 만들기의 공유 자리입니다. 사람의 생성([CreateProjectTaskService])과 외부 에이전트의 생성(APP-1461)이 같은 멤버 확인·
- * 프로젝트 잠금·담당 검사·저장·이력을 지납니다. 트랜잭션은 부르는 쪽이 엽니다.
- */
 @Component
 class CreateProjectTaskHandler(
     private val access: WorkspaceAccessHandler,

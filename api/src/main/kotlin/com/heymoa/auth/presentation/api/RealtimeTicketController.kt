@@ -9,7 +9,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 
-/** 실시간 소켓 연결 티켓 발급(APP-1546). 쿠키 인증 체인 안에 있다. */
 @RestController
 class RealtimeTicketController(private val realtimeTicketPort: RealtimeTicketPort) {
     @PostMapping("/v1/realtime/tickets")

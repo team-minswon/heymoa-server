@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
 
-// heymoa-ai 전용 내부 조회 API. 호출자 검증은 InternalTokenAuthenticationFilter가 경로 단위로 한다
-// (X-Internal-Token 공유 시크릿, 네트워크 차단은 추가 방어선) — 컨트롤러는 검증을 신경 쓰지 않는다.
 @RestController
 class InternalAgentContextController(
     private val getInternalWorkspaceNotesService: GetInternalWorkspaceNotesService,

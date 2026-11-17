@@ -18,16 +18,6 @@ import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfigura
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import java.net.URI
 
-/**
- * 채팅 회로가 **5xx 와 4xx 를 가르는지** 확인한다.
- *
- * 다른 상대는 예외 타입으로 갈리지만 이 클라이언트는 상태 코드를 자기 예외로 번역해서 던지므로
- * **밖으로 나오는 타입이 하나**다. [AgentChatCircuitBreakerConfig] 의 술어가 그것을
- * `TurnFailureCode.retryable` 로 가르는데, **그 술어가 빠져도 컴파일은 되고 아무 경고도 없다** —
- * 회로가 4xx 에도 열리거나 5xx 에도 안 열릴 뿐이다. 그 침묵을 여기서 깬다.
- *
- * DB 가 필요 없어 `AbstractIntegrationTest` 를 상속하지 않는다.
- */
 class AgentChatCircuitBreakerIT {
     private lateinit var server: MockWebServer
 
@@ -61,7 +51,6 @@ class AgentChatCircuitBreakerIT {
 
             assertThat(breaker.state).isEqualTo(CircuitBreaker.State.CLOSED)
             assertThat(server.requestCount).isEqualTo(CALLS)
-            // 「안 열렸다」만으로는 차단기가 아예 안 돈 경우와 구분이 안 된다.
             assertThat(breaker.metrics.numberOfBufferedCalls).isEqualTo(CALLS)
         }
     }

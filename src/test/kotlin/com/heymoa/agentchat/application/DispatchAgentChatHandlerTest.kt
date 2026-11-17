@@ -16,10 +16,6 @@ import io.mockk.verify
 import java.time.Clock
 import java.time.Instant
 
-/**
- * ai 가 「자리 없음」이면 한 번 더 보낸다. 앞단(Service Connect)이 요청마다 태스크를 고르니
- * 다음 요청은 다른 태스크로 갈 수 있다 — 한 태스크가 찼다고 전체가 찬 것은 아니다.
- */
 class DispatchAgentChatHandlerTest :
     DescribeSpec({
         val client = mockk<AgentChatAiClient>()
@@ -35,7 +31,6 @@ class DispatchAgentChatHandlerTest :
             chats,
         )
 
-        // 스펙 인스턴스 하나를 두 검사가 나눈다. 안 비우면 앞 검사의 호출 수가 뒤 검사의 「두 번」을 채운다.
         beforeTest {
             clearMocks(client, repository, chats)
             every { chats.findById(any()) } returns null

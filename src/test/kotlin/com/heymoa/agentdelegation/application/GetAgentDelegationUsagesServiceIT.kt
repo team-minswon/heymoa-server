@@ -25,7 +25,7 @@ class GetAgentDelegationUsagesServiceIT(
         val mine = delegate(requireNotNull(me.id), requireNotNull(workspace.id))
         val other = delegate(me.id!!, workspace.id!!)
         record(mine, "list_projects", AT, resultCount = 3)
-        record(mine, null, AT.plusSeconds(1)) // 연결 확인·도구 목록 — 보이지 않는다
+        record(mine, null, AT.plusSeconds(1))
         record(mine, "get_project_item", AT.plusSeconds(2), AgentDelegationUsageOutcome.FAILED)
         record(other, "list_open_tasks", AT.plusSeconds(3))
         revokeAgentDelegationService(me.id!!, mine)
@@ -46,7 +46,6 @@ class GetAgentDelegationUsagesServiceIT(
         val me = fixtures.addMember(workspace)
         val delegationId = delegate(requireNotNull(me.id), requireNotNull(workspace.id))
         val total = GetAgentDelegationUsagesService.PAGE_SIZE.toInt() + 5
-        // 셋씩 같은 시각 — 시각만 비교하면 쪽 경계에 걸린 것이 빠진다
         val recorded = (0 until total).map { record(delegationId, "list_projects", AT.plusSeconds(it / 3L)) }
 
         val first = getAgentDelegationUsagesService(me.id!!, delegationId)

@@ -9,12 +9,7 @@ import com.heymoa.shared.domain.KnowledgeTaskStatus
 import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
-/**
- * 여러 도구 묶음이 같은 모양으로 내는 결과 조각. 같은 항목이 목록 도구와 `search`(APP-1463)에서 다른 모양으로 나가면 에이전트가
- * 둘을 같은 것으로 잇지 못한다.
- */
 internal object McpRendering {
-    /** 프로젝트 기억 항목 하나. `list_project_items`·`get_project_item`·`search` 가 같이 쓴다. */
     fun knowledgeItem(item: ProjectKnowledgeItem, projectId: String, found: KnowledgeSources) = buildMap<String, Any?> {
         put("itemId", item.reference.itemId)
         put("revision", item.reference.revision)
@@ -33,10 +28,6 @@ internal object McpRendering {
         )
     }
 
-    /**
-     * 지금 판을 쓴 쪽. 노드는 동결된 확정본이라 늘 회의 승인이고, 할 일만 멤버·에이전트 채팅·외부 에이전트가 고칠 수 있다
-     * (APP-1461 — 전에는 셋을 모두 `MEMBER` 로 냈다).
-     */
     fun revisionBy(itemId: String, found: KnowledgeSources) =
         found.taskRevisedBy[itemId]?.name ?: McpVocabulary.MEETING_APPROVAL
 
@@ -46,11 +37,9 @@ internal object McpRendering {
         "due" to due?.toString(),
     )
 
-    /** 결과가 가리킨 회의의 제목 표. ID 순이다. */
     fun meetings(titles: Map<String, String>) = titles.entries.sortedBy { it.key }
         .map { (meetingId, title) -> mapOf("meetingId" to meetingId, "title" to title) }
 
-    /** 승인된 회의록 항목 하나. `get_meeting_record`·`search` 가 같이 쓴다. */
     fun recordItem(record: AgentMeetingRecordItem, meetingId: String): Map<String, Any?> {
         val item = record.item
         return buildMap {

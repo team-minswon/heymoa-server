@@ -61,10 +61,6 @@ import javax.crypto.Cipher
 import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * 나이스페이 어댑터의 요청 모양과 결과 가르기를 실제 소켓(MockWebServer)으로 본다. 실제 나이스페이는 부르지 않는다(키가 없다).
- * 근거는 공식 매뉴얼 사본(`결제-기능-추가/조사/자료/nicepay/`)의 `payment-subscribe`·`api_status-transaction`·`api_cancel`·`common_code`.
- */
 class NicepayBillingProviderIT {
     private val server = MockWebServer().apply { start() }
     private val provider = provider(server.url("/").toString().trimEnd('/'))
@@ -76,7 +72,6 @@ class NicepayBillingProviderIT {
 
     @Test
     fun `문서의 A2 암호문 예시를 같은 방식으로 풀면 문서의 평문이 나온다`() {
-        // payment-subscribe 「encData 필드 암호화 예시 (AES-256)」
         assertThat(decrypt(DOC_CIPHERTEXT, DOC_KEY)).isEqualTo(DOC_PLAINTEXT)
     }
 
@@ -164,7 +159,6 @@ class NicepayBillingProviderIT {
     @Test
     fun `빌키가 없거나 지워졌다는 승인 실패는 확정 거절이다`() {
         val codes = listOf("U309", "U115", "A124", "A125", "A126", "A223")
-        // 2026-11-13 샌드박스에서 지운 빌키로 승인한 응답 모양
         codes.forEach {
             server.enqueue(
                 json(
@@ -193,8 +187,7 @@ class NicepayBillingProviderIT {
 
     @Test
     fun `승인의 연결 시간 초과도 연결을 맺지 못한 것이라 보내지 못했음이다`() {
-        // 192.0.2.1 은 문서용으로 비워 둔 주소(RFC 5737)라 연결이 맺어지지 않고 서비스에도 닿지 않는다.
-        // 바깥으로 나가는 경로가 없는 환경은 시간 초과가 아니라 곧바로 실패하므로 건너뛴다
+        // 192.0.2.1 은 문서용 주소(RFC 5737)라 연결이 맺어지지 않습니다. 바깥 경로가 없는 환경은 곧바로 실패하므로 건너뜁니다
         val unroutable = "http://192.0.2.1:81"
         assumeTrue(connectTimesOut(unroutable))
         val timedOut = provider(unroutable, connectTimeout = Duration.ofMillis(300))
@@ -205,7 +198,6 @@ class NicepayBillingProviderIT {
     @Test
     fun `승인을 보낸 뒤 응답 없이 끊기면 보내지 못했음이 아니라 결과 불명이고 다시 보내지 않는다`() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
-        // 몰래 다시 보내면 이 응답을 받아 승인으로 읽힌다
         server.enqueue(json(PAID))
 
         val result = provider.charge(charge())
@@ -255,7 +247,6 @@ class NicepayBillingProviderIT {
     fun `승인 조회는 주문일자를 KST 로 싣고 자정 경계면 다음 날도 본다`() {
         server.enqueue(json(failure("A118")))
         server.enqueue(json(PAID))
-        // 2026-11-11 23:59:59 KST 에 보냈다
         val sentAt = Instant.parse("2026-11-11T14:59:59Z")
 
         val result = provider.findCharge(FindChargeRequest(scope, ORDER_ID, sentAt))
@@ -270,7 +261,6 @@ class NicepayBillingProviderIT {
         server.enqueue(notFound())
         server.enqueue(notFound())
         server.enqueue(json(PAID))
-        // 2026-11-12 00:00:05 KST 에 보냈다 — 서버 시계가 PG 보다 빠르면 PG 는 11일로 잡는다
         val sentAt = Instant.parse("2026-11-11T15:00:05Z")
 
         val result = provider.findCharge(FindChargeRequest(scope, ORDER_ID, sentAt))
@@ -294,7 +284,6 @@ class NicepayBillingProviderIT {
         assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
             .isEqualTo(ChargeUnknown(ProviderUnknownReason.SERVER_ERROR))
 
-        // 404 라도 다른 코드면, U107 이라도 200 이면 「없다」는 답으로 읽지 않는다
         server.enqueue(notFound("U104"))
         server.enqueue(notFound())
         server.enqueue(json(failure("U107")))
@@ -343,10 +332,9 @@ class NicepayBillingProviderIT {
 
     @Test
     fun `샌드박스처럼 취소 응답에 cancelledTid 가 없거나 null 이면 cancels 의 마지막 tid 를 취소 거래 키로 읽는다`() {
-        // 샌드박스 실제 호출(2026-11-12): 취소 응답의 cancelledTid 는 null 이었다
+        // 샌드박스 실제 호출에서 취소 응답의 cancelledTid 는 null 이었습니다
         val noKey = CANCELLED.replace("\"cancelledTid\":\"$CANCEL_TID\",", "")
             .replace("\"cancelledAt\":\"2026-11-12T10:00:00.000+0900\",", "")
-            // 앞선 항목이 있어도 마지막 항목이 지금 취소다
             .replace(
                 """"cancels":[""",
                 """"cancels":[{"tid":"$OTHER_TID","cancelledAt":"2026-11-11T19:00:00.000+0900"},""",
@@ -360,7 +348,6 @@ class NicepayBillingProviderIT {
             assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
                 .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
         }
-        // 응답을 읽었으니 조회로 되묻지 않는다(찾기·취소 두 번씩)
         assertThat(server.requestCount).isEqualTo(4)
     }
 
@@ -775,7 +762,6 @@ class NicepayBillingProviderIT {
                 """"cancelledAt":"2026-11-12T10:00:00.000+0900","amount":24900,"balanceAmt":0,""" +
                 """"cancels":[{"tid":"$CANCEL_TID","amount":24900,"cancelledAt":"2026-11-12T10:00:00.000+0900"}]}"""
 
-        // payment-subscribe 「encData 필드 암호화 예시 (AES-256)」
         const val DOC_KEY = "2dcc2a0d63bf469490bb19a201be3735"
         const val DOC_PLAINTEXT = "cardNo=1234567890123456&expYear=25&expMonth=12&idNo=800101&cardPw=12"
         const val DOC_CIPHERTEXT =

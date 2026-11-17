@@ -14,7 +14,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.LocalDate
 
-/** 프로젝트 할 일의 JPA 매핑이다. 규칙은 도메인 모델 [ProjectTask] 가 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "project_tasks")
 class ProjectTaskEntity private constructor(
@@ -45,7 +44,6 @@ class ProjectTaskEntity private constructor(
     var due: LocalDate? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값을 옮긴다. */
     fun reflect(task: ProjectTask) {
         revision = task.revision
         content = task.content

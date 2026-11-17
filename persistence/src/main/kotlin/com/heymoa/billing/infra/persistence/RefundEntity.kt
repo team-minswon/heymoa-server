@@ -16,7 +16,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 환불의 JPA 매핑이다. 원 승인·scope·금액·origin·멱등키는 만든 뒤 불변이라 `updatable = false` 다. */
 @Entity
 @Table(name = "billing_refunds")
 class RefundEntity private constructor(

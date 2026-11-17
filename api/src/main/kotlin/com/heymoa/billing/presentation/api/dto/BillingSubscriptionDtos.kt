@@ -16,13 +16,13 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.Size
 import java.time.Instant
 
-/** 해지 예약·재개. [expectedVersion] 은 화면이 본 `detail.subscriptionVersion` 이다. */
+/** [expectedVersion] 은 화면이 본 `detail.subscriptionVersion` 입니다. */
 data class ChangeBillingSubscriptionRequest(
     @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
     @field:Min(0) val expectedVersion: Long,
 )
 
-/** 운영자 전액 환불. [reason] 은 문의 내용을 요약한 자유 글(필수)이고 PG 로 보내지 않는다. */
+/** [reason] 은 필수 자유 글이고 PG 로 보내지 않습니다. */
 data class RequestOperatorRefundRequest(
     @field:NotBlank @field:Size(max = Refund.MAX_REASON_NOTE_LENGTH) val reason: String,
     @field:NotBlank @field:Size(max = CreateBillingSetupRequest.MAX_REQUEST_KEY_LENGTH) val requestKey: String,
@@ -82,7 +82,7 @@ data class BillingPaymentResponse(
     val payerIsMe: Boolean,
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
-    /** PG 의 매출전표 주소(https). 없으면 null. */
+    /** PG 의 매출전표 주소(https). 없으면 null 입니다. */
     val receiptUrl: String?,
 ) {
     companion object {
@@ -111,7 +111,6 @@ data class BillingPaymentResponse(
 
 data class MyBillingPaymentsResponse(val payments: List<BillingPaymentResponse>)
 
-/** 공간 결제 내역의 한 줄. 내 결제 내역의 항목에서 카드 표시값을 빼고 결제자 이름을 더했다. */
 data class WorkspaceBillingPaymentResponse(
     val paymentId: String,
     val workspaceId: String,
@@ -127,11 +126,11 @@ data class WorkspaceBillingPaymentResponse(
     val completedAt: Instant?,
     val errorCode: String?,
     val payerIsMe: Boolean,
-    /** 그 결제에 쓴 수단을 등록한 사용자의 이름. 탈퇴해 알 수 없으면 null. */
+    /** 결제 수단을 등록한 사용자의 이름. 탈퇴해 알 수 없으면 null 입니다. */
     val payerName: String?,
     val refundStatus: RefundStatus?,
     val refundOrigin: RefundOrigin?,
-    /** PG 의 매출전표 주소(https). 없으면 null. */
+    /** PG 의 매출전표 주소(https). 없으면 null 입니다. */
     val receiptUrl: String?,
 ) {
     companion object {

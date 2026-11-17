@@ -118,7 +118,6 @@ class GetAgentMeetingLinksService(
         }
         beforeTime = null
         beforeId = null
-        // 재개에서는 두 원본을 한 질의로 읽어 예산 1에서도 전진합니다. null은 최초 선택 없음입니다.
         if ((requestId != null && links == null) || (summaryId != null && summary == null)) {
             stopped()?.let { return partial(it) }
             val selected = meetings.selectedCallbacks(sourceNoteId, requestId, summaryId).associateBy { it.requestId }

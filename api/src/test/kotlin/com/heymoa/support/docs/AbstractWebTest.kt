@@ -232,20 +232,8 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.web.context.WebApplicationContext
 import tools.jackson.databind.ObjectMapper
 
-/**
- * **Docs·Web 검사 전부가 이 컨텍스트 한 벌을 나눈다.** 예전엔 검사마다 `@WebMvcTest(X::class)` 와
- * 제 `@MockkBean` 을 달아 캐시 키가 갈렸고 슬라이스가 32벌 떴다.
- *
- * 그래서 목은 여기 한 곳에 모은다. 검사는 `@Autowired` 로 받는다 — 검사 파일에 `@MockkBean`·
- * `@Import`·`@WebMvcTest` 를 달면 다시 한 벌이 더 뜬다. 컨트롤러를 새로 만들면 그 의존을 여기 더한다.
- * 목은 검사마다 비워지므로(`MockkClear.AFTER`) 앞 검사의 stub 이 넘어오지 않는다.
- *
- * [MeetingAnalysisCallbackReader] 는 진짜 빈의 spy 다. 문서 검사는 진짜 파싱을 보고, 필터 검사는
- * 본문과 상관없이 통과시키려고 stub 한다.
- */
 @WebMvcTest(
     excludeFilters = [
-        // 문서 검사가 없는 컨트롤러. 의존을 목으로 채울 이유가 없다.
         ComponentScan.Filter(
             type = FilterType.ASSIGNABLE_TYPE,
             classes = [PyannoteWebhookController::class],
@@ -450,9 +438,7 @@ import tools.jackson.databind.ObjectMapper
         OAuthStateHandler::class,
         AgentChatTurnRepository::class,
         RecordMeetingAnalysisRejectionHandler::class,
-        // 컨텍스트 종료 때 드레인 리스너가 불린다
         EventStreamRegistry::class,
-        // 운영자 경로 인터셉터. 운영자 경로를 문서화하는 검사가 true 로 stub 한다(relaxed 기본값 false = 운영자 아님)
         OperatorAccessHandler::class,
     ],
     relaxed = true,

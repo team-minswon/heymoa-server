@@ -26,29 +26,17 @@ class CompleteToolConnectionServiceIT(
 ) : AbstractIntegrationTest() {
     private val server get() = MockServers.oauth
 
-    /**
-     * tool_connections는 workspaces/users FK + 멤버 권한 검증이 있으므로 워크스페이스 멤버를 먼저 저장한다.
-     *
-     * ID가 아니라 워크스페이스 **엔티티**를 주는 이유는 `다른 ADMIN이 재연동하면...`이 같은
-     * 워크스페이스에 멤버를 하나 더 넣어야 하고 [Fixtures.addMember]가 엔티티를 받기 때문이다.
-     */
     private fun fixture(role: WorkspaceMemberRole = WorkspaceMemberRole.ADMIN): Pair<Workspace, String> =
         fixtures.workspace().let { workspace ->
             workspace to requireNotNull(fixtures.addMember(workspace, role = role).id)
         }
 
-    /**
-     * 응답만 enqueue하면 **form에 실려야 할 것이 통째로 빠져도 초록**이다 — 저장된 토큰은 mock이
-     * 준 값이라 그대로 나온다. 도착한 요청을 열어 자격증명 넷이 실제로 나갔는지 본다.
-     * 값의 원본은 `src/test/resources/application-test.yml`의 `integration.providers`다.
-     */
     private fun assertTokenRequest(provider: ToolProvider, code: String) {
         val recorded = server.takeRequest()
         assertThat(recorded.method).isEqualTo("POST")
         assertThat(recorded.path).isEqualTo("/oauth/token")
         assertThat(recorded.getHeader("Content-Type")).contains("application/x-www-form-urlencoded")
         val name = provider.name.lowercase()
-        // form 인코딩된 redirect_uri를 눈으로 비교할 수 있게 디코드해서 본다.
         assertThat(URLDecoder.decode(recorded.body.readUtf8(), StandardCharsets.UTF_8))
             .contains("grant_type=authorization_code")
             .contains("code=$code")
@@ -142,7 +130,6 @@ class CompleteToolConnectionServiceIT(
 
         val row = toolConnectionJpaRepository.findByWorkspaceIdAndProvider(workspaceId, ToolProvider.GITHUB)!!
         assertThat(tokenEncryptor.decrypt(row.encryptedAccessToken)).isEqualTo("at-2")
-        // provider가 재발급하지 않은 refresh token / scope는 기존 값을 보존한다.
         assertThat(tokenEncryptor.decrypt(row.encryptedRefreshToken!!)).isEqualTo("rt-1")
         assertThat(row.scope).isEqualTo("repo")
     }

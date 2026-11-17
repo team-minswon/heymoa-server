@@ -50,7 +50,6 @@ class ConcurrentIntegrationFlowTest :
                     every { flows.awaitProvider("ticket", desktopState.state) } returns Unit
                     every { port.claimProvider(desktopState.state, provider) } returns
                         DesktopConnectionClaim("native-state", provider)
-                    // 실제 서명/nonce 검증을 통과해야 provider 연결을 완료한 것으로 취급한다.
                     every { complete(any(), any(), "code") } answers {
                         states.verify(firstArg(), secondArg()).provider
                     }

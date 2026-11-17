@@ -21,10 +21,6 @@ private const val REQUEST_ID = "0HZX2K7M9Q4AR"
 private const val NEWER_ID = "0HZX2K7M9Q4AS"
 private const val BODY = """{"requestId":"0HZX2K7M9Q4AR","inputs":{"utterances":[]}}"""
 
-/**
- * 흐름 상태가 분석 실패로 보는 요청은 ai 가 돌리지 않아야 한다. 판정은 진짜 [ReadMeetingAnalysisFlowHandler.statusOf] 를 지난다. 저장 전 요청의 생성 시각은 EPOCH 이므로 시계를 거기서부터 민다.
- * 실패 콜백·거절과 최신 행을 고르는 쿼리는 [com.heymoa.analysis.presentation.api.InternalMeetingAnalysisControllerApiTest] 가 본다.
- */
 class GetMeetingAnalysisRequestBodyServiceTest :
     DescribeSpec({
         val timeout = Duration.ofMinutes(12)

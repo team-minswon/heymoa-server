@@ -17,6 +17,5 @@ object ProposalContent {
         return normalized
     }
 
-    /** `proposals.content VARCHAR(500)`과 같은 값입니다. */
     const val MAX_CODE_POINTS = 500
 }

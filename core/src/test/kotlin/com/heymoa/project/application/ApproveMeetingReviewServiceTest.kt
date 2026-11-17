@@ -11,12 +11,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.springframework.dao.PessimisticLockingFailureException
 
-/**
- * 던지는 것은 `PessimisticLockingFailureException` 입니다. Postgres 의 직렬화 실패(40001)를
- * 스프링이 옮기는 자리가 거기이고 -- `CannotSerializeTransactionException` 은 6.0.3 에서
- * 이것으로 대체되며 deprecated 됐습니다 -- 서비스가 잡는 것은 더 위의
- * `ConcurrencyFailureException` 이라 좁혀 잡을 이유도 없습니다.
- */
+/** Postgres 직렬화 실패(40001)를 Spring 6 은 `PessimisticLockingFailureException` 으로 옮깁니다(`CannotSerializeTransactionException` 은 deprecated). */
 class ApproveMeetingReviewServiceTest :
     DescribeSpec({
         describe("승인 경합") {

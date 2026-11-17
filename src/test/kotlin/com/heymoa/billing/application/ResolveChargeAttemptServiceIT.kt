@@ -28,10 +28,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 수동 확인이 걸린 승인 시도를 운영자가 끝낸다(APP-1576). 결과 불명 시도는 조회 한도를 넘겨 수동 확인이 선 모양을 SQL 로 만든다 —
- * 한도까지 조회를 돌리는 길은 `RecoverBillingTickServiceIT` 가 본다.
- */
 class ResolveChargeAttemptServiceIT(
     private val resolveChargeAttemptService: ResolveChargeAttemptService,
     private val runBillingTickService: RunBillingTickService,
@@ -77,7 +73,6 @@ class ResolveChargeAttemptServiceIT(
         ).isEqualTo(GrantStatus.ACTIVE)
         assertThat(auditRows()).containsExactly(listOf("ATTEMPT_APPROVED", attempt.id, PG_KEY, team.workspaceId))
         assertThat(action.targetId).isEqualTo(attempt.id)
-        // 수동 확인이 끝나 카드 교체(구매·재개와 같은 미정산 가드)가 다시 받아진다
         assertThat(attempts.existsUnsettledBySubscriptionId(attempt.subscriptionId)).isFalse()
         scenario.create(team, purpose = SetupPurpose.REPLACE)
         assertThat(counts().reviewAttempts).isZero()
@@ -98,7 +93,6 @@ class ResolveChargeAttemptServiceIT(
         assertThat(auditRows()).containsExactly(listOf("ATTEMPT_NOT_APPROVED", attempt.id, null, team.workspaceId))
 
         scenario.completed(team)
-        // 운영자 확정은 승인 전송 보류를 풀지 않는다(PG 의 확정 결과만 푼다). 첫 결과 불명의 보류(1분)가 지난 tick 으로 보낸다
         runBillingTickService(Instant.now() + Duration.ofMinutes(2))
         assertThat(requireNotNull(subscriptions.findById(attempt.subscriptionId)).status)
             .isEqualTo(SubscriptionStatus.ACTIVE)
@@ -169,7 +163,6 @@ class ResolveChargeAttemptServiceIT(
             resolveChargeAttemptService(command(paid, ChargeResolution.NOT_APPROVED, "r-2", pgKey = null))
         }
             .isInstanceOf(BillingStateChangedException::class.java)
-        // 확정과 같은 결과(같은 결제 키)면 수동 확인만 끝낸다
         resolveChargeAttemptService(command(paid, ChargeResolution.APPROVED, "r-3", pgKey = paid.paymentKey))
         assertThat(requireNotNull(attempts.findById(requireNotNull(paid.id))).requiresManualReview).isFalse()
         assertThat(count("billing_operator_actions")).isEqualTo(1)
@@ -179,7 +172,6 @@ class ResolveChargeAttemptServiceIT(
     fun `감사 기록을 쓰지 못하면 확정도 반영되지 않는다`() {
         val team = scenario.team()
         val attempt = reviewedFirstPurchase(team)
-        // 사유 상한(500자)은 DTO 가 먼저 막는다 — 서비스에 바로 넣어 감사 INSERT 를 실패시킨다
         val tooLong = "가".repeat(501)
 
         assertThatThrownBy {
@@ -211,7 +203,6 @@ class ResolveChargeAttemptServiceIT(
         assertThat(count("billing_operator_actions")).isZero()
     }
 
-    /** 첫 구매 승인이 결과 불명으로 남고 조회 한도를 넘겨 수동 확인이 섰다. */
     private fun reviewedFirstPurchase(team: BillingScenario.Team): PaymentAttempt {
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         scenario.completed(team)

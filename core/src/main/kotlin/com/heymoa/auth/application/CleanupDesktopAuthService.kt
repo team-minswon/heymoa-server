@@ -33,7 +33,6 @@ class CleanupDesktopAuthService(
         try {
             for (batch in 1..properties.cleanupMaxBatches) {
                 if (System.nanoTime() - started >= properties.cleanupBudget.toNanos()) break
-                // handler 프록시 호출마다 별도 트랜잭션이 종료됩니다.
                 val count = handler.deleteExpiredBatch(properties.cleanupBatchSize)
                 deleted += count
                 registry.counter("heymoa.desktop.login.cleanup.deleted").increment(count.toDouble())

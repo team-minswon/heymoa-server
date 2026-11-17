@@ -18,10 +18,6 @@ import org.springframework.mock.http.client.MockClientHttpResponse
 import java.io.IOException
 import java.net.URI
 
-/**
- * PG 호출 구간에서 계측이 만드는 클라이언트 스팬이 내보내지지 않는가. 에이전트 대신 SDK tracer(기본 샘플러가 에이전트와 같은
- * 부모 기준)로 `execution` 자리에서 스팬을 만들어 계측을 흉내 낸다.
- */
 class BillingPgHttpLogTest {
     private val exporter = InMemorySpanExporter.create()
     private val tracer = SdkTracerProvider.builder()

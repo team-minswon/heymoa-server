@@ -25,10 +25,6 @@ class OAuth2AuthenticationFailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException,
     ) {
-        // 이 경로에는 사용자의 동의 취소와 공급자·설정 장애가 함께 들어옵니다. 스택과 예외
-        // 메시지는 남기지 않습니다 — 토큰·사용자정보 요청 실패는 공급자 응답을 cause 와 메시지에
-        // 안고 옵니다. 사용자 취소와 공급자 장애는 OAuth2 표준 오류 코드(access_denied,
-        // temporarily_unavailable 등)와 cause 의 예외 이름으로 가릅니다.
         log.warn(
             "OAuth2 인증 실패: uri={}, exception={}, reason={}, causeException={}",
             request.requestURI,

@@ -15,13 +15,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.context.TestPropertySource
 import java.time.LocalDate
 
-/**
- * 두 단계 플래그를 켠 회의 뒤 분석 흐름입니다. 요약이 먼저 나오고, 회의 안 관계는 원장에서, 담당은 화자 분리 뒤의 두 번째
- * 요청에서 옵니다.
- *
- * 플래그는 기동 때 묶이는 설정이라 [SharedAlternateContext] 묶음으로 켭니다. 같은 묶음을 쓰는 검사와 컨텍스트를 나누므로
- * 한 벌이 더 뜨지 않습니다. 옛 흐름은 플래그가 꺼진 기본 컨텍스트에서 다른 검사가 봅니다.
- */
 @TestPropertySource(properties = [SharedAlternateContext.NO_PUBLISH_KICK])
 class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private val knowledge: ProjectKnowledgeRepository) :
     AbstractAcceptanceTest() {
@@ -118,7 +111,6 @@ class MeetingAnalysisAcceptanceTest(private val 분석: AnalysisSteps, private v
             .body("$항목.suggestedAssignment.due", equalTo("2026-10-09"))
     }
 
-    /** heymoa-ai 는 요청마다 새로 실행하므로 요청 B 는 다른 [runId] 입니다. 요청 A 의 중간 · 종결 콜백은 같은 실행입니다. */
     private fun 판2(status: String, vararg regions: String, runId: String = RUN_ID) =
         """{"schemaVersion":2,"runId":"$runId","inputVersion":"v","status":"$status","regions":[${regions.joinToString(
             ",",

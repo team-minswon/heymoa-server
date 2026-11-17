@@ -260,7 +260,6 @@ class InternalDiarizationAgentControllerDocsTest : AbstractDocsTest() {
     private fun labelParameter() = parameterWithName("label").description("정규화된 화자 라벨")
         .docsParameter(example = LABEL, pattern = LABEL_PATTERN)
 
-    /** 셋 중 하나만 보냅니다. 라벨 지정에서 셋 다 없으면 「참석자 중에 없습니다」, 발화 지정에서는 개별 지정 해제입니다. */
     private fun targetFields(prefix: String = ""): List<FieldDescriptor> = listOf(
         tsidField(
             "${prefix}participantId",

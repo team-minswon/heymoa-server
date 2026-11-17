@@ -21,8 +21,6 @@ class RemoveWorkspaceMemberService(
     operator fun invoke(workspaceId: String, actorUserId: String, targetUserId: String) {
         workspaceMemberChangeHandler.lock(workspaceId)
         workspaceAccessHandler.requireAdmin(workspaceId, actorUserId)
-        // 겸용을 허용하면 엔드포인트를 둘로 나눈 이유(권한 규칙 하나씩)가 흐려지고,
-        // 웹이 자기 행의 추방 버튼을 잘못 그렸을 때 조용히 "나가기"로 성공해 버린다
         if (targetUserId == actorUserId) throw SelfRemovalNotAllowedException()
 
         val target = workspaceMemberRepository.findByWorkspaceIdAndUserId(workspaceId, targetUserId)

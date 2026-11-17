@@ -10,13 +10,6 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 발행 대기 run 을 원장에서 투영해 노트 토픽 이벤트로 내고 `published_at` 을 찍는다.
- *
- * run 하나가 발행 단위다. 변경 id 순으로 판을 내고 run 구간을 마지막에 낸다. 이벤트는 이
- * 트랜잭션의 AFTER_COMMIT 에서 브로커로 나가므로, 투영이나 표시가 실패하면 되돌려져 다음
- * 기회에 같은 run 을 다시 집는다. 낼 것이 없는 run(거절·판 없음)도 표시해 대기열에서 뺀다.
- */
 @Service
 class PublishTranscriptAnalysisRunService(
     private val lease: RelayLeasePort,

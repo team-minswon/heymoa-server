@@ -32,14 +32,7 @@ import java.util.concurrent.Executor
 import org.springframework.context.annotation.Bean as BeanAnnotation
 import org.springframework.core.type.filter.AnnotationTypeFilter as ComponentFilter
 
-/**
- * 기동한 서버 컨텍스트의 인벤토리를 `build/baseline/inventory.txt` 로 쓴다. 이동 전·후 파일을 맞대
- * 빈·엔드포인트·스케줄 작업·리스너가 조용히 빠졌는지 판정하는 기준이다(비교는 `inventory.sh`).
- *
- * 컨텍스트는 `AbstractIntegrationTest` 의 한 벌을 그대로 쓴다. 검사 프로파일에는 `@Scheduled` 처리기가 없어
- * 처리기가 돌려주는 등록 목록은 비어 나오므로 스케줄 작업은 빈 클래스의 어노테이션을 반사로 읽는다.
- * 클래스는 단순 이름으로 적는다 -- 패키지가 모듈에 따라 바뀌어도 같은 줄이 나오게 한다.
- */
+/** 검사 프로파일에는 `@Scheduled` 처리기가 없어 등록 목록이 비므로 스케줄 작업은 빈 클래스의 어노테이션을 반사로 읽습니다. */
 class ContextInventoryIT(private val context: ApplicationContext) : AbstractIntegrationTest() {
     private val beanTypes: Map<String, Class<*>> = context.beanDefinitionNames
         .mapNotNull { name -> context.getType(name)?.let { name to ClassUtils.getUserClass(it) } }
@@ -68,7 +61,6 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
                 "\n",
         )
 
-        // 입력이 빠졌는데 빈 목록으로 조용히 통과하지 않게 한다 -- 비교가 빈 파일끼리 같다고 하는 것을 막는다.
         listOf("rest", "stomp", "scheduled", "event-listeners", "sqs-declared", "beans").forEach {
             assertThat(sections.getValue(it)).describedAs("인벤토리 $it").isNotEmpty()
         }
@@ -149,7 +141,6 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
         }
     }.sorted()
 
-    /** 같은 이벤트 안의 번호가 실제 실행 순서다 -- `@Order` 값, 같으면 리스너 등록 순서(Spring 이 쓰는 그대로)로 센다. */
     private fun eventListeners(): List<String> {
         val adapters = (context as AbstractApplicationContext).applicationListeners
             .filterIsInstance<ApplicationListenerMethodAdapter>()
@@ -187,10 +178,7 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
 
     private data class Row(val event: String, val order: Int, val registration: Int, val text: String)
 
-    /**
-     * 컴포넌트 스캔 후보 전부. **조건을 평가하지 않는다** -- 기본 스캐너는 자기 환경으로 `@Conditional` 을 따져
-     * 꺼진 설정을 후보에서 빼므로, 이 프로파일에서 꺼진 것이 안 보인다. 테스트 지원 패키지는 뺀다.
-     */
+    /** 조건을 평가하지 않습니다. 기본 스캐너는 `@Conditional` 을 따져 꺼진 설정을 후보에서 뺍니다. */
     private fun scannedClasses(): List<Class<*>> {
         val component = ComponentFilter(Component::class.java)
         val provider = object : ClassPathScanningCandidateComponentProvider(false) {
@@ -203,7 +191,6 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
             .map { Class.forName(it) }
     }
 
-    /** 람다·JDK 프록시 이름의 번호는 어떤 테스트가 먼저 돌았는지에 따라 달라서 뗀다. */
     private fun typeName(type: Class<*>): String {
         val name = type.simpleName.ifEmpty { "(익명)" }
         if (name.startsWith(PROXY)) return PROXY
@@ -212,7 +199,6 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
 
     private fun nameOf(type: Class<*>) = type.name.removePrefix(type.packageName + ".")
 
-    /** 큐 리스너 선언 전부와 지금 컨텍스트에 등록됐는지. 이 프로파일에서 꺼져 있어도 선언은 줄로 남는다. */
     private fun sqsDeclared(): List<String> = scannedClasses().flatMap { type ->
         ReflectionUtils.getUniqueDeclaredMethods(type).mapNotNull { method ->
             AnnotatedElementUtils.findMergedAnnotation(method, SqsListener::class.java)?.let {
@@ -225,7 +211,6 @@ class ContextInventoryIT(private val context: ApplicationContext) : AbstractInte
         }
     }.sorted()
 
-    /** 조건이 걸린 설정·빈과 실제로 등록됐는지. 꺼진 것도 줄이 남아야 모듈을 나눈 뒤 조건이 풀렸는지 보인다. */
     private fun conditional(): List<String> {
         val classes = scannedClasses()
         val onClass = classes.mapNotNull { type ->

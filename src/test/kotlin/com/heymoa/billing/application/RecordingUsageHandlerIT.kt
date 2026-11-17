@@ -53,10 +53,6 @@ import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * 녹음 사용량(APP-1562)을 실제 PostgreSQL 과 실제 전사 경로(시작·부착·봉인·완료·중단)로 본다. 단위는 16kHz 샘플이고, 오디오 오브젝트
- * 1_600_000 바이트가 800_000 샘플(50초)이다. 기간 귀속은 시계를 바꾸지 않고 포트에 시각을 넘겨 본다.
- */
 class RecordingUsageHandlerIT(
     private val usage: RecordingUsagePort,
     private val settleTimedOut: SettleTimedOutMeetingAudioHandler,
@@ -109,7 +105,6 @@ class RecordingUsageHandlerIT(
         val f = enforcedNote()
         val sessionId = startOn(f)
         record(f, sessionId, objectSeq = 0)
-        // stop 이 봉인했지만 그사이 다른 기기가 붙어 완료가 밀려났다
         seal(sessionId, epoch = 1)
         lifecycle.attach(f.userId, sessionId, null)
         assertThat(lifecycle.complete(sessionId, 1)).isEqualTo(CompleteResult.SUPERSEDED)
@@ -123,13 +118,6 @@ class RecordingUsageHandlerIT(
         assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
     }
 
-    /**
-     * **의도된 동작이다.** 시작은 끝난(정산된) 녹음만 보고 수량을 잡지 않으므로, 잔여가 남은 동안 시작한 녹음은 진행 중인 다른 녹음이
-     * 있어도 모두 통과하고 끝난 뒤 각자의 실제 길이가 더해져 제공량을 넘는다. 진행 중 회의를 끝까지 녹음하는 정책이 이미 한도 초과를
-     * 허용하므로 막을 기준이 없다(예약 제거). 다음 시작은 정산된 사용이 제공량에 닿은 뒤에야 거절된다.
-     * 첫 시작은 정산이 잔고 행을 갱신 중(`FOR NO KEY UPDATE` — UPDATE 가 잡는 잠금)일 때 해서, 시작이 그 행을 잠그지 않아 정산을
-     * 기다리지 않음도 본다(시작은 사용 기록 INSERT 의 FK 검사 `FOR KEY SHARE` 만 그 행에 건다).
-     */
     @Test
     fun `잔여가 남은 동안 시작한 녹음은 모두 통과하고 끝난 녹음만 세어 그 뒤의 시작을 거절한다`() {
         val f = enforcedNote()
@@ -152,7 +140,6 @@ class RecordingUsageHandlerIT(
         }
         record(f, first, objectSeq = 0)
 
-        // 첫 녹음이 진행 중이라 정산된 사용은 그대로다 — 잔여 10초로 다른 노트도 시작한다
         val second = startOn(f, other)
         record(f, second, objectSeq = 0, note = other)
         seal(first)
@@ -167,10 +154,6 @@ class RecordingUsageHandlerIT(
         assertThat(countedOf(second)).isEqualTo(FIFTY_SECONDS)
     }
 
-    /**
-     * 같은 기간의 서로 다른 노트 둘이 겹쳐 정산해도 서로의 몫을 덮지 않는다. 정산은 기간 잔고를 잠그고 읽어 더하므로 뒤의 정산은 앞의 커밋을
-     * 기다린 뒤 더한다 — 잠금을 빼면 뒤의 정산이 기다리지 않아(줄 서기 확인이 실패하거나) 옛 used 에 더해 한쪽 몫이 사라진다.
-     */
     @Test
     fun `같은 기간의 다른 노트 두 정산이 겹쳐도 사용량은 둘의 합이다`() {
         val f = enforcedNote()
@@ -202,10 +185,6 @@ class RecordingUsageHandlerIT(
         assertThat(countedOf(sessionId)).isEqualTo(2 * FIFTY_SECONDS)
     }
 
-    /**
-     * realtime 의 봉인은 실패를 삼키므로 봉인 없이(`audio_samples` NULL) 완료·중단된 세션이 생긴다. 그 세션에 늦게 들어온 행은 봉인을 앞당기지
-     * 않고(분석이 스트림의 마지막 소리를 기다린다) 사용량만 다시 정산한다.
-     */
     @Test
     fun `봉인 없이 닫힌 세션에 늦은 오디오 행이 들어와 재봉인되면 봉인값은 그대로 두고 사용량에 센다`() {
         val f = enforcedNote()
@@ -221,7 +200,6 @@ class RecordingUsageHandlerIT(
         assertThat(sessions.findById(sessionId)?.audioSamples).isNull()
     }
 
-    /** 탭을 닫는 경우다 — 소리는 이미 저장됐고 stop(봉인) 없이 연결만 끊긴다. 저장된 길이만큼 센다. */
     @Test
     fun `소리가 저장된 채 stop 없이 끊긴 녹음은 저장된 길이만큼 사용량에 센다`() {
         val f = enforcedNote()
@@ -245,7 +223,6 @@ class RecordingUsageHandlerIT(
         transactionTemplate.executeWithoutResult {
             notes.save(requireNotNull(notes.findById(f.noteId)).apply { endMeeting(clock.instant()) })
         }
-        // 종료 뒤에 행만 들어왔다. 재봉인은 부르지 않는다 — 시간 초과 정산만 센다
         record(f, sessionId, objectSeq = 0, attach = false)
         assertThat(freePeriod(f)).isEqualTo(Usage(used = 0))
 
@@ -255,10 +232,6 @@ class RecordingUsageHandlerIT(
         assertThat(countedOf(sessionId)).isEqualTo(FIFTY_SECONDS)
     }
 
-    /**
-     * codex 리뷰 2회차 6번. 준비는 노트 잠금 전이라 PAID 기간을 골랐는데, 노트 잠금을 기다리는 사이 PAID 가 회수됐다. 잠근 뒤 다시 확인해
-     * 그 달 FREE 기간으로 준비부터 다시 하고 FREE 기간에 사용 기록을 연다.
-     */
     @Test
     fun `노트 잠금을 기다리는 사이 PAID 가 끝나면 준비를 다시 해 FREE 기간에 사용 기록을 연다`() {
         val f = enforcedNote()
@@ -375,7 +348,6 @@ class RecordingUsageHandlerIT(
             ),
         ).toInstant()
 
-        // 끝난 직후의 틈은 갱신 대기다(아래 「갱신 tick 이 틈보다 오래 멈추면…」). 틈이 지난 뒤는 Free 다
         val afterEnd = requireNotNull(
             usage.prepare(
                 f.workspaceId,
@@ -392,10 +364,6 @@ class RecordingUsageHandlerIT(
         assertThat(paidPeriod(f).used).isEqualTo(FIFTY_SECONDS)
     }
 
-    /**
-     * V04 5번. 유료 기간 끝과 갱신 tick 사이에 시작한 녹음은 Free 로 새지 않는다 — 녹음 시작이 갱신 tick 과 같은 처리기로 회차를 그 자리에서
-     * 열어 갱신 대기(무제한) 기간에 귀속한다. 뒤따른 갱신 tick 은 회차를 또 열지 않고 청구는 한 번이다.
-     */
     @Test
     fun `유료 기간 끝과 갱신 tick 사이에 시작한 녹음은 Free 한도를 다 썼어도 시작해 갱신 대기 기간에 쌓이고 한 번만 청구된다`() {
         val f = enforcedNote()
@@ -418,10 +386,6 @@ class RecordingUsageHandlerIT(
         assertThat(rootOf(f).status).isEqualTo(SubscriptionStatus.ACTIVE)
     }
 
-    /**
-     * 갱신 대기 중 시작한 녹음은 RENEWAL_PENDING 지급의 잔고에 쌓이고, 승인되면 같은 결제 기간의 PAID 지급이 새로 생긴다. 조회는 그 결제 기간
-     * 지급들의 잔고 합을 보이므로 승인 뒤에도 그 녹음이 사라지지 않는다.
-     */
     @Test
     fun `갱신 대기 중 녹음한 뒤 갱신이 승인되면 조회의 사용량에 그 녹음이 들어 있다`() {
         val f = enforcedNote()
@@ -474,14 +438,12 @@ class RecordingUsageHandlerIT(
         "update billing_subscriptions set cancel_at_period_end = true where workspace_id = ?",
     )
 
-    /** 결제자가 떠나면 청구 중단 리스너가 카드를 REVOKED 로 내린다. 해지 예약 플래그 없이 수단만 없는 상태를 본다. */
     @Test
     fun `결제 수단이 없는 구독은 기간 끝에 바로 Free 한도로 시작을 거절하고 갱신을 열지 않는다`() = assertFreeRightAfterPeriodEnd(
         "update billing_payment_methods set status = 'REVOKED' " +
             "where subscription_id = (select id from billing_subscriptions where workspace_id = ?)",
     )
 
-    /** 틈을 갱신 대기로 보는 것은 `billing.renewal-gap` 까지다. 갱신 tick 이 그보다 오래 멈추면 새 시작은 Free 기간이다. */
     @Test
     fun `갱신 tick 이 틈보다 오래 멈추면 새 시작은 Free 기간이고 회차를 열지 않는다`() {
         val f = enforcedNote()
@@ -496,10 +458,6 @@ class RecordingUsageHandlerIT(
         assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isEqualTo(1)
     }
 
-    /**
-     * V04 26번. 같은 달에 Free 한도를 먼저 다 쓰고 구매한 뒤 운영자 환불로 Free 로 돌아가면, 그 달 Free 기간의 사용량은 구매 전 그대로이고 새
-     * 녹음은 거절된다(유료 중 사용분은 Free 에 없다). 기간 끝 종료로 돌아가는 경우는 「해지 예약한 구독은 기간 끝에 바로 Free…」가 같은 달로 본다.
-     */
     @Test
     fun `Free 한도를 다 쓴 달에 구매한 뒤 환불되면 그 달 Free 사용량이 그대로이고 새 녹음을 거절한다`() {
         val f = enforcedNote()
@@ -557,10 +515,6 @@ class RecordingUsageHandlerIT(
         assertThat(getRecordingUsage(f.workspaceId, f.userId).enforced).isFalse()
     }
 
-    /**
-     * 집행 목록에 있어도 기본 공급자의 어댑터가 상점을 선언하지 않으면(판매 개시 전 `*`·시험 공간 id) 판매 불가다. 결제가 열리기 전에는 한도로
-     * 막지 않으므로 녹음은 사용량 대상이 아니고 행도 만들지 않으며, 조회도 `enforced=false` 다(집행 목록이 빌 때와 같다).
-     */
     @Test
     fun `집행 목록에 있어도 PG 어댑터가 없으면 녹음은 한도 없이 시작하고 사용량 표에 행이 없으며 조회는 enforced=false 다`() {
         val f = enforcedNote()
@@ -577,10 +531,6 @@ class RecordingUsageHandlerIT(
         assertThat(getRecordingUsage(f.workspaceId, f.userId).enforced).isFalse()
     }
 
-    /**
-     * `*` 는 목록에 없는 공간도 대상으로 삼는다. 처음 녹음하는 기존 공간에서 둘이 시작하면 둘 다 root 를 여는 workspace 잠금에 줄 선다 — 시험이
-     * 그 잠금을 쥔 채 두 대기자를 확인하고 풀어, 둘이 실제로 겹친 채 root·지급·잔고를 하나씩만 만드는 것을 본다.
-     */
     @Test
     fun `집행 목록이 전체면 처음 녹음하는 공간에서 동시에 둘이 시작해도 root·지급·잔고가 하나씩 생긴다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -607,7 +557,6 @@ class RecordingUsageHandlerIT(
         }
     }
 
-    /** 구매 시작과 그 공간의 첫 녹음 시작이 같은 workspace 잠금에 줄 서면 root 하나에 계약 하나다(녹음은 계약을 만들지 않는다). */
     @Test
     fun `구매 시작과 첫 녹음 시작이 겹쳐도 root 와 계약이 하나씩 생긴다`() {
         val f = enforcedNote()
@@ -657,10 +606,6 @@ class RecordingUsageHandlerIT(
         assertThat(count("select count(*) from transcription_sessions where note_id = '${other.id}'")).isZero()
     }
 
-    /**
-     * 정책 결정 대기(진행판 11번) — 바뀌면 이 시험을 같이 바꾼다. 지금은 한도 검사가 새 녹음 세션마다 걸리고 일시정지는 세션을 끝내므로,
-     * 한도를 넘긴 채 끝까지 녹음한 회의는 같은 회의라도 다시 시작하지 못한다.
-     */
     @Test
     fun `한도를 넘긴 채 끝낸 회의를 같은 노트에서 다시 시작하면 거절한다`() {
         val f = enforcedNote()
@@ -674,16 +619,11 @@ class RecordingUsageHandlerIT(
 
         assertThatThrownBy { startOn(f) }.isInstanceOf(RecordingQuotaExceededException::class.java)
 
-        // 진행 중이던 녹음은 한도를 넘겨도 끝까지 셌다
         assertThat(freePeriod(f)).isEqualTo(Usage(used = allowanceOf(f) - ONE_MINUTE + 2 * FIFTY_SECONDS))
         assertThat(count("select count(*) from transcription_sessions where note_id = '${f.noteId}'"))
             .isEqualTo(sessionsBefore)
     }
 
-    /**
-     * `contract.md` 「운영자 환불 전 조건 확인」의 두 SQL 을 문서에서 그대로 읽어 실제 DB 에 돌린다. 운영자가 환불을 판단할 때 쓰는 값이라
-     * 문서의 SQL 이 코드의 합계·약관의 기한과 어긋나면 여기서 드러난다. `<paymentId>`·`<feedbackId>` 만 바꿔 넣는다.
-     */
     @Test
     fun `운영자 환불 판정 SQL 은 코드의 유료 기간 합계·승인일 다음 8일 0시 기한을 주고 문의 뒤에 끝난 녹음을 뺀다`() {
         val f = enforcedNote()
@@ -697,7 +637,6 @@ class RecordingUsageHandlerIT(
         recorded(f, f.note)
         val deleted = fixtures.note(f.project)
         recorded(f, deleted)
-        // 노트가 지워져 전사 세션이 없다 — 끝 시각은 사용 기록의 마지막 정산 시각이다
         jdbcTemplate.update("delete from notes where id = ?", deleted.id)
         val feedbackId = requireNotNull(createFeedback(f.userId, FeedbackKind.BILLING, "환불 문의").id)
         recorded(f, fixtures.note(f.project))
@@ -720,12 +659,6 @@ class RecordingUsageHandlerIT(
         assertThat(atInquiry["used_hours_at_inquiry"] as BigDecimal).isEqualByComparingTo(hours(2 * FIFTY_SECONDS))
     }
 
-    // ── 준비 ──────────────────────────────────────────────
-
-    /**
-     * 공간 행을 잠근 채 [tasks] 를 띄우고, 모두가 그 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 푼다. 잠금 앞에서 끝나 버린 작업이 있으면 실패한다 —
-     * 「둘이 겹쳤다」가 시험의 전제다.
-     */
     private fun behindWorkspaceLock(workspaceId: String, vararg tasks: () -> String): List<String> {
         val pool = Executors.newFixedThreadPool(tasks.size)
         try {
@@ -750,7 +683,6 @@ class RecordingUsageHandlerIT(
     private fun startOn(f: MemberWithNote, note: Note = f.note): String =
         start(StartTranscriptionSessionCommand(f.userId, requireNotNull(note.id))).session.sessionId
 
-    /** 처음이면 붙여 ACTIVE·epoch 1 로 만들고, 50초짜리 오브젝트를 하나 넣는다. */
     private fun record(
         f: MemberWithNote,
         sessionId: String,
@@ -783,14 +715,12 @@ class RecordingUsageHandlerIT(
         cause = SealCause.STOPPED,
     )
 
-    /** 유료 구매를 끝까지(등록 → 인증 → complete → tick 승인) 돌려 PAID 지급을 만든다. */
     private fun purchase(f: MemberWithNote) {
         scenario.completed(BillingScenario.Team(f.workspaceId, f.workspace.name, listOf(f.userId), f.userId))
         runBillingTick()
         assertThat(count("select count(*) from billing_entitlement_grants where source_kind = 'PAID'")).isEqualTo(1)
     }
 
-    /** 이번 달 FREE 기간을 만들고 잔여가 [remaining] 이 되게 사용량을 채운다. */
     private fun leaveRemaining(f: MemberWithNote, remaining: Long) {
         val target = requireNotNull(usage.prepare(f.workspaceId, clock.instant()))
         jdbcTemplate.update(
@@ -800,7 +730,6 @@ class RecordingUsageHandlerIT(
         )
     }
 
-    /** [note] 에서 50초를 녹음하고 stop(봉인)·완료까지 끝낸다. */
     private fun recorded(f: MemberWithNote, note: Note) {
         val sessionId = startOn(f, note)
         record(f, sessionId, objectSeq = 0, note = note)
@@ -808,14 +737,12 @@ class RecordingUsageHandlerIT(
         lifecycle.complete(sessionId, 1)
     }
 
-    /** `contract.md` 의 운영자 환불 판정 SQL 둘(판정·문의 시각 기준)을 문서에 적힌 그대로 읽는다. */
     private fun refundCheckSql(): Pair<String, String> {
         val doc = RepoLayout.current.file("docs/issues/PRO-75-billing/contract.md").readText()
         fun quoted(start: String) = Regex("`(" + Regex.escape(start) + "[^`]*)`").findAll(doc).single().groupValues[1]
         return quoted("SELECT a.approved_at") to quoted("SELECT round(coalesce(sum(u.counted_samples)")
     }
 
-    /** 문서 SQL 과 같은 환산(16,000 샘플 = 1초, 소수 둘째 자리 반올림). */
     private fun hours(samples: Long): BigDecimal =
         BigDecimal(samples).divide(BigDecimal(PER_SECOND * 3_600), 2, RoundingMode.HALF_UP)
 
@@ -823,7 +750,6 @@ class RecordingUsageHandlerIT(
 
     private fun rootOf(f: MemberWithNote): Subscription = requireNotNull(subscriptions.findByWorkspaceId(f.workspaceId))
 
-    /** Free 한도를 다 쓴 공간이 구매한 뒤 [halt] 로 갱신을 막고 기간을 끝낸다. 틈에도 Free 한도로 거절되고 갱신 회차가 열리지 않는다. */
     private fun assertFreeRightAfterPeriodEnd(halt: String) {
         val f = enforcedNote()
         leaveRemaining(f, 0)
@@ -835,8 +761,6 @@ class RecordingUsageHandlerIT(
         assertThat(getRecordingUsage(f.workspaceId, f.userId).kind).isEqualTo(UsagePeriodKind.FREE)
         assertThat(count("select count(*) from billing_cycles where kind = 'RENEWAL'")).isZero()
     }
-
-    // ── 읽기 ──────────────────────────────────────────────
 
     data class Usage(val used: Long, val unlimited: Boolean = false)
 

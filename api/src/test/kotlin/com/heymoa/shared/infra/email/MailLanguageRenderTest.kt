@@ -40,14 +40,10 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import java.time.Instant
 
-/**
- * 메일 언어(APP-1509). 받는 사람의 언어가 en 이면 우리가 쓰는 글(제목 접두·본문 틀·표 머리·버튼·푸터·날짜)이 모두 영어다.
- * 사용자가 쓴 값(이름·제목·메시지·문의)은 영어 값으로 넣어, 남은 한글이 있으면 그것은 우리 문구다.
- */
 class MailLanguageRenderTest :
     DescribeSpec({
         val engine = emailTemplateEngine()
-        val at = Instant.parse("2026-10-20T07:20:00Z") // KST 10월 20일(화) 오후 4시 20분
+        val at = Instant.parse("2026-10-20T07:20:00Z")
         val links =
             UnsubscribeLinks(
                 "https://heymoa.app/unsubscribe?t=x&lang=en",
@@ -101,7 +97,6 @@ class MailLanguageRenderTest :
                     val rendered = content.render(email)
 
                     rendered.subject shouldNotContainHangul "subject"
-                    // 글꼴 이름(맑은 고딕)은 받는 사람에게 보이는 글이 아니다
                     val html = withoutMsoComments(rendered.html!!).replace("맑은 고딕", "")
                     html.withoutSeller() shouldNotContainHangul "html"
                     rendered.text.withoutSeller() shouldNotContainHangul "text"
@@ -144,7 +139,6 @@ class MailLanguageRenderTest :
         }
     })
 
-// 결제 메일의 판매자 정보 값은 사업자등록증 그대로 한국어로 싣는다(로마자로 바꾸지 않는다) — 우리 문구가 아니다
 private fun String.withoutSeller() = BillingMailText.SELLER.values().fold(this) { acc, value -> acc.replace(value, "") }
 
 private val HANGUL = Regex("""[가-힣ㄱ-ㆎ]""")

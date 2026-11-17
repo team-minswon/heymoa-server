@@ -16,7 +16,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** 멤버 표시 이름 변경 (APP-1204). 이름은 id 로 조인해 읽으므로 바꾼 즉시 그 워크스페이스의 모든 자리에 보여야 한다. */
 class RenameWorkspaceMemberServiceIT(
     private val renameWorkspaceMember: RenameWorkspaceMemberService,
     private val getWorkspaceMembers: GetWorkspaceMembersService,

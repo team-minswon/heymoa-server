@@ -32,7 +32,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.header
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 
-/** 로그인 없이 부르는 공개 경로다. 검사에 `@WithMockMember` 를 달지 않는다 — 쿠키·CSRF 없이 토큰만으로 통과해야 한다. */
 class MailUnsubscribeControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var getMailUnsubscribeService: GetMailUnsubscribeService

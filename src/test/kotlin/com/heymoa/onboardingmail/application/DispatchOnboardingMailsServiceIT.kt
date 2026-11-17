@@ -22,10 +22,6 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-/**
- * 첫 가입 안내 메일(PRO-73): 예약 시각, 발송 창, 아웃박스 접수, 소비자의 재확인과 최대 한 번 발송. 시계를 바꿔 끼우려고 서비스는 직접 만든다.
- * 아웃박스는 기록만 하는 가짜다 — 실제 저장소는 커밋 직후 발행을 걸어 검사 밖의 소비자 빈이 같은 행을 건드린다.
- */
 class DispatchOnboardingMailsServiceIT(
     private val fixtures: Fixtures,
     private val users: UserRepository,
@@ -64,7 +60,6 @@ class DispatchOnboardingMailsServiceIT(
         clock(at),
     )
 
-    /** 접수된 봉투를 [at] 에 소비한다. 같은 봉투를 다시 넘기면 재배달이다. */
     private fun deliver(at: String, event: OutboxEvent) = consumer(at)(
         SendOnboardingMailCommand(
             event.aggregateId,
@@ -96,7 +91,7 @@ class DispatchOnboardingMailsServiceIT(
 
     @Test
     fun `가입 후 6시간 이상 지난 다음 평일 08시 30분에 접수되고 한 번만 나간다`() {
-        val id = signedUp("2026-11-09T14:00") // 월 14:00 → 화 08:30
+        val id = signedUp("2026-11-09T14:00")
 
         tick("2026-11-09T14:05")
         assertThat(row(id)["status"]).isEqualTo("PENDING")
@@ -113,7 +108,6 @@ class DispatchOnboardingMailsServiceIT(
         assertThat(sentTo(id)).hasSize(1)
         assertThat(row(id)["status"]).isEqualTo("SENT")
 
-        // 재배달과 다음 틱이 와도 다시 접수·발송하지 않는다
         deliverAll("2026-11-10T08:31")
         tick("2026-11-10T08:31")
         tick("2026-11-11T08:30")
@@ -133,14 +127,14 @@ class DispatchOnboardingMailsServiceIT(
 
     @Test
     fun `발송 창 밖에 켜면 지난 예약도 다음 평일 아침까지 기다린다`() {
-        val id = signedUp("2026-11-13T02:00") // 금 08:30 예약
+        val id = signedUp("2026-11-13T02:00")
 
         tick("2026-11-13T09:00", enabled.copy(enabled = false))
-        tick("2026-11-13T14:00") // 금 오후에 켬
-        tick("2026-11-14T09:00") // 토요일
+        tick("2026-11-13T14:00")
+        tick("2026-11-14T09:00")
         assertThat(eventsOf(id)).isEmpty()
 
-        tick("2026-11-16T08:30") // 월
+        tick("2026-11-16T08:30")
         deliverAll("2026-11-16T08:30")
         assertThat(sentTo(id)).hasSize(1)
     }
@@ -228,7 +222,7 @@ class DispatchOnboardingMailsServiceIT(
         sender.failNextSend(IllegalStateException("timeout"))
 
         deliverAll("2026-11-09T08:30")
-        deliverAll("2026-11-09T08:32") // 재배달
+        deliverAll("2026-11-09T08:32")
         tick("2026-11-09T08:33")
 
         assertThat(sentTo(id)).isEmpty()
@@ -279,7 +273,6 @@ class DispatchOnboardingMailsServiceIT(
         assertThat(row(id)["skipped_reason"]).isEqualTo("recipient_invalid")
     }
 
-    /** 저장만 기록하고 일련 번호를 붙여 돌려준다. */
     private class RecordingOutbox(private val saved: MutableList<OutboxEvent>) : OutboxEventRepository {
         override fun save(event: OutboxEvent): OutboxEvent {
             saved += event

@@ -15,7 +15,6 @@ import org.hamcrest.Matchers.hasItems
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** 운영자 환불 입구. 운영자 목록 밖은 그 공간의 ADMIN 이어도 404, 운영자는 공간 멤버가 아니어도 202 다. */
 class BillingOperatorControllerApiTest(
     private val scenario: BillingScenario,
     private val runBillingTickService: RunBillingTickService,
@@ -56,14 +55,12 @@ class BillingOperatorControllerApiTest(
         val operatorId = requireNotNull(fixtures.user().id)
         val invalid = mapOf("reason" to " ", "requestKey" to "")
 
-        // 운영자 목록이 빈 기본값일 때(다른 시험이 더한 운영자를 비운다)
         operators.clear()
         authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
             .body("error.code", equalTo("NOT_FOUND"))
         authed(team.adminId).post(refund(paymentId)).then().statusCode(404)
         authed(team.adminId).body("{\"reason\":").post(refund(paymentId)).then().statusCode(404)
 
-        // 목록에 다른 사람만 있을 때
         operators.allow(operatorId)
         authed(team.adminId).body(invalid).post(refund(paymentId)).then().statusCode(404)
             .body("error.code", equalTo("NOT_FOUND"))
@@ -98,10 +95,8 @@ class BillingOperatorControllerApiTest(
         operators.allow(operatorId)
         authed(operatorId).get("/v1/billing/operator/reviews").then().statusCode(200)
             .body("data.reviews.size()", equalTo(0))
-        // 승인 확정에는 PG 결제 키가 있어야 한다
         authed(operatorId).body(mapOf("outcome" to "APPROVED", "reason" to "확인", "requestKey" to "r-1"))
             .post(paths[0]).then().statusCode(400)
-        // 수동 확인이 없는 승인은 대상이 아니다
         authed(operatorId).body(
             mapOf(
                 "outcome" to "APPROVED",

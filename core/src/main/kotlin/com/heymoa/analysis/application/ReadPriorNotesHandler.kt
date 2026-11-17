@@ -12,11 +12,6 @@ import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.infra.AnalysisProperties
 import org.springframework.stereotype.Component
 
-/**
- * 같은 프로젝트에서 이 노트보다 먼저 시작해 끝난 노트들을 회의 간 연결의 입력으로 모읍니다. 최근 시작 순입니다.
- * 앞선 노트마다 안건 행과 철회를 뺀 명제 현재 판, 명제당 앞쪽 근거 발화와 그 화자를 싣습니다. 화자는 이번 노트 입력과 같은
- * 꼴(`label:` 라벨과 사람이 지정한 이름)입니다. 안건 행이 없는 옛 노트는 안건이 빕니다. 노트 수와 상관없이 표마다 한 번씩 읽습니다.
- */
 @Component
 class ReadPriorNotesHandler(
     private val meetings: EndedMeetingQueryDao,
@@ -25,12 +20,10 @@ class ReadPriorNotesHandler(
     private val tasks: MeetingTaskStatusQueryDao,
     private val agendaLinks: PriorAgendaLinksReader,
 ) {
-    /** 설정의 노트 수가 0 이면 아무것도 읽지 않습니다(요청 본문에 칸이 실리지 않습니다). */
     fun read(noteId: String): List<PriorNote> {
         if (properties.priorNotes <= 0) return emptyList()
         val prior = meetings.findBefore(noteId, properties.priorNotes)
         val alive = prior.flatMap { it.heads }.filterNot { it.closeReason == ProposalCloseReason.RETRACTED }
-        // 근거는 지금 판의 인용만 씁니다. 고친 명제의 옛 판 인용은 지금 본문의 근거가 아닙니다
         val current = alive.associate { it.key.proposalId to it.key.revision }
         val evidence = proposals.findCitations(alive.map { it.key.proposalId })
             .filter { current[it.proposalId] == it.revision }
@@ -86,7 +79,6 @@ class ReadPriorNotesHandler(
             speakers = noteSpeakers.sortedBy { it.label }.map {
                 PriorNote.Speaker(MeetingAssigneeReference.LABEL_PREFIX + it.label, it.name)
             },
-            // 옛 단일 previous 계약에서는 다중 선행을 임의 선택하지 않습니다. 전용 재연결은 배열을 사용합니다.
             previousAgendas = previous.groupBy { it.source.agendaId }.mapNotNull { (source, links) ->
                 links.singleOrNull()?.let { source to it.target }
             }.toMap(),

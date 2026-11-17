@@ -8,7 +8,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 
-/** 회의 없이 만드는 임시 참여자. 목록에 회의 0개로 나오고, 일반 멤버도 만든다. */
 class CreateWorkspaceGuestServiceIT(
     private val createWorkspaceGuest: CreateWorkspaceGuestService,
     private val getWorkspaceGuests: GetWorkspaceGuestsService,

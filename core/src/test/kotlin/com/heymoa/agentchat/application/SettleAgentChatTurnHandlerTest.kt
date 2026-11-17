@@ -14,7 +14,6 @@ import java.time.Clock
 
 class SettleAgentChatTurnHandlerTest :
     DescribeSpec({
-        // APP-755 codex. 정산이 커밋에 실패하면 턴은 미정산인데 카운터가 남고, 다시 정산할 때 한 번 더 센다
         it("턴 결과는 정산 트랜잭션이 커밋된 뒤에만 센다") {
             val pending = mutableListOf<TransactionSynchronization>()
             val transactions = mockk<TransactionTemplate> {

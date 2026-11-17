@@ -105,7 +105,6 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
 
     @Autowired private lateinit var getMeetingLinks: GetProjectMeetingLinksService
 
-    /** 카드 없는 턴입니다 — 목록·검색을 좁히지 않습니다. 좁히는 것은 `InternalProjectAgentControllerApiTest` 가 봅니다. */
     @BeforeEach
     fun noCards() {
         every { scopeHandler.visibleProjects(DocsFixtures.AGENT_TURN_ID) } returns null
@@ -139,7 +138,6 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
             "항목이 권한·상태·삭제로 거절돼도 나머지는 반영된다. 응답은 항목 순서대로 단건 수정과 같은 상태·본문이다. 같은 " +
             "`approvalId` 로 다시 오면 끝난 항목은 다시 반영하지 않는다. 항목 수가 설정한 상한(기본 50)을 넘으면 400 이다."
 
-    /** 둘째 항목은 남의 워크스페이스 프로젝트입니다. 예시에서 거절된 항목을 보이려는 값입니다. */
     private val foreignProject = "0HZX2K7M9Q4AW"
     private val batchCreateBody =
         """{"items":[{"projectId":"$project","task":{"content":"배포 체크리스트를 만든다",""" +
@@ -742,10 +740,6 @@ class InternalProjectAgentControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 0) { runner.each<Any>(any(), any(), any()) }
     }
 
-    /**
-     * 실행 기록은 가드 쪽이라 이 슬라이스에 없습니다. 첫 항목은 컨트롤러가 넘긴 동작을 그대로 돌리고, 둘째 항목은 남의 워크스페이스
-     * 프로젝트라 거절된 결과로 둡니다 — 응답 예시가 성공과 거절을 함께 보이게 합니다.
-     */
     private fun stubEachWithForeignFailure() {
         every { runner.each<Any>(any(), any(), any()) } answers {
             val action = thirdArg<(Any) -> ResponseEntity<*>>()

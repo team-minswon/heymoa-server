@@ -22,7 +22,6 @@ class AgentSearchAiClientIT(private val client: AgentSearchAiClient) : AbstractI
     private fun json(status: Int, body: String) =
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)
 
-    /** 응답만 enqueue 하고 넘어가면 본문이 통째로 비어도 초록이다. 도착한 요청을 연다. */
     @Test
     fun `노트 범위 검색은 경로·본문·토큰을 싣고 순위순으로 돌려준다`() {
         server.enqueue(
@@ -41,7 +40,7 @@ class AgentSearchAiClientIT(private val client: AgentSearchAiClient) : AbstractI
         assertThat(recorded.method).isEqualTo("POST")
         assertThat(recorded.path).isEqualTo("/internal/v1/transcripts/search")
         assertThat(recorded.getHeader("X-Internal-Token")).isEqualTo("test-internal-token")
-        // h2c 업그레이드를 시도하면 이 헤더가 붙고 본문이 빠진다 (APP-217).
+        // h2c 업그레이드를 시도하면 이 헤더가 붙고 본문이 빠집니다.
         assertThat(recorded.getHeader("Upgrade")).isNull()
         assertThat(recorded.body.readUtf8()).isEqualTo("""{"query":"재시도 정책","noteIds":["N1","N2"],"limit":7}""")
     }
@@ -91,7 +90,6 @@ class AgentSearchAiClientIT(private val client: AgentSearchAiClient) : AbstractI
         }
     }
 
-    /** 토큰이 틀렸거나 server 가 계약을 어긴 요청을 보냈다. 사람이 고쳐야 하니 ERROR 다. */
     @Test
     fun `401 과 400 은 쓸 수 없다로 끝내고 ERROR 를 남긴다`() {
         server.enqueue(json(401, "{}"))
@@ -111,7 +109,6 @@ class AgentSearchAiClientIT(private val client: AgentSearchAiClient) : AbstractI
     @Test
     fun `연결이 끊기거나 읽기 시간을 넘기면 쓸 수 없다로 끝낸다`() {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
-        // 시험 설정의 읽기 시간(1초)보다 늦게 상태 줄을 보낸다
         server.enqueue(json(200, """{"items":[]}""").setHeadersDelay(3, TimeUnit.SECONDS))
 
         assertThat(client.transcripts("q", listOf("N1"), 10)).isEqualTo(AgentSearchHits.Unavailable)

@@ -16,10 +16,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.web.context.request.RequestContextHolder
 import org.springframework.web.context.request.ServletRequestAttributes
 
-/**
- * 일괄 쓰기는 승인한 턴의 카드와 항목 대상의 워크스페이스를 요청마다 한 번만 풉니다. 항목마다 풀면 50항목 요청이 메시지·노트·
- * 프로젝트 조회를 50번씩 합니다.
- */
 class AgentWriteRunnerTest {
     @Test
     fun `일괄 쓰기는 판정 값을 한 번 풀고 항목마다 그 값으로 판정한다`() {

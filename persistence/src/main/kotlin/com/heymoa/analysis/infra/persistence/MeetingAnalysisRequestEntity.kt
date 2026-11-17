@@ -12,7 +12,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/** 회의 분석 요청의 JPA 매핑이다. 규칙은 도메인 모델 [MeetingAnalysisRequest] 가 갖고, 여기는 열만 안다. */
 @Entity
 @Table(name = "meeting_analysis_requests")
 class MeetingAnalysisRequestEntity private constructor(
@@ -20,7 +19,6 @@ class MeetingAnalysisRequestEntity private constructor(
     @Column(length = 13, nullable = false, updatable = false) val noteId: String,
     @Column(length = 13, nullable = false, updatable = false) val requestedBy: String,
     @Column(columnDefinition = "TEXT", nullable = false, updatable = false) val requestBody: String,
-    /** 본문의 `requestedRegions` 와 같은 값이다. 영역을 요청한 최신 요청을 본문을 읽지 않고 고르려고 따로 둔다. */
     @Column(name = "requested_regions", columnDefinition = "TEXT", nullable = false, updatable = false)
     val requestedRegionNames: String,
     @Enumerated(EnumType.STRING)
@@ -50,7 +48,6 @@ class MeetingAnalysisRequestEntity private constructor(
     var rejection: String? = null
         protected set
 
-    /** 만료 스윕의 조건부 UPDATE(`markExpired`)만 쓴다. 모델의 [reflect] 는 건드리지 않는다. */
     var expiredAt: Instant? = null
         protected set
 
@@ -60,7 +57,6 @@ class MeetingAnalysisRequestEntity private constructor(
     var settledAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. `updatable = false` 인 열과 [expiredAt] 은 건드리지 않는다. */
     fun reflect(request: MeetingAnalysisRequest) {
         runId = request.runId
         inputVersion = request.inputVersion

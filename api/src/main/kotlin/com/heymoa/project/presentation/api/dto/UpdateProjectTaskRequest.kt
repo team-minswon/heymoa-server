@@ -13,10 +13,6 @@ import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
 import java.time.LocalDate
 
-/**
- * 할 일의 값을 통째로 바꿉니다. [revision] 은 읽은 판이고, 그 사이 판이 올랐으면 충돌입니다.
- * 담당은 사람만 고릅니다. 회의 라벨 담당을 유지하려면 읽은 `{type: SPEAKER_LABEL, noteId, label}` 을 그대로 보냅니다.
- */
 data class UpdateProjectTaskRequest(
     @field:NotNull @field:Min(1) val revision: Long? = null,
     @field:NotBlank val content: String,
@@ -36,7 +32,7 @@ data class UpdateProjectTaskRequest(
         due,
     )
 
-    /** 사람은 `{type, id}`, 유지하는 회의 라벨은 `{type: SPEAKER_LABEL, noteId, label}`. */
+    /** 사람은 `{type, id}`, 유지하는 회의 라벨은 읽은 `{type: SPEAKER_LABEL, noteId, label}` 그대로입니다. */
     data class TaskAssigneeRequest(
         val type: AssigneeType,
         val id: String? = null,

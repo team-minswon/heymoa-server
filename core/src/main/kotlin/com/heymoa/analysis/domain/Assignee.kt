@@ -1,12 +1,8 @@
 package com.heymoa.analysis.domain
 
-/**
- * 할 일의 담당. 사람(계정·워크스페이스 임시 참여자)이거나 회의 라벨(노트 + 화자 라벨)이다. 담당이 없으면 값 자체가 없다.
- * 회의 라벨은 저장 때 풀지 않고 조회 때 그 노트의 화자 지정으로 푼다. 열 매핑은 영속 모듈의 `AssigneeEmbeddable` 이 한다.
- */
 data class Assignee(
     val type: AssigneeType,
-    /** 계정·임시 참여자 id. 회의 라벨이면 노트 id. */
+    /** 계정·임시 참여자 id 입니다. 회의 라벨이면 노트 id 입니다. */
     val id: String,
     val label: String? = null,
 ) {

@@ -14,10 +14,7 @@ class UpdateWorkspaceService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * **잠그고 읽는다.** Hibernate 는 수정할 때 모든 열을 쓴다. 잠그지 않고 읽으면, 읽은 뒤 커밋된 외부 에이전트 끄기(APP-939)를
-     * 읽은 값으로 덮어 다시 켠다.
-     */
+    /** 잠그고 읽습니다. Hibernate 는 수정할 때 모든 열을 써서, 잠그지 않으면 그사이 커밋된 외부 에이전트 끄기를 덮어 다시 켭니다. */
     @Transactional
     operator fun invoke(command: UpdateWorkspaceCommand): UpdateWorkspaceResult {
         val workspace = workspaceMemberChangeHandler.lock(command.workspaceId)

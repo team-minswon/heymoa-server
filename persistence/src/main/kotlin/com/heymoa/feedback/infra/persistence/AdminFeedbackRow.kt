@@ -5,7 +5,6 @@ import com.heymoa.feedback.domain.FeedbackKind
 import com.querydsl.core.annotations.QueryProjection
 import java.time.Instant
 
-/** Querydsl 이 읽는 행이다. 포트에는 [AdminFeedbackProjection] 으로 나간다. */
 data class AdminFeedbackRow @QueryProjection constructor(
     val feedbackId: String,
     val kind: FeedbackKind,

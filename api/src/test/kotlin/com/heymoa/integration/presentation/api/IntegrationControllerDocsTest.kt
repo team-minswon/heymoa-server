@@ -310,8 +310,6 @@ class IntegrationControllerDocsTest : AbstractDocsTest() {
 
     @Test
     fun `provider가 오류를 반환한 콜백은 nonce 쿠키를 지우지 않는다`() {
-        // 콜백은 permitAll이라 누구나 ?error= 로 부를 수 있다. 여기서 nonce 쿠키를 만료시키면
-        // 같은 브라우저에서 진행 중이던 정상 연동이 state/nonce 검증에 실패한다.
         every { integrationProperties.webRedirectUri } returns "https://web.test/settings/integrations"
 
         mockMvc.perform(

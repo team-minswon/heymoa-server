@@ -22,7 +22,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 봉투 하나가 수신자별 첨부 메일이 되기까지 — 중간에 실패해도, 같은 봉투를 또 받아도 이미 나간 주소에는 다시 안 나가는가. */
 class NoteShareMailConsumerIT(
     private val sendNoteShareMail: SendNoteShareMailService,
     private val consumer: NoteShareMailConsumer,
@@ -144,7 +143,6 @@ class NoteShareMailConsumerIT(
 
                 val logs = service.rendered() + "\n" + sending.rendered()
                 assertThat(logs).contains("회의록 공유 메일 접수 완료")
-                // 발송 실패 줄은 sender 한 곳이 남긴다. 소비자는 세기만 한다 — 같은 실패가 여러 줄이 되지 않는다
                 assertThat(logs).doesNotContain("회의록 공유 메일 발송 실패")
                 RECIPIENTS.forEach { assertThat(logs).doesNotContain(it) }
                 assertThat(logs).doesNotContain(MESSAGE)

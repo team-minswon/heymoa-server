@@ -18,7 +18,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/** 결제 수단의 JPA 매핑이다. 빌링키는 암호문·지문 바이트만 오간다 — 원문 열이 없다. */
 @Entity
 @Table(name = "billing_payment_methods")
 class PaymentMethodEntity private constructor(

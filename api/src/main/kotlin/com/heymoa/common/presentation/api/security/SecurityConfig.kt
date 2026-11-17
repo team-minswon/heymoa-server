@@ -50,21 +50,9 @@ class SecurityConfig(
         permitAllChain(http, EndpointRequest.to("health"))
 
     /**
-     * 랩(`dev`)에서 설정 진단 두 개를 인증 없이 연다. **여는 것을 여기 이름으로 적는다.**
-     *
-     * `toAnyEndpoint()` 를 쓰지 않는다. 그건 「지금 web 에 노출된 것 전부」라서 문이
-     * `management.endpoints.web.exposure.include` 한 줄로 옮겨 간다 — 누가 디버깅하려고
-     * 거기에 `heapdump` 를 더하는 순간 **인증 없이 받아 갈 수 있는 힙 덤프**가 된다.
-     * 힙에는 JWT 시크릿·DB 암호·OAuth 시크릿이 그대로 있다. yml 한 줄이 그걸 정하면 안 된다.
-     * 여기 적힌 이름만 열리므로, 늘리려면 Kotlin 을 고쳐야 하고 그건 리뷰를 지난다.
-     *
-     * 값은 안 나간다 — `management.endpoint.env.show-values` 가 기본 `NEVER` 라 전부
-     * `******` 이고, 우리가 보려는 것은 **키가 어느 PropertySource 에서 왔는가**다.
-     * `printenv` 로는 스프링이 그 키를 알아들었는지 알 수 없다.
-     *
-     * 포트를 가른다고 이 체인을 피해 가지 않는다 — `ServletManagementChildContextConfiguration`
-     * 이 부모의 `springSecurityFilterChain` 을 자식 컨텍스트에 `DelegatingFilterProxy` 로
-     * 다시 등록한다. **그래서 이 빈 없이는 8081 의 `/actuator/env` 도 401 이다** (APP-640).
+     * `toAnyEndpoint()` 를 쓰지 않습니다. yml 의 노출 목록 한 줄로 `heapdump` 가 인증 없이 열릴 수 있어 여는 이름을 여기 적습니다.
+     * 관리 포트를 갈라도 `ServletManagementChildContextConfiguration` 이 이 체인을 자식 컨텍스트에 다시 걸어, 이 빈 없이는 8081 의 `/actuator/env` 도
+     * 401 입니다.
      */
     @Bean
     @Order(0)
@@ -87,11 +75,6 @@ class SecurityConfig(
         return http.build()
     }
 
-    /**
-     * heymoa-ai 전용 내부 경로. 쿠키 인증과 무관하므로 oauth2 설정을 걸지 않고
-     * [InternalTokenAuthenticationFilter]가 세운 인증만 본다 — **기본값은 차단**이라
-     * 새 internal 엔드포인트가 자동으로 보호된다.
-     */
     @Bean
     @Order(1)
     fun internalSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -115,8 +98,7 @@ class SecurityConfig(
         return http.build()
     }
 
-    // 1 은 `/internal`, 2 는 외부 에이전트 `/mcp`(`McpSecurityConfig`), 3 은 외부 에이전트 OAuth 인가 서버
-    // (`AgentOAuthSecurityConfig`, 켜졌을 때만). 경로를 가리지 않는 이 체인이 맨 끝이어야 한다
+    // 경로를 가리지 않는 이 체인이 맨 끝이어야 합니다
     @Bean
     @Order(4)
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain {
@@ -145,7 +127,6 @@ class SecurityConfig(
                 authenticationEntryPoint = this@SecurityConfig.authenticationEntryPoint
                 accessDeniedHandler = this@SecurityConfig.accessDeniedHandler
             }
-            // 소켓 핸드셰이크의 연결 티켓(APP-1546). 티켓이 있으면 쿠키 리졸버가 쿠키를 건너뛰어 bearer 필터는 아무것도 안 한다
             addFilterBefore<BearerTokenAuthenticationFilter>(RealtimeTicketAuthenticationFilter(realtimeTicketPort))
             authorizeHttpRequests {
                 authorize(HttpMethod.POST, "/v1/auth/desktop/start", permitAll)
@@ -156,10 +137,8 @@ class SecurityConfig(
                 authorize(HttpMethod.POST, "/v1/auth/logout", permitAll)
                 authorize("/v1/auth/oauth2/**", permitAll)
                 authorize(HttpMethod.GET, "/v1/integrations/*/callback", permitAll)
-                // 외부(pyannote)가 부른다. internal 체인은 토큰 필터가 막으므로 여기다.
-                // **서명 검증이 유일한 문지기다** — 경로가 공개라 아무나 POST 할 수 있다
+                // 외부(pyannote)가 부르는 공개 경로라 서명 검증이 유일한 문지기입니다
                 authorize(HttpMethod.POST, "/v1/webhooks/pyannote", permitAll)
-                // 메일 수신거부(APP-1311). 로그인 없이 메일 앱과 확인 화면이 부른다. **서명 토큰이 유일한 문지기다**
                 authorize(HttpMethod.GET, "/v1/mail/unsubscribe", permitAll)
                 authorize(HttpMethod.POST, "/v1/mail/unsubscribe", permitAll)
                 authorize(anyRequest, authenticated)

@@ -25,10 +25,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
-/**
- * `/internal` 하위 전 경로의 기본값이 **차단**인지 봅니다. 분석 콜백 컨트롤러는 검증을 직접 부르지 않으므로,
- * 필터가 빠지면 이 경로가 그대로 열립니다.
- */
 class InternalTokenAuthenticationFilterIT : AbstractWebTest() {
     @Autowired
     private lateinit var service: ReceiveMeetingAnalysisCallbackService
@@ -77,8 +73,7 @@ class InternalTokenAuthenticationFilterIT : AbstractWebTest() {
 
     @Test
     fun `internal 토큰으로는 일반 API에 들어갈 수 없다`() {
-        // 이 필터는 스프링 빈이 아니다 — 빈이면 Boot가 서블릿 필터로도 등록해 모든 요청에서 돌고,
-        // 유효한 토큰이 함께 오면 쿠키 인증으로 세운 주체를 덮어쓴다. 그 회귀를 여기서 잡는다.
+        // 이 필터는 스프링 빈이 아닙니다. 빈이면 Boot 가 서블릿 필터로도 등록해 모든 요청에서 돌고 쿠키 인증 주체를 덮어씁니다.
         mockMvc.perform(get("/v1/users/me").header(INTERNAL_TOKEN_HEADER, TEST_TOKEN))
             .andExpect(status().isUnauthorized)
 
@@ -90,7 +85,6 @@ class InternalTokenAuthenticationFilterIT : AbstractWebTest() {
         .content("{}")
 
     companion object {
-        /** application-test.yml의 internal-api.token */
         private const val TEST_TOKEN = "test-internal-token"
     }
 }

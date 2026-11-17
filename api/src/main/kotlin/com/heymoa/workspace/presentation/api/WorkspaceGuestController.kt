@@ -39,7 +39,6 @@ class WorkspaceGuestController(
     private val renameWorkspaceGuestService: RenameWorkspaceGuestService,
     private val createWorkspaceGuestService: CreateWorkspaceGuestService,
 ) {
-    /** 멤버 누구나 봅니다 — 참석자 후보를 세우는 데 필요하고, 이름은 어차피 회의록에 보입니다. */
     @GetMapping("/v1/workspaces/{workspaceId}/guests")
     fun getWorkspaceGuests(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -52,7 +51,6 @@ class WorkspaceGuestController(
         return ResponseEntity.ok(AppResponse.success(WorkspaceGuestListResponse.from(page)))
     }
 
-    /** 멤버 누구나 만듭니다 — 회의의 「참여자 추가」와 같은 권한이고, 어느 회의에도 붙이지 않습니다. */
     @PostMapping("/v1/workspaces/{workspaceId}/guests")
     fun createWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -63,7 +61,6 @@ class WorkspaceGuestController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(WorkspaceGuestResponse.from(result)))
     }
 
-    /** ADMIN만 고칩니다. 같은 행의 이름만 바꾸므로 참석자 연결과 화자 지정은 그대로입니다. */
     @PatchMapping("/v1/workspaces/{workspaceId}/guests/{guestId}")
     fun renameWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -75,10 +72,6 @@ class WorkspaceGuestController(
         return ResponseEntity.ok(AppResponse.success(WorkspaceGuestResponse.from(result)))
     }
 
-    /**
-     * ADMIN만 지웁니다. `204`가 아니라 본문을 돌려주는 이유는 **되돌릴 수 없어서**입니다 —
-     * 실제로 몇 개의 회의록에서 사라졌는지를 사람이 확인할 수 있어야 합니다.
-     */
     @DeleteMapping("/v1/workspaces/{workspaceId}/guests/{guestId}")
     fun deleteWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -89,12 +82,6 @@ class WorkspaceGuestController(
         return ResponseEntity.ok(AppResponse.success(DeleteWorkspaceGuestResponse(affectedNoteCount)))
     }
 
-    /**
-     * 연동하면 어느 회의가 바뀌는가. **아무것도 안 바꾼다.**
-     *
-     * `GET` 이 아니라 `POST` 인 것은 대상 계정을 본문으로 받기 때문이다. 여러 번 불러도
-     * 아무것도 안 바뀐다.
-     */
     @PostMapping("/v1/workspaces/{workspaceId}/guests/{guestId}/link-preview")
     fun previewWorkspaceGuestLink(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -111,12 +98,6 @@ class WorkspaceGuestController(
         return ResponseEntity.ok(AppResponse.success(GuestLinkResponse.from(result)))
     }
 
-    /**
-     * 임시 참여자를 계정과 잇는다. **되돌릴 수 없다.**
-     *
-     * 응답이 미리보기와 같은 모양이지만 **미리보기 숫자를 그대로 쓰지 않고 다시 판정한 값**이다.
-     * 그 사이에 다른 사람이 화자를 고쳤으면 달라지고, 화면은 이 값을 보여줘야 한다.
-     */
     @PostMapping("/v1/workspaces/{workspaceId}/guests/{guestId}/link")
     fun linkWorkspaceGuest(
         @AuthenticationPrincipal principal: UserPrincipal,

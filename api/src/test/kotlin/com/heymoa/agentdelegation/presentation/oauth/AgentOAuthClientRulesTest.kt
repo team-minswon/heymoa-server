@@ -33,7 +33,7 @@ class AgentOAuthClientRulesTest :
                     "https://claude.ai@evil.example/cb",
                     "http://127.0.0.1/cb#frag",
                     "not a uri",
-                    // SAS JDBC 저장소가 쉼표로 나눠 읽어, 저장 뒤 https://evil.example 이 따로 등록된다
+                    // SAS JDBC 저장소가 쉼표로 나눠 읽어, 저장 뒤 https://evil.example 이 따로 등록됩니다
                     "http://127.0.0.1/cb,https://evil.example/callback",
                 ).forEach { AgentOAuthClientRules.isRegistrable(it, allowed) shouldBe false }
             }

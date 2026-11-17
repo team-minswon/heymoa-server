@@ -11,11 +11,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 워크스페이스 사전에 용어 여러 개를 한 번에 더한다. 항목 추가와 같은 규칙(멱등·대소문자 무시)을 목록에 적용하되,
- * **한도를 넘어도 요청 전체를 거절하지 않고** 들어갈 만큼 넣은 뒤 나머지를 항목별 사유로 돌려준다. 워크스페이스 행을 잠근 뒤 세므로
- * 동시에 들어와도 한도를 넘지 않는다.
- */
 @Service
 class AddWorkspaceTermsService(
     private val workspaceAccessHandler: WorkspaceAccessHandler,

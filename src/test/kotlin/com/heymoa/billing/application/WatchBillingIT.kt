@@ -22,10 +22,6 @@ import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 결제 이상 감시(APP-1575)의 집계. 정상 흐름(구매·사용자 환불)이 끝난 뒤에는 모두 0 이고, 각 이상은 그 모양을 DB 에 넣으면 그 항목만큼 센다.
- * 이상한 모양은 정상 경로로 만들 수 없으니 실제 구매 흐름이 만든 행을 SQL 로 바꿔 만든다.
- */
 class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
@@ -80,12 +76,10 @@ class WatchBillingIT(
         val issuing = scenario.create(scenario.team()).setupId
         val old = Instant.now() - Duration.ofHours(1)
         insertRefund(paid, "PENDING", nextAttemptAt = Instant.now())
-        // 방금 예정된 일은 밀린 것이 아니다
         assertThat(counts().clear).isTrue()
 
         jdbcTemplate.update("UPDATE billing_payment_attempts SET next_attempt_at = ? WHERE id = ?", ts(old), unknown)
         jdbcTemplate.update("UPDATE billing_refunds SET next_attempt_at = ?", ts(old))
-        // 카드 제출이 선점한 채 결과를 반영하지 못했다(복구가 닫기 전)
         jdbcTemplate.update(
             "UPDATE billing_setups SET status = 'ISSUING', lease_until = ? WHERE id = ?",
             ts(old),
@@ -98,10 +92,6 @@ class WatchBillingIT(
         assertThat(counts.stalledSetups).isEqualTo(1)
     }
 
-    /**
-     * V07 3절 2번. 보낼 준비(복호화·포트)가 실패하면 시도는 전송 기록 없이 PROCESSING 에 남고, 복구가 리스마다 다시 집어 리스가 늘 살아 있다.
-     * 그래서 리스로는 못 세고 처음 예정 시각으로 센다(집기·되돌림이 예정 시각을 바꾸지 않는다).
-     */
     @Test
     fun `전송 기록 없이 처리 중인 승인은 리스가 살아 있어도 예정 시각이 오래되면 밀린 일로 센다`() {
         val stuck = pendingAttempt(scenario.team())
@@ -118,11 +108,9 @@ class WatchBillingIT(
             )
         }
 
-        // 방금 집은 시도(예정 시각이 최근)는 세지 않는다
         assertThat(counts().stalledAttempts).isEqualTo(1)
     }
 
-    /** 복호화가 실패하게 만든 시도는 복구가 여러 번 다시 집어도 보내지 못한 채 남고, 감시가 밀린 일로 센다. */
     @Test
     fun `복호화가 계속 실패해 복구가 다시 집는 승인을 밀린 일로 센다`() {
         val attemptId = pendingAttempt(scenario.team())
@@ -160,12 +148,10 @@ class WatchBillingIT(
             )
         }
         collectTransactions()
-        // 방금 받은 거래는 적체가 아니다
         assertThat(counts().stalledRemoteTransactions).isZero()
 
         val old = Instant.now() - Duration.ofHours(1)
         val soon = Instant.now() + Duration.ofMinutes(5)
-        // 재시도마다 바뀌는 갱신 시각은 지금이어도 생성 시각으로 잰다
         jdbcTemplate.update("UPDATE billing_remote_transactions SET created_at = ?, updated_at = now()", ts(old))
         fun status(key: String, status: String, lease: Instant? = null) = jdbcTemplate.update(
             "UPDATE billing_remote_transactions SET status = ?, lease_until = ?, classified_at = now(), " +
@@ -177,7 +163,6 @@ class WatchBillingIT(
         status("pending", "PENDING_APPLY")
         status("applying-expired", "APPLYING", old)
         status("applying-live", "APPLYING", soon)
-        // 분류가 끝난 격리는 대사 적체가 아니라 수동 확인 대기로 센다
         status("quarantined", "QUARANTINED")
 
         assertThat(counts().stalledRemoteTransactions).isEqualTo(3)
@@ -192,7 +177,6 @@ class WatchBillingIT(
             "UPDATE billing_payment_methods SET key_deletion_manual_review = true WHERE subscription_id = ?",
             root.id,
         )
-        // 우리 시도에 이어지지 않는 목록 거래는 UNMATCHED 로 격리된다
         source.add("t1", ScriptedTransactionSource.closedDay(), paymentKey = "pay-none", orderId = "order-none")
         collectTransactions()
         collectionTick()
@@ -269,7 +253,6 @@ class WatchBillingIT(
         return root to attempts.findAllByCycleId(requireNotNull(root.currentPaidCycleId)).single()
     }
 
-    /** 실행 tick 한 번 뒤의 그 공간 시도 id. */
     private fun purchasedAttempt(team: BillingScenario.Team): String {
         scenario.completed(team)
         runBillingTickService()
@@ -284,7 +267,6 @@ class WatchBillingIT(
         )
     }
 
-    /** 구매를 끝내고 실행 tick 을 돌리기 전의 그 공간 PENDING 시도 id. */
     private fun pendingAttempt(team: BillingScenario.Team): String {
         scenario.completed(team)
         return requireNotNull(

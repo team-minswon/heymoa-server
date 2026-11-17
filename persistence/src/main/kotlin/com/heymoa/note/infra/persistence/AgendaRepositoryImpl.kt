@@ -14,7 +14,6 @@ class AgendaRepositoryImpl(private val agendas: NoteAgendaJpaRepository, private
 
     override fun isAnalyzed(noteId: String): Boolean = notes.findAgendaAnalysisRequestId(noteId) != null
 
-    /** 이어 쓴 안건은 그 행을 고치고, 새 안건은 넣고, 목록에서 빠진 행은 지운다. 순서는 목록의 자리다. */
     override fun replaceAll(
         noteId: String,
         agendas: List<Agenda>,

@@ -18,11 +18,6 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.Fetch
 import org.hibernate.annotations.FetchMode
 
-/**
- * 노트 안건의 JPA 매핑이다. 규칙은 도메인 모델 [Agenda] 가 갖고, 여기는 열·컬렉션과 id 부여만 안다.
- *
- * 옛 사전 안건 행의 createdBy와 ordinal=null은 보존하며 현재 정본도 같은 행에서 읽는다.
- */
 @Entity
 @Table(name = "note_agendas")
 class NoteAgendaEntity private constructor(
@@ -56,7 +51,6 @@ class NoteAgendaEntity private constructor(
     var summary: String? = null
         protected set
 
-    // 안건 목록은 늘 소속과 함께 읽는다. 노트 하나의 안건 전부를 한 번에 모아 읽는다
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "note_agenda_members", joinColumns = [JoinColumn(name = "agenda_id")])
@@ -65,17 +59,12 @@ class NoteAgendaEntity private constructor(
     var proposalIds: MutableList<String> = mutableListOf()
         protected set
 
-    // 문장도 소속과 같은 이유로 함께 읽는다. 회의 중에는 비어 있다
     @OneToMany(cascade = [CascadeType.ALL], orphanRemoval = true, fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @JoinColumn(name = "agenda_id", nullable = false)
     @OrderColumn(name = "ordinal")
     val sentences: MutableList<NoteAgendaSentenceEntity> = mutableListOf()
 
-    /**
-     * 정본 안건을 옮긴다. 소속은 같으면 건드리지 않는다 — 회의 중 확정마다 소속 행을 지웠다 다시 넣지 않으려는 것이다.
-     * 문장은 회의 뒤 요약만 채우므로 통째로 갈아 끼운다(회의 중에는 비어 있어 쓰는 행이 없다).
-     */
     fun reflect(agenda: Agenda, ordinal: Int) {
         content = agenda.title
         completed = agenda.completed

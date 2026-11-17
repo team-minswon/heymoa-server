@@ -19,10 +19,6 @@ import java.time.Duration
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * SQS 가 `SendMessage` 에 늦게 답할 때 시한에서 끊기는지 실제 소켓으로 본다. `GetQueueUrl` 은 바로 답한다 --
- * 리스너가 같은 클라이언트를 쓰므로 `SendMessage` 가 아닌 호출에는 시한이 안 걸려야 한다.
- */
 class SqsSendTimeoutTest :
     DescribeSpec({
         val sendCalls = AtomicInteger()
@@ -74,9 +70,7 @@ class SqsSendTimeoutTest :
             }
 
             val elapsed = Duration.ofNanos(System.nanoTime() - startedAt)
-            // 서버는 5초 뒤에 답한다. 전체 시한(0.8초)에 끊겨야 하고 기동·첫 연결 몫만 더 쓴다
             elapsed.toMillis() shouldBeLessThan SERVER_DELAY.toMillis() / 2
-            // 시도 시한(0.3초)에서 SDK 가 다시 시도했다 -- 시도 시한이 걸렸다는 뜻이다
             (sendCalls.get() > 1) shouldBe true
         }
 

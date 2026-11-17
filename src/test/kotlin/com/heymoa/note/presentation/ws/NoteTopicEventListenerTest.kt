@@ -97,7 +97,6 @@ class NoteTopicEventListenerTest :
 
                 val message = mapper.from(event) as NoteTopicMessage.ProposalChanged
                 message.occurredAt shouldBe "2026-08-25T01:02:03.456Z"
-                // 메시지 전용 타입이 REST 응답과 같은 와이어 형태를 유지하는지 JSON 으로 맞댄다.
                 json.writeValueAsString(message.proposal) shouldBe
                     json.writeValueAsString(ProposalRevisionResponse.from(event.proposal))
             }
@@ -127,8 +126,6 @@ class NoteTopicEventListenerTest :
         }
 
         describe("토픽으로 발행하면") {
-            // destination 문자열(`/topic/notes/{id}`)은 이제 릴레이 안에 있다. 그것을 지키는 책임은
-            // `NoteTopicRelayIT` 의 `다른 노트의 프레임은 안 섞인다` 가 이어받았다.
             it("노트 id를 실어 릴레이로 보내고 발행 실패를 원래 흐름에 전파하지 않는다") {
                 val relay = mockk<NoteTopicRelay>()
                 every { relay.publish(any(), any()) } just Runs

@@ -5,19 +5,7 @@ import com.heymoa.shared.domain.ToolProvider
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/**
- * agent 채팅(APP-74)에 넘길 단기 access token을 발급한다. 만료 임박이면 refresh grant로 갱신·재암호화한다.
- * 연동이 없으면 null(해당 도구 미연동). refresh token이 없는데 만료면 재연동 필요 예외.
- *
- * **`@Transactional` 이 없는 것이 이 클래스의 요점이다.** 갱신은 상대에게 나가는 HTTP 이고,
- * 그것을 트랜잭션 안에서 하면 `SELECT FOR NO KEY UPDATE` 로 잡은 행 잠금과 **Hikari 커넥션을 그
- * 왕복 내내 쥔다.** 풀이 10(기본값)이라 같은 순간 갱신이 열 건이면 풀이 비고, 그때부터는
- * 이 연동과 아무 상관 없는 요청까지 DB 를 못 잡는다 — 상대 한 곳이 느려진 것이 **서비스
- * 전체 정지**가 된다.
- *
- * 그래서 셋으로 나눈다: 잠금 없이 읽고 → 잠금 밖에서 갱신하고 → [PersistRefreshedTokenHandler]
- * 가 짧은 잠금 안에서 저장한다. 그 사이에 남이 먼저 갱신했을 경우는 저장 쪽이 처리한다.
- */
+/** `@Transactional` 을 두지 않습니다. 갱신 HTTP 를 트랜잭션 안에서 하면 행 잠금과 Hikari 커넥션을 그 왕복 내내 쥐어 풀이 마릅니다. */
 @Component
 class GetToolAccessTokenHandler(
     private val repository: ToolConnectionRepository,

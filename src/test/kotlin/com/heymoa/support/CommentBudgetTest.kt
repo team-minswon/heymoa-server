@@ -5,10 +5,6 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 
-/**
- * main 소스의 주석 줄 수가 늘지 않게 지킵니다(AGENTS.md 「주석」). 목록은 `boundary/comment-budget.txt` 입니다.
- * 정리한 도메인([CLEANED])은 파일마다 예산과 같아야 하고, 정리 전 도메인은 도메인 합계가 상한을 넘을 때만 실패합니다.
- */
 class CommentBudgetTest :
     DescribeSpec({
         describe("주석 줄 세기는") {
@@ -92,8 +88,30 @@ class CommentBudgetTest :
         }
     })
 
-/** 정리를 마친 도메인입니다. 도메인 정리를 마치면 `domain:` 줄을 지우고 여기에 더합니다. */
-private val CLEANED = setOf("diarization")
+private val CLEANED =
+    setOf(
+        "diarization",
+        "agentchat",
+        "agentcontext",
+        "agentdelegation",
+        "analysis",
+        "auth",
+        "billing",
+        "common",
+        "eventstream",
+        "feedback",
+        "integration",
+        "note",
+        "notification",
+        "onboardingmail",
+        "outbox",
+        "project",
+        "proposal",
+        "shared",
+        "transcription",
+        "user",
+        "workspace",
+    )
 private val ISSUE_REF = Regex("(APP|PRO)-\\d+")
 
 private data class FileCount(val path: String, val comments: Int, val issueRefs: Int) {
@@ -122,7 +140,6 @@ private fun readBudget(): Budget {
 
 private val REASONS = setOf("외부", "계약", "라이선스")
 
-/** 주석이 하나라도 걸친 줄의 번호(0부터)입니다. 문자열·문자 리터럴 안의 주석 기호는 세지 않습니다. */
 private fun commentLines(text: String): Set<Int> {
     val marked = mutableSetOf<Int>()
     var line = 0

@@ -27,11 +27,6 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Instant
 
-/**
- * APP-961. 회의 검토본은 자식 컬렉션(cascade 저장 · 고아 제거 · `@OrderBy` · EAGER)과, `@Version` 이 아니라 손으로 쓴
- * `requireVersion` 에 영속 의미를 둔다. JPA 매핑을 도메인에서 떼는 작업이 가장 먼저 어긋낼 자리라 매핑에서 직접 고정한다.
- * 동작별로 어느 시험이 지키는지는 `docs/issues/APP-961-persistence-behavior-tests-meeting-review/plan.md` 의 표에 있다.
- */
 class MeetingReviewPersistenceBehaviorIT(
     private val jpa: MeetingReviewJpaRepository,
     private val reviews: MeetingReviewRepository,
@@ -80,7 +75,7 @@ class MeetingReviewPersistenceBehaviorIT(
         val (s1, s2) = twoSegments(f)
         tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1, s2)))) }
 
-        // 트랜잭션 밖이라 지연 로딩이면 LazyInitializationException 이다
+        // 트랜잭션 밖이라 지연 로딩이면 LazyInitializationException 입니다
         val read = requireNotNull(reviews.findByNoteId(f.noteId)).items.single()
 
         assertThat(read.citations).hasSize(2)
@@ -114,7 +109,6 @@ class MeetingReviewPersistenceBehaviorIT(
 
         tx.execute {
             val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
-            // 도메인에는 항목을 지우는 메서드가 없다. 매핑이 고아 제거를 하는지만 본다
             val records = MeetingReview::class.java.getDeclaredField("records").apply { isAccessible = true }
                 .get(review) as MutableList<*>
             records.removeIf { (it as MeetingReviewItemRecord).itemId == ID_A }
@@ -152,7 +146,6 @@ class MeetingReviewPersistenceBehaviorIT(
         assertThat(after.items.single().content).isEqualTo("고친 내용")
         assertThat(count("meeting_review_item_citations")).isEqualTo(1)
         assertThat(count("meeting_review_item_decisions")).isZero()
-        // 같은 값으로 다시 고치면 아무 판도 오르지 않는다
         tx.execute {
             val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
             review.replace(after.revision, 2, after.items.single())
@@ -256,7 +249,6 @@ class MeetingReviewPersistenceBehaviorIT(
             "승인 요청",
         )
 
-        // 분석 흐름 판정보다 판 대조가 먼저다 — 분석이 없는 이 노트에서도 판 불일치로 끝난다
         assertThatThrownBy { tx.execute { basis(command) } }.isInstanceOf(MeetingReviewConflictException::class.java)
     }
 
@@ -275,7 +267,6 @@ class MeetingReviewPersistenceBehaviorIT(
         ),
     )
 
-    /** 인용 FK 의 부모가 될 발화 둘. 세션은 노트당 하나만 만들 수 있다. */
     private fun twoSegments(f: MemberWithNote): Pair<String, String> {
         val sessionId = requireNotNull(fixtures.session(f.noteId).id)
         val ids = (1L..2L).map {

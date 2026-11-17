@@ -8,13 +8,6 @@ import com.heymoa.proposal.application.ReadNoteRelationsHandler
 import com.heymoa.shared.domain.MeetingAnalysisRegion
 import org.springframework.stereotype.Component
 
-/**
- * 회의 요약을 조립합니다. SUMMARY 를 요청한 최신 요청이 받은 SUMMARY 를 읽고, 아직 없으면 "없음"입니다. 조립은
- * [MeetingReviewSummaryFactory] 가 맡습니다. 접근 확인은 하지 않습니다 — 화면은 노트 멤버인지, 외부 에이전트는 위임
- * 워크스페이스 안인지를 부르는 쪽이 먼저 봅니다.
- *
- * 주제의 관계는 노트에 관계 원장 사건이 하나라도 있으면 원장의 지금 열린 관계, 없으면 옛 원문의 회의 안 관계입니다.
- */
 @Component
 class MeetingReviewSummaryHandler(
     private val requests: MeetingAnalysisRequestRepository,

@@ -53,7 +53,6 @@ class PausedMeetingEmailContentTest :
             settingsUrl = settingsUrl,
         )
 
-        // 홍보·재방문 권유·효익·내부 처리 순서 문구가 새지 않는다(PRO-67 문구 축소 2026-10-22)
         val forbidden = listOf("확인하세요", "보강", "화자 나누기", "다시 방문", "놓치지", "지금 바로", "새 기능")
 
         describe("리마인더") {
@@ -112,8 +111,7 @@ class PausedMeetingEmailContentTest :
                 html shouldContain "10월 23일(금) 오후 4시 20분"
             }
             it("본문 자리에 템플릿 원문이 이스케이프된 채 찍히지 않는다") {
-                // 문장 변수를 공통 틀의 본문 자리 이름(`body`)으로 넣으면 틀이 본문 조각 대신 그 문장을 끼워
-                // 템플릿 원문(`th:fragment`…)이 글자로 나간다. 문장 포함 단언만으로는 원문 속 같은 문장에 속는다
+                // 변수를 공통 틀의 자리 이름(`body`)으로 넣으면 Thymeleaf 가 조각 대신 그 값을 끼워 템플릿 원문이 글자로 나갑니다
                 val html = noticeContent.html(notice)
 
                 html shouldNotContain "th:fragment"

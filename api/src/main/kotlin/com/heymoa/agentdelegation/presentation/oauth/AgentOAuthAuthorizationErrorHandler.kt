@@ -15,12 +15,8 @@ import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 
 /**
- * 인가 요청 오류 응답. SAS 기본 처리와 같되, **돌아갈 주소를 믿을 수 없을 때 `sendError(400)` 대신 본문을 직접 쓴다.**
- *
- * `sendError` 는 `/error` 로 다시 디스패치되는데, 그 디스패치에서는 쿠키 인증 필터가 돌지 않아(`OncePerRequestFilter` 가
- * 오류 디스패치를 건너뛴다) 쿠키 체인이 「로그인 안 됨」 401 로 덮는다. 에이전트는 400 OAuth 오류를 받아야 한다.
- *
- * 돌아갈 주소가 확인된 오류(PKCE 없음 등)는 SAS 처럼 그 주소로 `error`·`state` 를 붙여 돌려보낸다.
+ * 돌아갈 주소를 믿을 수 없을 때 `sendError(400)` 대신 본문을 직접 씁니다. `sendError` 의 `/error` 디스패치에서는 쿠키 인증
+ * 필터가 돌지 않아(`OncePerRequestFilter` 가 오류 디스패치를 건너뜁니다) 쿠키 체인이 401 로 덮습니다.
  */
 class AgentOAuthAuthorizationErrorHandler : AuthenticationFailureHandler {
     private val errorConverter = OAuth2ErrorHttpMessageConverter()

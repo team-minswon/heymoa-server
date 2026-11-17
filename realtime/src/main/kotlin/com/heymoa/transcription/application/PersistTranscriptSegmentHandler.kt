@@ -26,16 +26,8 @@ class PersistTranscriptSegmentHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 좌표를 안 더한다. 토큰이 시각을 들고 오고 스트림 원점이 거기 더해진 뒤라,
-     * 여기서 `note_offset_ms` 를 또 더하면 두 번 더해진다.
-     *
-     * 부착이 바뀌는 동안 옛 부착과 새 부착이 같은 소리를 전사한다. 세션 잠금 안에서 먼저 저장된 발화와 겹친 말을
-     * 빼므로 먼저 저장한 쪽이 이긴다. 다 겹치면 저장하지 않고 `null` 이다.
-     */
     @Transactional
     operator fun invoke(command: PersistTranscriptSegmentCommand): TranscriptSegmentResult? {
-        // 번호가 노트 안에서 매겨지고, 유예 안에 닫힌 세션의 늦은 발화는 새 세션과 같은 노트에 쓴다. 그래서 노트를 잠근다
         val (note, session) = sessionRepository.lockNoteThenSession(noteRepository, command.sessionId)
             ?: throw TranscriptionSessionNotFoundException()
         when (
@@ -87,7 +79,6 @@ class PersistTranscriptSegmentHandler(
         val segment = TranscriptSegment.create(
             command.sessionId,
             session.noteId,
-            // 번호도 노트 안에서 이어진다. 클라이언트가 준 세션 내 순서를 안 쓴다.
             segmentRepository.nextSequence(session.noteId),
             utterance.text,
             utterance.startedAtMs,

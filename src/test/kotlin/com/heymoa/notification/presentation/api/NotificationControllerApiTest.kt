@@ -52,7 +52,6 @@ class NotificationControllerApiTest(
             .body("data.notifications[0].payload.workspaceId", equalTo(team.workspaceId))
             .body("data.notifications[0].payload.workspaceName", equalTo(team.name))
             .body("data.unreadCount", equalTo(2))
-        // 새 종류를 모르는 옛 클라이언트에게는 내지 않는다
         authed(team.adminId).get("/v1/notifications").then().statusCode(200)
             .body("data.notifications", hasSize<Any>(0))
         authed(team.memberId).queryParam("schema", 2).get("/v1/notifications").then().statusCode(200)

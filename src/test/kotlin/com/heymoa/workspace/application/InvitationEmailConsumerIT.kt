@@ -15,12 +15,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/**
- * 봉투 하나가 메일 한 통이 되기까지의 불변식을 본다 -- 발송 직전에 토큰을 다시 발급하는가,
- * 밀린 사이 **죽은 초대**의 링크를 안 보내는가, 같은 봉투가 두 번 와도 한 통인가.
- *
- * 발행부터 수신까지 한 바퀴는 `InvitationEmailAcceptanceTest` 가 본다.
- */
 class InvitationEmailConsumerIT(
     private val createWorkspaceInvitationService: CreateWorkspaceInvitationService,
     private val cancelWorkspaceInvitationService: CancelWorkspaceInvitationService,
@@ -56,7 +50,6 @@ class InvitationEmailConsumerIT(
         assertThat(recordingSender.lastEmail).isNull()
     }
 
-    /** 초대는 시간이 지났다고 스스로 EXPIRED 가 되지 않는다. 그래서 상태만 봐서는 부족하다. */
     @Test
     fun `유효기간을 넘겼으면 죽은 링크를 안 보낸다`() {
         val invited = invite()
@@ -81,7 +74,6 @@ class InvitationEmailConsumerIT(
 
         invitationEmailConsumer.consume(envelope(invited.invitationId))
 
-        // 두 번째는 아무것도 안 한다 -- 보내지도, 토큰을 갈지도 않는다
         assertThat(recordingSender.lastEmail).isNull()
         assertThat(tokenDigest(invited.invitationId)).isEqualTo(invitationTokenCodec.digest(firstToken))
     }
@@ -95,7 +87,6 @@ class InvitationEmailConsumerIT(
         assertThat(emailSentAt(invited.invitationId)).isNotNull()
     }
 
-    /** 운영에서 메일이 나갔는지·왜 안 나갔는지를 로그만으로 짚을 수 있어야 한다. 받는 주소는 남기지 않는다. */
     @Test
     fun `보내면 초대 id 로 완료 줄을, 안 보내면 사유를 남기고 받는 주소는 남기지 않는다`() {
         val sent = invite()
@@ -116,10 +107,6 @@ class InvitationEmailConsumerIT(
         }
     }
 
-    /**
-     * SES 가 접수하고 응답만 늦으면 메일은 이미 도착해 있다. 그때 실패한 시도가 digest 를
-     * 갈아 두면 **도착한 링크까지 죽는다.**
-     */
     @Test
     fun `발송이 실패하면 digest 도 email_sent_at 도 안 남아 다음 배달이 다시 보낸다`() {
         val invited = invite()
@@ -131,17 +118,12 @@ class InvitationEmailConsumerIT(
         assertThat(emailSentAt(invited.invitationId)).isNull()
         assertThat(tokenDigest(invited.invitationId)).isEqualTo(digestBefore)
 
-        // 한 통짜리 실패라 여기서는 그냥 나간다 — 다음 배달이 다시 보낸다는 것이 요점이다
         invitationEmailConsumer.consume(envelope(invited.invitationId))
 
         assertThat(recordingSender.lastEmail).isNotNull()
         assertThat(emailSentAt(invited.invitationId)).isNotNull()
     }
 
-    /**
-     * SES 거절은 예상된 이상이라 sender(`SesEmailSender`)가 구조 필드만 WARN 으로 한 번 남긴다(APP-1360·APP-1359). 소비자는
-     * 세기만 하고 다시 던져 같은 실패가 두 줄이 되지 않는다. 재배달 정책은 그대로다 — 큐가 재배달하고 상한을 넘기면 DLQ 로 간다.
-     */
     @Test
     fun `SES 가 거절하면 소비자는 실패 줄을 남기지 않고 다시 던진다`() {
         val invited = invite()

@@ -34,14 +34,6 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.time.Instant
 
-/**
- * 메일 미리보기 산출(발송 없음). 사람이 시험 메일을 보내거나 눈으로 볼 수 있게 종류마다 `build/mail-preview/<종류>` 에
- * `.html`·`.txt`·`.subject.txt`·`.headers.txt` 를 쓴다. 값은 예시이고 수신거부 링크의 토큰은 실제 토큰이 아니다(`t=preview`).
- *
- * ```
- * ./gradlew test --tests '*MailPreviewExport*' --rerun
- * ```
- */
 class MailPreviewExportTest {
     private val engine = emailTemplateEngine()
     private val out = File("build/mail-preview")
@@ -192,7 +184,7 @@ class MailPreviewExportTest {
 
     private fun export(name: String, content: EmailContent, email: EmailMessage): String {
         val rendered = content.render(email)
-        // 틀의 자리 이름(`title`·`body`)과 같은 이름의 변수를 넣으면 템플릿 원문이 글자로 나간다(APP-1326) — 모든 종류에서 막는다
+        // 틀의 자리 이름(`title`·`body`)과 같은 이름의 변수를 넣으면 템플릿 원문이 글자로 나갑니다
         assertThat(rendered.html.orEmpty()).`as`(name).doesNotContainPattern("""\sth:[a-z]""").doesNotContain("&lt;div")
         File(out, "$name.html").writeText(rendered.html.orEmpty())
         File(out, "$name.txt").writeText(rendered.text)
@@ -207,13 +199,11 @@ class MailPreviewExportTest {
     }
 
     private companion object {
-        /** 문의 미리보기의 사용자 문의 예시. web 이 붙이는 화면·환경 꼬리까지 넣어 메일에서 빠지는지 본다 */
         val INQUIRY_QUESTION = "회의를 녹음하다가 일시정지했는데 다시 이어서 녹음하려면 어떻게 해야 하나요?\n" +
             "회의록 공유 메일은 외부 사람에게도 보낼 수 있는지도 궁금합니다.\n\n\n" +
             "그리고 계정을 지우면 노트가 언제까지 남는지 알려 주세요.\n\n---\n화면: /w/0KXH3M7QW2B9C/notes/0KXJ5R2TN8D4F\n" +
             "환경: Chrome 141 / macOS"
 
-        /** 문의 답변 미리보기의 답변 예시(약 1,800자). 번호 제목·빈 줄(연속 빈 줄 포함)·「- 」 목록·주소·`<`·`&` 가 어떻게 보이는지 눈으로 확인하는 자리다 */
         val INQUIRY_ANSWER = """
             안녕하세요, HeyMoa 입니다. 보내 주신 문의에 답변드립니다(미리보기용 예시 답변).
 

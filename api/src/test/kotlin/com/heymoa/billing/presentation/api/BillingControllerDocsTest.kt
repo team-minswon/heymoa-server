@@ -91,8 +91,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var getMyBillingSetupService: GetMyBillingSetupService
 
-    // ── GET /v1/workspaces/{workspaceId}/billing ─────────────────────────────
-
     @Test
     @WithMockMember
     fun `공간 요금제를 조회한다`() {
@@ -132,8 +130,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.error.code").value("WORKSPACE_NOT_FOUND"))
             .andDo(documentError("getWorkspaceBilling_WorkspaceNotFoundException", GET_BILLING, workspaceIdParameter()))
     }
-
-    // ── POST /v1/workspaces/{workspaceId}/billing/setups ─────────────────────
 
     @Test
     @WithMockMember
@@ -223,8 +219,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     fun `팀의 구독 처리가 진행 중이면 새 등록을 열지 않는다`() {
         createSetupFails(BillingInProgressException(), 409, "BILLING_IN_PROGRESS")
     }
-
-    // ── POST .../setups/{setupId}/card ───────────────────────────────────────
 
     @Test
     @WithMockMember
@@ -340,8 +334,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("passwordPrefix").description("카드 비밀번호 앞 2자리").docsField(JsonFieldType.STRING, example = "12"),
     )
 
-    // ── POST .../setups/{setupId}/cancel ─────────────────────────────────────
-
     @Test
     @WithMockMember
     fun `시작 전 등록을 취소한다`() {
@@ -392,8 +384,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    // ── GET /v1/me/billing/setups/{setupId} ──────────────────────────────────
-
     @Test
     @WithMockMember
     fun `내 등록 상태를 조회한다`() {
@@ -437,8 +427,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .andExpect(jsonPath("$.error.code").value("BILLING_SETUP_NOT_FOUND"))
             .andDo(documentError("getMyBillingSetup_BillingSetupNotFoundException", GET_MY_SETUP, setupIdParameter()))
     }
-
-    // ── 공통 ────────────────────────────────────────────────────────────────
 
     private fun createSetup(): ResultActions = mockMvc.perform(
         post(CREATE_SETUP_PATH, DocsFixtures.WORKSPACE_ID)
@@ -858,7 +846,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
             .docsField(JsonFieldType.STRING, example = "/v1/me/billing/setups/$SETUP_ID"),
     )
 
-    // 값이 없는 예시에서도 하위 필드 계약이 남도록 optional + contractRequired 로 적는다
     private fun periodFields(prefix: String): Array<FieldDescriptor> = arrayOf(
         fieldWithPath("$prefix.start").description("기간 시작(포함)")
             .docsField(
@@ -1035,7 +1022,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
     private inline fun <reified T : Enum<T>> names(): List<String> = enumValues<T>().map { it.name }
 
     private companion object {
-        /** 설정 기본값을 그대로 쓴다 — 가격을 바꾸면 예시도 따라온다. */
         val PRO_AMOUNT_KRW = BillingProperties.Plan().amountKrw
         val FREE_ALLOWANCE_MINUTES = BillingProperties.Free().recordingAllowanceMinutes
         const val WORKSPACE_BILLING = "/v1/workspaces/{workspaceId}/billing"
@@ -1054,7 +1040,6 @@ class BillingControllerDocsTest : AbstractDocsTest() {
         const val AGREEMENT_VERSION = "BILLING_TEST_V1"
         const val REQUEST_KEY = "7f1c2a9e-3b4d-4c5e-8f60-1a2b3c4d5e6f"
 
-        /** 널리 알려진 시험 카드번호(Luhn 이 맞다). */
         const val TEST_CARD_NUMBER = "4111111111111111"
         const val CARD_BODY =
             """{"cardNumber":"$TEST_CARD_NUMBER","expiryMonth":"12","expiryYear":"30","identity":"800101","passwordPrefix":"12"}"""

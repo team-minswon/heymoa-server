@@ -11,15 +11,6 @@ import org.hamcrest.Matchers.equalTo
 import org.hamcrest.Matchers.nullValue
 import org.junit.jupiter.api.Test
 
-/**
- * 노트를 만들고 → 전사 세션을 열고 → STOMP로 음성을 넣어 확정하고 → 끝내고 → 노트 전사문으로
- * 읽기까지.
- *
- * REST 넷(노트 생성 · 세션 생성 · 세션 조회 · 전사문 조회)과 STOMP 한 벌을 잇는다. 각각은
- * `NoteControllerDocsTest`·`TranscriptionSessionControllerApiTest`·
- * `TranscriptionStompControllerApiTest`가 따로 본다. 여기서 보는 것은 **STOMP로 흘린 음성이
- * REST 전사문 조회에 같은 것으로 나타나는가** — 프로토콜을 건너뛰는 그 연결은 이렇게만 확인된다.
- */
 class TranscriptionAcceptanceTest(
     private val 노트: NoteSteps,
     private val 전사: TranscriptionSteps,
@@ -35,7 +26,6 @@ class TranscriptionAcceptanceTest(
             연결.연결됐다()
             연결.음성을_보낸다(byteArrayOf(0, 0, 1, 0))
 
-            // 업체가 비확정으로만 보낸 구간이다 — 확정 토막은 비어 있고 키는 그대로 나간다.
             연결.받는다("partial").let {
                 assertThat(it["confirmedText"].asString()).isEmpty()
                 assertThat(it["pendingText"].asString()).isEqualTo("오늘 ")
@@ -45,7 +35,6 @@ class TranscriptionAcceptanceTest(
                 assertThat(it["pendingText"].asString()).isEqualTo("오늘 회의")
             }
 
-            // 브라우저가 확정 시점을 정하지 않는다 (APP-416). 남은 오디오는 stop 이 확정한다
             연결.끝낸다()
             assertThat(연결.받는다("final")["startedAtMs"].asLong()).isZero()
             assertThat(연결.받는다("completed")["sessionId"].asString()).isEqualTo(세션ID)
@@ -61,7 +50,6 @@ class TranscriptionAcceptanceTest(
             .body("data.segments.size()", equalTo(1))
             .body("data.segments[0].text", equalTo("오늘 회의"))
 
-        // 음성이 앱 안에서 멈추지 않고 실제로 STT 제공자까지 나갔는가.
         assertThat(MockSoniox.server.receivedAudioFrameCount()).isPositive()
     }
 
@@ -80,12 +68,6 @@ class TranscriptionAcceptanceTest(
             .body("data.segments[1].text", equalTo("두 번째 구간"))
     }
 
-    /**
-     * 녹음 사용량(APP-1562)이 실제 전사 경로(REST 시작 → STOMP 음성 → stop 봉인 → 완료)로 열리고 정산되는가. `recordingInProgress` 는
-     * 녹음 중에는 true, 끝나면 false 다. 포트를 직접 부르는
-     * `RecordingUsageHandlerIT` 가 못 보는 연결이다(codex 리뷰 2회차 12번). 시험 프로필은 S3 적재가 꺼져 오디오 행이 없으므로 봉인 길이는
-     * 0 이다 — 길이 계산은 `RecordingUsageHandlerIT`·`RecordingUsageCloseHandlerIT` 가 본다.
-     */
     @Test
     fun `집행 공간에서 전사를 시작하면 녹음 중으로 보이고 stop 으로 끝내면 봉인 길이로 정산하고 녹음 중 표시가 사라진다`() {
         val 공간 = 결제.결제_집행_공간을_만든다()

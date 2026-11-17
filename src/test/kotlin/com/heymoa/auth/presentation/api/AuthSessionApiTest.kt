@@ -47,7 +47,6 @@ class AuthSessionApiTest(
     fun `유효 access는 현재 사용자를 반환하고 refresh 세션을 변경하지 않습니다`() {
         val user = fixtures.user("로그인 사용자", "session@example.com")
         val before = sessions.saveAndFlush(
-            // DB 는 마이크로초까지 저장합니다. 나노초 시계 값을 그대로 쓰면 다시 읽은 값과 저장 정밀도만큼 어긋납니다
             SessionEntity.from(
                 Session.create(
                     requireNotNull(user.id),

@@ -41,10 +41,6 @@ class AnalysisJobQueryDaoIT(
         assertThat(queryDao.findLatestResultByNoteId(noteId)).isNull()
     }
 
-    /**
-     * 근거의 문장·시각은 저장된 사본이 아니라 `transcript_segments` join 결과다.
-     * 근거 0개 항목이 left join에서 살아남는지도 함께 본다 — inner join이면 조용히 사라진다.
-     */
     @Test
     fun `항목에 근거 문장과 시작 시각을 join으로 채우고 근거 없는 항목도 남긴다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)

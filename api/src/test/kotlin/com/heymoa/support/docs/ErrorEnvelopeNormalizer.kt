@@ -11,13 +11,7 @@ import tools.jackson.databind.node.ObjectNode
 internal object ErrorEnvelopeNormalizer {
     private const val EVENT_STREAM_MEDIA_TYPE = "text/event-stream"
 
-    /**
-     * SSE 응답 본문은 문자열 스트림이지 객체가 아니다. restdocs-api-spec은 응답 필드가 없는
-     * `text/event-stream`을 `type: object`(빈 스키마)로 떨어뜨리는데, 그러면 클라이언트 생성기가
-     * `{ [key: string]: unknown }` 타입을 만들고 거기에 SSE 텍스트 example을 대입해 컴파일이 깨진다.
-     * 이벤트별 payload 계약은 AsyncAPI(contracts/asyncapi-web-server.yml)가 갖고 있으므로
-     * 여기서는 본문이 문자열이라는 사실만 정확히 표현한다.
-     */
+    /** restdocs-api-spec 은 `text/event-stream` 을 빈 `type: object` 로 떨어뜨려 생성 타입에 SSE 텍스트 예시가 안 맞습니다. 본문을 문자열로 적습니다. */
     fun normalizeEventStreamSchemas(root: ObjectNode) {
         val paths = root.path("paths") as? ObjectNode ?: return
         val replaced = mutableSetOf<String>()
@@ -39,21 +33,11 @@ internal object ErrorEnvelopeNormalizer {
             }
         }
 
-        // 더 이상 참조되지 않는 placeholder 스키마를 지운다 — 남기면 생성기가 죽은 모델을 만든다.
-        //
-        // **다른 자리가 아직 그 이름을 가리키면 안 지운다.** 지우는 순간 그쪽이 깨진 참조가 되고
-        // 계약 파일은 멀쩡해 보인다. 자동 생성 이름이라 남겨 두면 [requireNamedSchemas] 가 크게
-        // 잡아 준다 — 실제로 회의 분석 callback 의 409 가 SSE 와 같은 이름을 공유해 그렇게 샜다.
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
         val referenced = referencedSchemaNames(root)
         replaced.filterNot(referenced::contains).forEach(schemas::remove)
     }
 
-    /**
-     * `AppErrorResponse` 안에 인라인으로 있던 오류 객체를 `AppError`/`AppErrorDetail` 컴포넌트로 들어올린다.
-     * descriptor metadata 적용이 끝난 뒤에 실행해야 한다 — descriptor는 `error.details[].field`처럼
-     * 인라인 경로를 따라 걷기 때문에, 먼저 `$ref`로 바꿔두면 `$ref` 옆에 properties가 다시 생겨 깨진다.
-     */
     fun extractAppErrorSchema(root: ObjectNode) {
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
         val appErrorResponse = schemas.path("AppErrorResponse") as? ObjectNode ?: return
@@ -66,7 +50,6 @@ internal object ErrorEnvelopeNormalizer {
             schemas.set("AppErrorDetail", items.deepCopy().put("title", "AppErrorDetail"))
             details.set("items", refSchema("AppErrorDetail"))
         }
-        // nullable은 쓰는 쪽 계약이다. 컴포넌트 자체에 남기면 성공 응답의 nullable과 충돌해 보인다.
         val appError = error.deepCopy().apply {
             put("title", "AppError")
             remove("nullable")
@@ -74,15 +57,10 @@ internal object ErrorEnvelopeNormalizer {
         schemas.set("AppError", appError)
         properties.set("error", refSchema("AppError"))
 
-        // 오류 응답의 data는 항상 null이다.
         (properties.path("data") as? ObjectNode)?.let(::narrowToAlwaysNull)
     }
 
-    /**
-     * 성공 응답 envelope의 `error`는 런타임에 **항상 null**이다. 그런데 descriptor의
-     * `JsonFieldType.NULL`이 properties 없는 `type: object`로 떨어져 생성기가
-     * `{ [key: string]: unknown } | null`이라는 가짜 객체 타입을 만든다.
-     */
+    /** descriptor 의 `JsonFieldType.NULL` 은 properties 없는 `type: object` 가 되어 생성기가 가짜 객체 타입을 만듭니다. */
     fun normalizeEnvelopeErrorSchemas(root: ObjectNode) {
         val schemas = (root.path("components") as? ObjectNode)?.path("schemas") as? ObjectNode ?: return
         schemas.properties().forEach { (name, schema) ->
@@ -100,18 +78,8 @@ internal object ErrorEnvelopeNormalizer {
     }
 
     /**
-     * "항상 null"을 OpenAPI 3.0으로 적는다. 표기별로 실제 도구의 동작을 측정해서 고른 결과다
-     * (`@openapi-contrib/openapi-schema-to-json-schema` + ajv 검증, orval 8.16 타입 생성).
-     *
-     * | 표기 | 검증 | 생성 타입 |
-     * |---|---|---|
-     * | `type: object` + `nullable` | 임의 객체도 통과 | `{ [key: string]: unknown } \| null` |
-     * | `nullable`만 | **아무 값이나 통과** (빈 스키마) | `unknown \| null` |
-     * | `allOf: [$ref AppError]` + `nullable` | **null이 거부됨** — 자기 응답을 위반 | `AppError \| null` |
-     * | `nullable` + `enum: [null]` | **null만 통과** | `null` |
-     *
-     * 마지막이 두 축 모두에서 유일하게 정확하다. 생성기가 값 없는 const를 하나 만들지만
-     * 그 타입은 `never | null`, 즉 `null`로 정확히 접힌다.
+     * 항상 null 을 OpenAPI 3.0 으로 적습니다. ajv 검증과 orval 타입 생성에서 null 만 통과시키고 `null` 타입이 되는 것은
+     * `nullable` + `enum: [null]` 뿐입니다. `nullable` 만 쓰면 아무 값이나 통과하고, `$ref` 를 `allOf` 로 감싸면 null 을 거부합니다.
      */
     private fun narrowToAlwaysNull(schema: ObjectNode) {
         val description = schema.path("description").asString()

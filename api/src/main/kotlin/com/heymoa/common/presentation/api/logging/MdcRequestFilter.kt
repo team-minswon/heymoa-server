@@ -10,19 +10,6 @@ import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import java.util.UUID
 
-/**
- * 요청 하나를 로그에서 이어 볼 수 있게 MDC에 맥락을 심습니다.
- *
- * 스택트레이스를 걷어내면서(APP-206) 로그가 98% 줄었는데, 남은 한 줄만으로 원인을 좁히려면
- * **어느 요청이었나**를 알 수 있어야 합니다. 스택은 "코드의 어디"를 알려줬지만 대부분의
- * 4xx는 코드 위치가 아니라 요청의 출처가 궁금한 것들입니다.
- *
- * `requestId`만 로그 패턴에 넣습니다(`application.yml`의 `logging.pattern.level`).
- * User-Agent는 MDC에 두되 패턴에는 안 넣습니다 — 모든 줄에 붙이면 다시 부피가 늡니다.
- * 클라이언트 IP는 MDC에 넣지 않습니다. MDC는 Loki structured metadata로 그대로 나가는데,
- * 로그·PostHog 연결은 userId로 충분하고 IP를 읽던 곳은 DEBUG 한 줄뿐이었습니다(APP-1365).
- * IP가 필요한 곳(로그인 세션 저장·레이트 리밋)은 요청에서 `clientIpOf`로 직접 읽습니다.
- */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class MdcRequestFilter : OncePerRequestFilter() {
@@ -32,7 +19,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
         response: HttpServletResponse,
         filterChain: FilterChain,
     ) {
-        // 외부에서 준 값을 그대로 믿지 않습니다. 길이를 잘라 로그 오염을 막습니다.
         val requestId = request.getHeader(REQUEST_ID_HEADER)
             ?.takeIf { it.isNotBlank() }
             ?.take(MAX_REQUEST_ID_LENGTH)
@@ -44,7 +30,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
         try {
             filterChain.doFilter(request, response)
         } finally {
-            // 스레드는 재사용됩니다. 안 지우면 다음 요청의 로그에 남의 맥락이 붙습니다.
             MDC.remove(REQUEST_ID)
             MDC.remove(USER_AGENT)
             LogContextInterceptor.clear()
@@ -58,8 +43,6 @@ class MdcRequestFilter : OncePerRequestFilter() {
         private const val REQUEST_ID_HEADER = "X-Request-Id"
         private const val MAX_REQUEST_ID_LENGTH = 64
 
-        // 16 hex = 64비트. 8자리(32비트)는 생일 문제로 약 7만 7천 요청에서 충돌 확률이
-        // 50%라 서로 다른 요청이 같은 ID로 묶인다.
         private const val GENERATED_REQUEST_ID_LENGTH = 16
         private const val MAX_USER_AGENT_LENGTH = 200
     }

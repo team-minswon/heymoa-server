@@ -5,10 +5,7 @@ import com.heymoa.project.application.dto.MeetingRecordChangesResult
 import com.heymoa.shared.domain.ProposalKind
 import java.time.LocalDate
 
-/**
- * 회의록 전용 결정·할 일 변경분(APP-1459). [hasMore] 면 [nextCursor] 로 다음 쪽을 읽고, 마지막 쪽의 [approvalVersion] 이 다음
- * 따라잡기의 `since` 입니다(지식 변경분과 같습니다). 끝난 항목 목록은 없습니다 — 회의록 전용 항목은 노트 삭제로만 사라집니다.
- */
+/** [hasMore] 면 [nextCursor] 로 다음 쪽을 읽고, 마지막 쪽의 [approvalVersion] 이 다음 따라잡기의 `since` 입니다. */
 data class MeetingRecordChangesResponse(
     val approvalVersion: Long,
     val items: List<MeetingRecordChangeResponse>,

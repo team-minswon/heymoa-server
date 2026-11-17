@@ -20,17 +20,6 @@ import com.heymoa.workspace.application.WorkspaceMemberNameHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 
-/**
- * 큐에서 받은 봉투 하나를 수신자별 공유 메일로 바꿉니다. 봉투에는 `mailId` 만 있고 **메일 행과 PDF 는 여기서 다시 읽습니다**
- * (claim-check). 모양은 `NoteResultMailConsumer` 와 같습니다.
- *
- * 대기 중(`PENDING`)이 아닌 수신자는 건너뛰고, **보낸 직후 수신자마다 따로 커밋해 찍습니다** — 트랜잭션 하나로 묶으면 뒤
- * 수신자가 실패해 롤백될 때 이미 나간 수신자의 기록도 사라져 재배달이 같은 사람에게 또 보냅니다. SES 가 받는 사람 탓으로
- * 거절하면 그 수신자는 실패로 끝내고 다시 보내지 않습니다. 그 밖의 실패는 나머지를 다 보낸 뒤 첫 실패를 던집니다 — 던지면
- * 큐가 재배달하고 상한을 넘기면 DLQ 로 갑니다.
- *
- * 수신자 주소와 메시지는 로그에 넣지 않습니다. 수신자는 행 id(`recipientId`)로만 가리킵니다.
- */
 @Component
 class NoteShareMailConsumer(
     private val noteShareMailRepository: NoteShareMailRepository,
@@ -59,8 +48,6 @@ class NoteShareMailConsumer(
             log.info("회의록 공유 메일 발송 건너뜀: mailId={}, eventId={}, reason=already_sent", mailId, message.eventId)
             return
         }
-        // 수명 주기(30일)가 지운 뒤 DLQ 를 다시 흘리면 없습니다. 다시 받아도 안 생기므로 던지지 않고, 남은 수신자를 실패로
-        // 끝내 조회가 진행 중에 머물지 않게 합니다
         val pdf = pdfStore.get(mail.objectKey)
         if (pdf == null) {
             log.warn("회의록 공유 메일 발송 건너뜀: mailId={}, count={}, reason=file_not_found", mailId, pending.size)
@@ -68,9 +55,7 @@ class NoteShareMailConsumer(
             return
         }
 
-        // 탈퇴한 요청자의 주소는 자리표시라 회신 주소로 쓰지 않는다(PRO-69, APP-1377)
         val requester = userRepository.findById(mail.requestedBy)?.takeUnless { it.isDeleted }
-        // 보낸 사람 이름은 그 워크스페이스에서 보이는 이름이다(APP-1204)
         val requesterName = requester?.let {
             memberNames.namesOf(mail.workspaceId, listOf(mail.requestedBy))[mail.requestedBy]
         }
@@ -90,13 +75,11 @@ class NoteShareMailConsumer(
                     message = mail.message,
                     attachment = attachment,
                     recipientId = recipient.id,
-                    // 받는 사람이 가입자면 그 사람의 언어, 아니면 보낸 사람의 언어다(APP-1509)
                     language = language,
                 ),
             )
         }
 
-        // 봉투 하나에 한 줄입니다. 수신자별 성공 줄은 SesEmailSender 의 `이메일 발송 완료`(referenceId=mailId, recipientId)가 남깁니다
         val sent = deliveries.count { it == Delivery.Sent }
         if (sent > 0) {
             log.info(
@@ -114,7 +97,6 @@ class NoteShareMailConsumer(
         deliveries.filterIsInstance<Delivery.Failed>().firstOrNull()?.let { throw it.exception }
     }
 
-    /** 수신자 한 명에게 보냅니다. 실패는 세고 남긴 뒤 던지지 않고 돌려줍니다 — 나머지 수신자도 보내야 합니다. */
     private fun sendTo(recipient: NoteShareMailRecipient, email: NoteShareEmail): Delivery {
         val recipientId = checkNotNull(recipient.id)
         var sendError: Exception? = null
@@ -130,10 +112,8 @@ class NoteShareMailConsumer(
         } catch (e: Exception) {
             val failure = sendError
             if (failure != null) {
-                // 실패 줄은 SesEmailSender 가 referenceId(=mailId)·recipientId 로 한 번 남긴다. 여기서는 세기만 한다
                 mailMetrics.failed(MailKind.NOTE_SHARE)
             } else {
-                // 발송 전 잠금 조회나 발송 뒤 sent_at 저장에서 난 DB 오류입니다. 발송 실패로 세지 않습니다
                 log.error(
                     "회의록 공유 메일 기록 실패: mailId={}, recipientId={}, reason=persist_failed",
                     email.mailId,
@@ -176,13 +156,10 @@ class NoteShareMailConsumer(
     private sealed interface Delivery {
         data object Sent : Delivery
 
-        /** 다른 소비자가 먼저 보냈습니다. */
         data object AlreadySent : Delivery
 
-        /** 수신자 행이 없어 보낼 곳이 없습니다. */
         data object Skipped : Delivery
 
-        /** SES 가 받는 사람 탓으로 거절했습니다. 다시 보내지 않습니다. */
         data object Rejected : Delivery
 
         data class Failed(val exception: Exception) : Delivery

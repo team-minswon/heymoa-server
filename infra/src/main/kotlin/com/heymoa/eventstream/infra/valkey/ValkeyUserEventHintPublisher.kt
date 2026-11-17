@@ -19,13 +19,7 @@ import tools.jackson.databind.ObjectMapper
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionHandler
 
-/**
- * 힌트를 Valkey 로 보낸다 (APP-1331). 노트 토픽 릴레이와 달리 **부르는 스레드가 Valkey 를 기다리지 않는다** — 힌트는 발행
- * 지점이 많고 커밋 콜백에서 오는데, 그 콜백 동안 JDBC 커넥션이 풀에 돌아가지 않는다(10-04 점검의 「Valkey 동기 발행」).
- * 전용 실행기(스레드 하나·유한 큐)에 넣기만 하고, 가득 차면 버리고 센다. 실패도 세고 버린다 — 힌트는 유실을 허용한다.
- *
- * 꺼져 있으면 아무것도 넣지 않는다(기본값).
- */
+/** 부르는 스레드가 Valkey 를 기다리지 않습니다. 커밋 콜백 동안 JDBC 커넥션이 풀에 돌아가지 않아 전용 실행기에 넣기만 합니다. */
 @Component
 class ValkeyUserEventHintPublisher(
     private val redis: StringRedisTemplate,
@@ -36,7 +30,6 @@ class ValkeyUserEventHintPublisher(
 ) : UserEventHintPort {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 실행기 스레드 하나만 읽고 쓴다. 같은 실패가 이어지면 첫 줄만 남긴다. */
     private var failing = false
 
     override fun publish(hint: UserEventHint) {
@@ -74,10 +67,7 @@ class ValkeyUserEventHintPublisher(
 
 @Configuration
 class UserEventHintExecutorConfig {
-    /**
-     * 스레드 하나면 충분하다 — 힌트는 사람 행동 단위다. 거절(가득 참·종료 중)은 예외를 던지지 않고 세기만 한다. 커밋 콜백에서
-     * 던지면 이미 커밋된 요청이 오류로 끝난다. 종료 때 남은 힌트는 버린다 — 재연결이 전체를 다시 읽는다.
-     */
+    /** 거절은 던지지 않고 세기만 합니다. 커밋 콜백에서 던지면 이미 커밋된 요청이 오류로 끝납니다. */
     @Bean(USER_EVENT_HINT_EXECUTOR)
     fun userEventHintExecutor(
         properties: UserEventStreamProperties,

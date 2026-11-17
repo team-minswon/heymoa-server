@@ -17,8 +17,7 @@ interface SessionJpaRepository : JpaRepository<SessionEntity, String> {
     )
     fun findByTokenForUpdate(token: String): SessionEntity?
 
-    // token과 OR로 묶지 않는다. OR는 두 유니크 인덱스 중 어느 쪽도 제대로 못 타고,
-    // 호출부가 "현재 토큰인가 직전 토큰인가"로 갈라져야 회전과 유예를 구분할 수 있다.
+    // token과 OR로 묶지 않습니다. OR는 두 유니크 인덱스 중 어느 쪽도 제대로 못 탑니다.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query(
         """
@@ -29,7 +28,6 @@ interface SessionJpaRepository : JpaRepository<SessionEntity, String> {
     )
     fun findByPreviousTokenForUpdate(previousToken: String): SessionEntity?
 
-    // refresh 의 비관적 락과 같은 행 잠금을 UPDATE 가 잡으므로, 동시에 돌던 refresh 가 폐기를 null 로 되돌리지 못한다
     @Modifying
     @Query(
         value = "update sessions set revoked_at = :now where user_id = :userId and revoked_at is null",

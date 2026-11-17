@@ -7,12 +7,6 @@ import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/**
- * 워크스페이스를 떠난 사람이 그 워크스페이스에 맡긴 위임을 거둔다(APP-801).
- *
- * **동기 리스너다** — 멤버 행을 지운 트랜잭션과 워크스페이스 락 안에서 돈다. 위임 만들기도 같은 락을 잡으므로
- * 떠나는 사이에 새 위임이 끼어들지 못한다([CreateAgentDelegationService]).
- */
 @Component
 class RevokeAgentDelegationsOnMembershipEnded(
     private val repository: AgentDelegationRepository,

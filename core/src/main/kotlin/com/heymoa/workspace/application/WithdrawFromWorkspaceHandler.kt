@@ -16,13 +16,6 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 탈퇴하는 사람의 워크스페이스 하나를 처리한다(PRO-69, APP-1381). **부르는 쪽이 이 워크스페이스의 락을 쥔 채, 락 아래에서 다시 계산한
- * [AccountDeletionPlanItem] 을 넘긴다.** 화면이 보낸 선택이 그 계산과 맞지 않으면 [DeletionPlanChangedException] 이다.
- *
- * - 나가기·넘기기: 탈퇴자 멤버 행을 지운다(기존 나가기와 같다, 지난 기록은 그대로). 넘기기는 먼저 대상을 ADMIN 으로 올리고 대상에게 메일
- * - 삭제: 워크스페이스 삭제 상태 기계([WorkspaceDeletionHandler])에 넘긴다 — 관리자 삭제와 같은 길이다
- */
 @Component
 class WithdrawFromWorkspaceHandler(
     private val members: WorkspaceMemberRepository,

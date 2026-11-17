@@ -78,7 +78,6 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
     }
 
-    /** 본인 회수가 커밋되기 전에 떠나기가 들어오면, 떠나기의 회수는 그 뒤에 줄 서서 처음 사유를 덮지 않아야 한다. */
     @Test
     fun `본인 회수와 떠나기가 겹쳐도 먼저 남은 사유가 지워지지 않는다`() {
         val workspace = fixtures.workspace()
@@ -95,7 +94,6 @@ class RevokeAgentDelegationsOnMembershipEndedIT(
         assertThat(reasonOf(created.delegation.delegationId)).isEqualTo(AgentDelegationRevokeReason.USER)
     }
 
-    /** 동기 리스너다 — 같은 트랜잭션에서 회수되고, 그 트랜잭션이 롤백되면 회수도 되돌려진다. 커밋 뒤 리스너면 첫 단언이 깨진다. */
     @Test
     fun `내보내기를 감싼 트랜잭션이 롤백되면 위임 회수도 함께 되돌려진다`() {
         val workspace = fixtures.workspace()

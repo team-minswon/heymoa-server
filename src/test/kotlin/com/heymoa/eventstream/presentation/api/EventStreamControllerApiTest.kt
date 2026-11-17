@@ -15,10 +15,6 @@ import org.springframework.transaction.support.TransactionTemplate
 import tools.jackson.databind.ObjectMapper
 import java.time.Duration
 
-/**
- * `GET /v1/events` 를 실제 소켓으로 연다 (APP-1331). 변경은 실제 이벤트를 트랜잭션 안에서 내고, 커밋 뒤 리스너 → 발행기 →
- * Valkey → 인스턴스당 구독자 → 연결 레지스트리 → SSE 를 그대로 탄다.
- */
 class EventStreamControllerApiTest(
     private val fixtures: Fixtures,
     private val events: ApplicationEventPublisher,
@@ -26,7 +22,6 @@ class EventStreamControllerApiTest(
     private val objectMapper: ObjectMapper,
     private val registry: EventStreamRegistry,
 ) : AbstractApiTest() {
-    /** 같은 컨텍스트의 다른 검사(`DrainSignalIT`)가 드레인 신호를 냈을 수 있다. 이 레지스트리의 창을 지운다. */
     @BeforeEach
     fun resetDrain() = ReflectionTestUtils.setField(registry, "closeWindow", null)
 
@@ -57,7 +52,6 @@ class EventStreamControllerApiTest(
             assertThat(ready["v"]).isEqualTo(1)
             assertThat(ready["connectionId"] as String).hasSize(13)
             assertThat(ready["serverTime"]).isNotNull()
-            // 시험 토큰 수명(30분)보다 최대 수명(25분 ± 2분)이 짧다
             assertThat((ready["maxAgeSec"] as Number).toLong()).isBetween(23 * 60L, 27 * 60L)
 
             val heartbeat = stream.next(Duration.ofSeconds(3))
@@ -91,7 +85,6 @@ class EventStreamControllerApiTest(
         open(f.user).use { stream ->
             awaitReady(stream)
             confirm(f.noteId, rollback = true)
-            // 발행은 한 줄로 나가므로 뒤에 커밋한 것이 먼저 오면 롤백된 것은 나가지 않은 것이다
             confirm(committed)
 
             assertThat(data(stream.nextEvent())["noteId"]).isEqualTo(committed)
@@ -114,7 +107,6 @@ class EventStreamControllerApiTest(
         }
     }
 
-    /** 시험 설정의 사용자당 상한은 3 이다. */
     @Test
     fun `사용자당 상한을 넘는 새 연결은 거절되고 기존 연결은 유지된다`() {
         val f = fixtures.memberWithNote()

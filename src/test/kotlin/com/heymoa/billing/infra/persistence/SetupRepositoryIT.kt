@@ -39,7 +39,6 @@ class SetupRepositoryIT(private val setups: SetupRepository, private val billing
         )
         val expired = billing.setup(billing.root(), expiresAt = now.minusSeconds(1))
 
-        // ISSUING 은 만료 시각이 지나도 sweep 대상이 아니다
         assertThat(setups.findExpiredBeforeStartIds(now, 10)).containsExactly(expired.id)
         assertThat(setups.findAbandonedIssuingIds(now, 10)).isEmpty()
         assertThat(setups.findAbandonedIssuingIds(now.plusSeconds(61), 10)).containsExactly(issuing.id)

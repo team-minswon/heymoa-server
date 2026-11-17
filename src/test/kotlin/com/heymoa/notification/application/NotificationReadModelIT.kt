@@ -13,7 +13,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.sql.Timestamp
 import java.time.Instant
 
-/** 알림 읽기 모델(APP-1337). 원본과 무관한 목록, 필터, 같은 기준의 개수, 기준 시각 모두 읽음. */
 class NotificationReadModelIT(
     private val getNotificationsService: GetNotificationsService,
     private val getUnreadNotificationCountService: GetUnreadNotificationCountService,
@@ -48,7 +47,6 @@ class NotificationReadModelIT(
         assertThat(orphanItem.invitation).isNull()
         assertThat(orphanItem.payload).containsEntry("workspaceName", "지워진팀")
         assertThat(modern.unreadCount).isEqualTo(2)
-        // 옛 번들은 초대 정보를 필수로 읽는다 — 원본이 없는 행은 목록에도 개수에도 넣지 않는다
         assertThat(legacy.items.map { it.notificationId }).containsExactly(kept.id)
         assertThat(legacy.items).allSatisfy { assertThat(it.invitation).isNotNull() }
         assertThat(legacy.unreadCount).isEqualTo(1)
@@ -110,13 +108,11 @@ class NotificationReadModelIT(
         val before = requireNotNull(fixtures.invitationNotification(recipientId).id)
         val upTo = getNotificationsService(recipientId).serverTime
         val after = requireNotNull(fixtures.invitationNotification(recipientId).id)
-        // 목록을 본 뒤 도착한 알림 — 기준 시각보다 뒤에 만들어졌다
         jdbc.update("update notifications set created_at = ? where id = ?", Timestamp.from(upTo.plusSeconds(1)), after)
 
         val (first, second) = LogCapture(MarkAllNotificationsReadService::class).use { logs ->
             val counts =
                 markAllNotificationsReadService(recipientId, upTo) to markAllNotificationsReadService(recipientId, upTo)
-            // 바뀐 것이 있는 호출만 커밋 뒤 한 줄 남긴다
             assertThat(logs.lines("알림 모두 읽음 완료")).containsExactly("알림 모두 읽음 완료: userId=$recipientId, count=1")
             counts
         }
@@ -128,7 +124,6 @@ class NotificationReadModelIT(
         assertThat(getUnreadNotificationCountService(recipientId)).isEqualTo(1)
     }
 
-    /** 커서를 따라 끝까지 모은 알림 id. */
     private fun collect(page: (Pair<Instant, String>?) -> NotificationsResult): List<String> {
         val ids = mutableListOf<String>()
         var cursor: Pair<Instant, String>? = null

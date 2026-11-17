@@ -7,7 +7,6 @@ data class InternalTranscriptUpdatesResponse(val notes: List<InternalTranscriptU
         val noteId: String,
         val maxSequence: Long,
         val meetingEnded: Boolean,
-        /** 따로 저장하지 않는다 — 회의가 끝난 뒤에는 `sequence`가 안 늘어 [maxSequence] 와 같다. */
         val boundarySequence: Long?,
     )
 

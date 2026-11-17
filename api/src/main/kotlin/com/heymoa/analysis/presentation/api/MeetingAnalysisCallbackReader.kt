@@ -32,10 +32,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.readValue
 
-/**
- * 회의 분석 callback 을 읽습니다. 받은 callback 은 영역마다 결과 DTO 로 읽어 검사하고, 수신이 검사해 저장한 원문은 조회를 위해
- * 다시 읽기만 합니다.
- */
 @Component
 class MeetingAnalysisCallbackReader(
     mapper: JsonMapper,
@@ -60,7 +56,6 @@ class MeetingAnalysisCallbackReader(
             storedAiResult { itemEnrichment.readValue<MeetingItemEnrichmentResultRequest>(node) }.toResult()
         }
 
-    /** 원문을 한 번 읽습니다. 옛 원문의 SUMMARY 가 성공했으면 같은 callback 의 회의 안 관계도 함께 담습니다. */
     override fun summary(callbackBody: String): MeetingSummaryRegion? {
         val payload = receipts.stored(callbackBody)
         val region = payload.regions.singleOrNull { it.region == MeetingAnalysisRegion.SUMMARY } ?: return null
@@ -105,9 +100,6 @@ class MeetingAnalysisCallbackReader(
     private fun succeeded(regions: List<MeetingAnalysisReceiptPayload.Region>, region: MeetingAnalysisRegion) =
         regions.singleOrNull { it.region == region && it.status == MeetingRegionStatus.SUCCEEDED }?.result
 
-    /**
-     * 영역마다 결과 DTO 로 읽습니다. 영역은 서로를 참조하지 않아 영역 사이 규칙은 없습니다.
-     */
     fun read(analysisRequestId: String, body: String): ReceiveMeetingAnalysisCommand {
         val payload = receipts.received(analysisRequestId, body)
         reject(
@@ -124,7 +116,6 @@ class MeetingAnalysisCallbackReader(
         return ReceiveMeetingAnalysisCommand(payload.toReceipt(), results, body)
     }
 
-    /** 깨진 필드 경로 앞에 영역 이름을 붙입니다. */
     private fun result(
         analysisRequestId: String,
         schemaVersion: Int?,

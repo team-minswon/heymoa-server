@@ -6,10 +6,6 @@ import com.heymoa.agentchat.domain.ScopeRefKind
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/**
- * 히스토리 재검증은 **대화 하나에 쿼리 한 벌**이다. 메시지마다 부르면 스무 줄짜리 대화가 마흔 번
- * 조회한다 — 눈에 안 띄고 느려지는 종류라, 호출 횟수를 세는 검사가 그것을 붙든다.
- */
 class ScopeRefResolverTest {
     private class CountingDao(private val alive: Map<String, String>) : ScopeQueryDao {
         var noteCalls = 0
@@ -54,7 +50,6 @@ class ScopeRefResolverTest {
         assertThat(resolved.single()!![1].title).isNull()
     }
 
-    /** 제목은 **읽을 때** 다시 붙는다 — 저장 당시 값이 아니라 지금 값이다. */
     @Test
     fun `살아 있는 id 의 제목은 지금 값으로 갈린다`() {
         val dao = CountingDao(mapOf("n1" to "이름이 바뀐 회의"))

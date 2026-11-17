@@ -15,7 +15,6 @@ import java.time.ZoneOffset
 private const val NOTE_ID = "0HZX2K7M9Q4AB"
 private val REQUESTED_AT: Instant = Instant.parse("2026-10-22T00:00:00Z")
 
-/** 목록과 삭제만 흉내 낸다. 한 번에 1,000개를 넘기면 S3 처럼 거절한다. */
 private class FakeStore(
     keys: Collection<String>,
     private val failDelete: Boolean = false,

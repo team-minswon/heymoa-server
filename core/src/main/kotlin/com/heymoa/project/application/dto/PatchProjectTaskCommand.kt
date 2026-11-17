@@ -5,7 +5,6 @@ import com.heymoa.shared.application.FieldPatch
 import com.heymoa.shared.domain.KnowledgeTaskStatus
 import java.time.LocalDate
 
-/** 에이전트의 할 일 수정입니다. 판 없이 승인 카드가 바꾼 필드만 옵니다. null 인 필드는 지금 값을 그대로 둡니다. */
 data class PatchProjectTaskCommand(
     val userId: String,
     val workspaceId: String,

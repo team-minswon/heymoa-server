@@ -24,7 +24,7 @@ import com.heymoa.billing.domain.TestPaymentNotice
 import com.heymoa.shared.domain.BillingProvider
 import java.time.Instant
 
-/** 공간 요금제. [enforced] 는 결제 화면을 보여 주는가(집행 대상이거나 구매를 시작한 적이 있다)이고, false 면 [workspaceId] 만 채워진다. [detail] 은 ADMIN 에게만 있다. */
+/** [enforced] 가 false 면 [workspaceId] 만 채워집니다. [detail] 은 ADMIN 에게만 있습니다. */
 data class WorkspaceBillingResponse(
     val workspaceId: String,
     val enforced: Boolean,
@@ -33,7 +33,7 @@ data class WorkspaceBillingResponse(
     val product: BillingProductResponse?,
     val currentPeriod: BillingPeriodResponse?,
     val cancelAtPeriodEnd: Boolean,
-    /** 미납 유예의 끝(APP-1623). [status] 가 PAST_DUE 일 때만 있다. */
+    /** [status] 가 PAST_DUE 일 때만 있습니다. */
     val pastDueEndsAt: Instant?,
     val entitlement: BillingEntitlementResponse?,
     val mySetupId: String?,
@@ -67,11 +67,10 @@ data class BillingProductResponse(
     val policyVersion: String,
     val amountKrw: Long,
     val currency: String,
-    /** 결제 주기. 지금 상품은 월 구독 하나다. */
     val billingInterval: String,
-    /** 기간당 녹음 제공량(분). null 이면 무제한. */
+    /** 기간당 녹음 제공량(분). null 이면 무제한입니다. */
     val recordingAllowanceMinutes: Long?,
-    /** Free 의 달력월 녹음 제공량(분). 비교표용. */
+    /** Free 의 달력월 녹음 제공량(분). */
     val freeRecordingAllowanceMinutes: Long,
     val agreementVersion: String,
     val testPaymentNotice: TestPaymentNotice?,
@@ -93,7 +92,7 @@ data class BillingProductResponse(
     }
 }
 
-/** `[start, end)` — 끝 시각은 다음 기간의 시작이다. */
+/** `[start, end)` — 끝 시각은 다음 기간의 시작입니다. */
 data class BillingPeriodResponse(val start: Instant, val end: Instant) {
     companion object {
         fun from(period: BillingPeriod) = BillingPeriodResponse(period.start, period.end)
@@ -102,9 +101,8 @@ data class BillingPeriodResponse(val start: Instant, val end: Instant) {
 
 data class BillingEntitlementResponse(
     val kind: GrantSourceKind,
-    /** 지금 플랜의 상품 코드(FREE|PRO). */
     val planCode: String,
-    /** null 이면 무제한. */
+    /** null 이면 무제한입니다. */
     val recordingAllowanceMinutes: Long?,
     val period: BillingPeriodResponse?,
 ) {
@@ -142,7 +140,7 @@ data class BillingAttemptSummaryResponse(
     }
 }
 
-/** ADMIN 전용. 해지·재개 요청의 `expectedVersion` 이 여기서 나온다. */
+/** ADMIN 전용. 해지·재개 요청의 `expectedVersion` 이 여기서 나옵니다. */
 data class BillingAdminDetailResponse(
     val subscriptionVersion: Long,
     val openCycleId: String?,
@@ -153,7 +151,7 @@ data class BillingAdminDetailResponse(
     val methodPayerIsMe: Boolean,
     val currentPaymentId: String?,
     val methodId: String?,
-    /** 다음 갱신이 실제로 청구할 금액(원). 동의한 금액이라 `product.amountKrw` 와 다를 수 있다. 다음 결제가 없으면 null. */
+    /** 다음 갱신이 청구할 금액(원)입니다. 동의한 금액이라 `product.amountKrw` 와 다를 수 있고, 다음 결제가 없으면 null 입니다. */
     val nextChargeAmountKrw: Long?,
 ) {
     companion object {
@@ -172,14 +170,12 @@ data class BillingAdminDetailResponse(
     }
 }
 
-/** PG 가 이미 마스킹해 준 카드 표시값. */
 data class MaskedCardResponse(val issuer: String?, val number: String?, val cardType: String?) {
     companion object {
         fun from(card: MaskedCard) = MaskedCardResponse(card.issuer, card.number, card.cardType)
     }
 }
 
-/** 카드 등록을 연 결과. 다음은 카드 제출(`POST …/setups/{setupId}/card`)이다. */
 data class BillingSetupCreatedResponse(
     val setupId: String,
     val purpose: SetupPurpose,
@@ -187,7 +183,7 @@ data class BillingSetupCreatedResponse(
     val planCode: String,
     val amountKrw: Long,
     val currency: String,
-    /** null 이면 무제한. */
+    /** null 이면 무제한입니다. */
     val recordingAllowanceMinutes: Long?,
     val agreementVersion: String,
     val provider: BillingProvider,
@@ -213,7 +209,7 @@ data class BillingSetupCreatedResponse(
     }
 }
 
-/** 원 등록자에게 보이는 등록 상태. 권한을 잃었으면(`stage=ACCESS_LOST`) 공간·금액·시도·기간이 비고 상태만 있다. */
+/** 권한을 잃었으면(`stage=ACCESS_LOST`) 공간·금액·시도·기간이 비고 상태만 있습니다. */
 data class BillingSetupStatusResponse(
     val setupId: String,
     val workspaceId: String?,
@@ -224,9 +220,9 @@ data class BillingSetupStatusResponse(
     val allowedActions: List<BillingAction>,
     val pollAfterSeconds: Int?,
     val amountKrw: Long?,
-    /** 등록에 고정된 PG. 권한을 잃었으면 null. */
+    /** 권한을 잃었으면 null 입니다. */
     val provider: BillingProvider?,
-    /** 등록에 고정된 상품 코드(PRO). 권한을 잃었으면 null. */
+    /** 권한을 잃었으면 null 입니다. */
     val planCode: String?,
     val testPaymentNotice: TestPaymentNotice?,
     val failureCode: String?,
@@ -258,5 +254,4 @@ data class BillingSetupStatusResponse(
     }
 }
 
-/** 등록 상태를 다시 읽는 곳. 명령이 끝나도 실행은 tick 이 하므로 화면은 여기를 polling 한다. */
 private fun statusUrlOf(setupId: String) = "/v1/me/billing/setups/$setupId"

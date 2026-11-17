@@ -19,10 +19,7 @@ import java.time.Duration
 import java.util.function.Supplier
 import kotlin.random.Random
 
-/**
- * 컨텍스트가 닫힐 때 종료 드레인이 호출 스레드를 25초까지 막으므로 채팅 펌프의 종료 창 예약이 그보다 먼저 돌아야 한다.
- * 실행 순서는 빈 등록 순서가 아니라 `@Order` 가 정한다 — 일부러 **드레인을 먼저 등록하고 이름도 앞서게** 해 `@Order` 가 빠지면 깨지게 한다.
- */
+/** 실행 순서는 빈 등록 순서가 아니라 `@Order` 가 정합니다. 일부러 드레인을 먼저 등록하고 이름도 앞서게 해 `@Order` 가 빠지면 깨지게 합니다. */
 class ShutdownListenerOrderTest {
     @Test
     fun `컨텍스트가 닫히면 종료 드레인이 돌 때 채팅 펌프의 종료 창 예약이 이미 끝나 있다`() {

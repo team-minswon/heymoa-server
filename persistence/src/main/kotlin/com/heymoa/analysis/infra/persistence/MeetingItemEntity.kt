@@ -10,13 +10,7 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/**
- * 구형 분석이 뽑아낸 항목 하나. 구형 분석 잡에 매달리고 새로 만들지 않는다.
- *
- * `meeting_items.status`·`origin`은 매핑하지 않는다 — V23이 칼럼과 기본값(`PROPOSED`·`AI`)만
- * 선반영했고 애플리케이션 로직은 없다(S-007). 매핑하지 않으면 INSERT에서 빠져 DB 기본값이
- * 그대로 들어간다.
- */
+/** `meeting_items.status`·`origin` 은 매핑하지 않습니다. 매핑하지 않아야 INSERT 에서 빠져 DB 기본값이 들어갑니다. */
 @Entity
 @Table(name = "meeting_items")
 class MeetingItemEntity private constructor(

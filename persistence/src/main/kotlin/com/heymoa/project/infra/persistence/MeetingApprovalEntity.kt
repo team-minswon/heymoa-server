@@ -7,7 +7,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 회의 확정 기록의 JPA 매핑이다. 한 번 넣으면 바뀌지 않아 `reflect` 가 없다. 도메인 모델은 [MeetingApproval] 이다. */
 @Entity
 @Table(name = "meeting_approvals")
 class MeetingApprovalEntity private constructor(

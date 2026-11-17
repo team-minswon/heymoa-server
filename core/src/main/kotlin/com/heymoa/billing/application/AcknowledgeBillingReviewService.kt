@@ -10,10 +10,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 「확인함」(APP-1576) — 격리 거래·키 삭제 수동 확인은 아무것도 막지 않으니 상태를 바꾸지 않고 사람이 봤다는 감사 한 줄만 남긴다.
- * 그 줄이 곧 확인 표시라 목록과 감시 건수에서 빠진다([BillingWatchRepository]). 승인·환불은 결과를 정하는 명령으로만 끝낸다(409).
- */
 @Service
 class AcknowledgeBillingReviewService(
     private val operatorActions: BillingOperatorActionHandler,
@@ -40,7 +36,6 @@ class AcknowledgeBillingReviewService(
             requestKey = command.requestKey,
         )
         operatorActions.replay(candidate)?.let { return it }
-        // 이미 확인했거나 대기가 아니면 409
         val review = reviews.findReview(command.kind, command.targetId) ?: throw BillingStateChangedException()
         val action = operatorActions.record(
             candidate.copy(workspaceId = review.workspaceId, subscriptionId = review.subscriptionId),

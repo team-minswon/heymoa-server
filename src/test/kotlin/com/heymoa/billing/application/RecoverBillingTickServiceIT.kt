@@ -65,7 +65,6 @@ class RecoverBillingTickServiceIT(
         recoverBillingTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
-        // 화면은 errorCode 를 확정 거절 코드로 읽는다. 결과 불명 때의 코드가 성공에 남으면 안 된다
         assertThat(onlyAttempt().errorCode).isNull()
         assertThat(pg.approvals).hasSize(1)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
@@ -74,10 +73,6 @@ class RecoverBillingTickServiceIT(
             .isEqualTo(SubscriptionStatus.ACTIVE)
     }
 
-    /**
-     * V04 27번. 자정(BillingAnchor.SEOUL) 직전에 보낸 승인이 PG 에서 자정을 넘겨 승인되고 응답을 잃었다. 조회는 전송 날짜와 그 다음 날을 보고 찾고, PG 가
-     * 알려 준 승인 시각(다음 날)을 남긴다. 뒤의 전액 취소는 그 승인 날짜로 원 거래를 찾아야 끝난다 — 전송 날짜로 찾으면 PG 가 거래를 모른다.
-     */
     @Test
     fun `자정 직전에 보낸 승인이 다음 날 승인되면 조회가 다음 날짜로 찾고 환불도 그 승인 날짜로 취소한다`() {
         val team = scenario.team()
@@ -116,7 +111,6 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
-        // recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
         jdbcTemplate.update(
             "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
             onlyAttempt().id,
@@ -163,7 +157,6 @@ class RecoverBillingTickServiceIT(
         val start = Instant.now()
         runBillingTickService(start)
         val unknown = onlyAttempt()
-        // 어댑터의 조회는 금액을 모른 채 PG 장부의 승인을 그대로 돌려준다
         pg.approvals[ScriptedBillingProvider.Effect(unknown.orderId, unknown.amountKrw)] =
             ChargeApproved("pay-mismatch", start, unknown.amountKrw + 1)
 
@@ -186,7 +179,6 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
-        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
         val dispatchedAt = requireNotNull(onlyAttempt().firstDispatchedAt)
 
@@ -196,7 +188,6 @@ class RecoverBillingTickServiceIT(
         }
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
-        // 10분·30분이 지나 수동 확인이 서도 승인은 다시 보내지 않는다
         assertThat(onlyAttempt().requiresManualReview).isTrue()
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
         assertThat(pg.findRequests.get()).isEqualTo(3)
@@ -211,9 +202,7 @@ class RecoverBillingTickServiceIT(
         scenario.completed(scenario.team())
         val start = Instant.now()
         runBillingTickService(start)
-        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
-        // 승인 응답 자체를 못 받았다
         assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
 
         LogCapture(ApplyChargeResultHandler::class).use { log ->
@@ -237,7 +226,6 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(Instant.now())
         val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
         jdbcTemplate.update("UPDATE billing_payment_attempts SET claim_generation = 100")
-        // 첫 구매라 90초 뒤 못 찾음에는 망취소가 가는데, 그 답을 못 받아 결과 불명으로 남는다(망취소는 ChargeAttemptHandlerIT)
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
 
         recoverBillingTickService(sent + Duration.ofMinutes(5))
@@ -255,7 +243,6 @@ class RecoverBillingTickServiceIT(
             runBillingWatchTickService(sent + Duration.ofMinutes(11))
 
             assertThat(onlyAttempt().requiresManualReview).isTrue()
-            // 한 번 세운 것은 다시 알리지 않는다
             assertThat(log.lines("결제 승인 결과 불명", Level.WARN)).singleElement().asString()
                 .contains(
                     "attemptId=${recovered.id}",
@@ -273,7 +260,6 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(Instant.now())
         val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
 
-        // 복구 tick 이 PG·DB 를 기다리며 멈춘 동안에도 감시는 따로 돈다
         runBillingWatchTickService(sent + Duration.ofMinutes(10))
 
         assertThat(pg.findRequests.get()).isZero()
@@ -294,7 +280,6 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
         runBillingTickService(start)
-        // 승인 효과는 PG 에 있지만 조회에는 아직 안 보인다. 망취소를 부르기 전(첫 전송 90초 전)의 조회다
         pg.lookupVisible = false
 
         recoverBillingTickService(start + Duration.ofSeconds(75))
@@ -355,7 +340,6 @@ class RecoverBillingTickServiceIT(
         assertThat(claimed.status).isEqualTo(AttemptStatus.PROCESSING)
         assertThat(claimed.firstDispatchedAt).isNull()
 
-        // 리스가 지나 복구가 집어도 전송 기록이 없으니 조회가 아니라 전송을 다시 시도한다(아직 못 풀어 또 보내지 않는다)
         recoverBillingTickService(start + Duration.ofMinutes(3))
 
         val retried = onlyAttempt()

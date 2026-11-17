@@ -12,7 +12,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 개인 에이전트 대화의 JPA 매핑이다. 규칙은 도메인 모델 [AgentChat] 이 갖고, 여기는 열과 id 부여만 안다. */
 @Entity
 @Table(name = "agent_chats")
 class AgentChatEntity private constructor(
@@ -34,16 +33,12 @@ class AgentChatEntity private constructor(
     var title: String = title
         protected set
 
-    /**
-     * `title_ai_requested_at` 은 매핑하지 않는다 — 정산의 조건부 UPDATE 만 쓰고 읽는 쪽이 없다. 매핑하면 이 엔티티의 저장이
-     * 그 값을 덮을 수 있다.
-     */
+    /** `title_ai_requested_at` 은 매핑하지 않습니다. 조건부 UPDATE 만 쓰는 열이라 매핑하면 이 엔티티의 저장이 그 값을 덮을 수 있습니다. */
     @Enumerated(EnumType.STRING)
     @Column(name = "title_source", length = 16, nullable = false)
     var titleSource: AgentChatTitleSource = titleSource
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(chat: AgentChat) {
         title = chat.title
         titleSource = chat.titleSource

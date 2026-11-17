@@ -100,7 +100,6 @@ class CaptureMeetingAnalysisRequestHandlerTest :
             it("요청 시각은 오프셋이 붙은 ISO-8601 이다") {
                 handler.automatic(USER_ID, NOTE_ID, REQUEST_ID, MeetingAnalysisStage.LEGACY)
 
-                // ai 는 오프셋 없는 시각(LocalDateTime 모양)을 거절한다
                 val requestedAt = saved.captured.payload["requestedAt"] as String
                 requestedAt shouldBe "2026-09-29T01:02:03Z"
                 OffsetDateTime.parse(requestedAt).toInstant() shouldBe NOW

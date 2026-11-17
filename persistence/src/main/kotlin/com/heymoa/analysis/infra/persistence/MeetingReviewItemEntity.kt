@@ -20,10 +20,6 @@ import org.hibernate.annotations.FetchMode
 import java.time.Instant
 import java.time.LocalDate
 
-/**
- * 검토 항목 행의 JPA 매핑이다. 규칙은 도메인 모델 [MeetingReviewItemRecord] 가 갖고, 여기는 열과 인용·선택 컬렉션만 안다.
- * 부모 [MeetingReviewEntity] 의 컬렉션이 cascade·고아 제거로 저장하므로 `review_id` 는 이 클래스에 없다.
- */
 @Entity
 @Table(name = "meeting_review_items")
 class MeetingReviewItemEntity private constructor(
@@ -55,7 +51,6 @@ class MeetingReviewItemEntity private constructor(
     @CollectionTable(name = "meeting_review_item_citations", joinColumns = [JoinColumn(name = "item_id")])
     protected val citations: MutableSet<ReviewCitationEmbeddable> = mutableSetOf()
 
-    /** 인용과 같은 이유로 EAGER 다 — 검토본은 조회·수정·확정이 항목과 선택을 늘 함께 쓴다. */
     @ElementCollection(fetch = FetchType.EAGER)
     @Fetch(FetchMode.SUBSELECT)
     @CollectionTable(name = "meeting_review_item_decisions", joinColumns = [JoinColumn(name = "item_id")])
@@ -87,10 +82,6 @@ class MeetingReviewItemEntity private constructor(
     var endedByApprovalId: String? = null
         protected set
 
-    /**
-     * 검토본을 저장할 때 옮기는 값. 종료 열([endedAt]·[endedByApprovalId])은 노드로서 끝낼 때만 쓰므로 여기서 건드리지 않는다.
-     * 인용·선택은 같으면 건드리지 않아 컬렉션 행이 다시 쓰이지 않는다.
-     */
     fun reflect(record: MeetingReviewItemRecord) {
         revision = record.revision
         content = record.content
@@ -115,7 +106,6 @@ class MeetingReviewItemEntity private constructor(
         taskRevision = record.taskRevision
     }
 
-    /** 노드를 끝낸 기록만 옮긴다. 검토본 저장([reflect])과 겹치는 열이 없다. */
     fun reflectEnd(record: MeetingReviewItemRecord) {
         endedAt = record.endedAt
         endedByApprovalId = record.endedByApprovalId

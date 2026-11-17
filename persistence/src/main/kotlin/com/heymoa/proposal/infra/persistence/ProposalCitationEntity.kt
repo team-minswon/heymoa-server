@@ -11,7 +11,6 @@ import jakarta.persistence.Table
 import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 
-/** 판의 인용의 JPA 매핑이다. 한 번 넣으면 바뀌지 않아 `reflect` 가 없다. */
 @Entity
 @Table(name = "proposal_citations")
 class ProposalCitationEntity private constructor(

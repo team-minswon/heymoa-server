@@ -28,7 +28,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 계정 탈퇴(PRO-69, APP-1381). 거절은 아무것도 바꾸지 않고, 경합은 락 아래 다시 계산한 처리 목록이 가른다. */
 class WithdrawAccountServiceIT(
     private val withdraw: WithdrawAccountService,
     private val leave: LeaveWorkspaceService,
@@ -104,7 +103,6 @@ class WithdrawAccountServiceIT(
                     detail = detail,
                 ),
             )
-            // 운영 알림 규칙이 읽는 문구·키다(APP-1405). 자유 입력은 유무만, 이메일은 싣지 않는다
             assertThat(log.lines("회원 탈퇴 완료")).singleElement().satisfies({
                 assertThat(it).startsWith("회원 탈퇴 완료: userId=${user.id}, reasonCode=")
                 assertThat(it).contains("accountAgeDays=", "deletedWorkspaces=", "leftWorkspaces=", "hasDetail=true")
@@ -130,14 +128,12 @@ class WithdrawAccountServiceIT(
                 successor.id!!,
             ),
         ).isEqualTo(1)
-        // 사용자 행은 이름만 남기고 이메일·사진·로그인 수단을 지운다
         val row = jdbc.queryForMap("SELECT name, email, image, deleted_at FROM users WHERE id = ?", user.id!!)
         assertThat(row["name"]).isEqualTo("탈퇴자")
         assertThat(row["email"] as String).endsWith("@deleted.heymoa.invalid").doesNotContain(user.email)
         assertThat(row["image"]).isNull()
         assertThat(row["deleted_at"]).isNotNull()
         assertThat(count("SELECT count(*) FROM accounts WHERE user_id = ?", user.id!!)).isZero()
-        // 사유는 사용자와 떼어 남는다
         assertThat(jdbc.queryForList("SELECT * FROM account_deletion_reasons WHERE detail = ?", detail).single().keys)
             .containsExactlyInAnyOrder("id", "reason_code", "detail", "deleted_on", "days_since_signup")
         val events = outbox.findAll()
@@ -149,9 +145,7 @@ class WithdrawAccountServiceIT(
             },
         )
             .extracting<Any?> { it.payload["recipientUserId"] }.containsExactly(successor.id)
-        // 같은 접근 토큰은 곧바로 거절된다
         given().cookie(cookieName(), token).get("/v1/users/me").then().statusCode(401)
-        // 같은 주소로 다시 가입할 수 있다
         assertThat(fixtures.user(email = user.email).id).isNotEqualTo(user.id)
     }
 
@@ -297,7 +291,6 @@ class WithdrawAccountServiceIT(
                 { deleteWorkspace(admin.id!!, workspace.id!!, workspace.name) },
             )
 
-            // 탈퇴는 늘 성공한다(삭제가 먼저면 이미 지워지는 중이라 성공으로 본다). 삭제 요청은 탈퇴가 먼저면 멤버가 아니라 404 다
             assertThat(withdrew.isSuccess).isTrue()
             if (deleted.isFailure) {
                 assertThat(deleted.exceptionOrNull()).isInstanceOf(WorkspaceNotFoundException::class.java)
@@ -358,7 +351,6 @@ class WithdrawAccountServiceIT(
                 ).hasSize(1)
             }
         }
-        // 이미 탈퇴한 뒤 다시 와도 성공이다
         val user = fixtures.user()
         withdraw(command(user))
         withdraw(command(user))

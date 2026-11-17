@@ -27,10 +27,6 @@ import java.sql.Timestamp
 import java.time.Instant
 import java.time.LocalDate
 
-/**
- * 거래 수집 저장소(APP-1561). staging 표는 조건부 갱신·`ON CONFLICT`·`SKIP LOCKED` 만으로 쓰여 엔티티 없이 JDBC 로 둔다(녹음 사용량 저장소와 같다).
- * 결제 표(시도·환불)는 연결 조회로 읽기만 한다.
- */
 @Repository
 class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
     TransactionCollectionRepository {
@@ -100,7 +96,6 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
     }
         .filterNotNull()
 
-    // 같은 키·같은 지문이면 이미 아는 거래라 아무것도 안 한다. 지문이 다르면 원 사실은 두고 분류로 되돌린다
     private fun markConflict(scope: ProviderScope, tx: RemoteTransaction, now: Instant) {
         jdbc.update(
             """
@@ -218,7 +213,6 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
             .addValue("now", ts(now)),
     ) > 0
 
-    /** `SKIP LOCKED` 라 두 작업자가 같은 행을 동시에 집지 않는다. 결과 TX 가 쥐고 있는 행도 건너뛴다. */
     @Transactional
     override fun claimApplicable(now: Instant, leaseUntil: Instant, limit: Int): List<ApplyClaim> = jdbc.query(
         """
@@ -295,7 +289,6 @@ class TransactionCollectionRepositoryImpl(private val jdbc: NamedParameterJdbcTe
         .addValue("fingerprint", tx.financialFingerprint())
 
     private companion object {
-        // 짝은 승인이면 같은 주문번호의 승인(DONE) 행, 환불이면 같은 취소 거래 키의 행이다(같은 상점 안). 취소 행의 날짜는 PG 가 정하는 날이라 날짜로 묻지 않는다
         val LIST_GAP_CANDIDATES = """
             SELECT 'ATTEMPT' AS kind, a.id
               FROM billing_payment_attempts a

@@ -32,7 +32,6 @@ class NoteShareEmailContentTest :
             requesterName = requesterName,
             subject = "[회의록] 주간 회의",
             noteTitle = "주간 회의",
-            // KST 2026-10-15 14:30
             meetingAt = Instant.parse("2026-10-15T05:30:00Z"),
             message = message,
             attachment = EmailAttachment("회의록_주간 회의_20261015.pdf", "application/pdf", byteArrayOf(1)),
@@ -58,7 +57,6 @@ class NoteShareEmailContentTest :
             val rendered = content.render(email("확인 부탁드립니다"))
 
             rendered.html!! shouldContain "max-width:600px"
-            // 링크는 로고와 푸터 맨 아래 사이트 줄뿐이다
             Regex("""<a href="([^"]*)"""").findAll(rendered.html!!).map { it.groupValues[1] }.toList() shouldBe
                 listOf("https://heymoa.app", "https://heymoa.app")
             rendered.html!! shouldNotContain "<v:roundrect"

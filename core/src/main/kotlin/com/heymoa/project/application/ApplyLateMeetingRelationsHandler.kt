@@ -10,16 +10,6 @@ import org.springframework.context.event.EventListener
 import org.springframework.stereotype.Component
 import java.time.Clock
 
-/**
- * 확정 뒤 원장에 덧붙은 회의 안 관계를 승인 지식에 옮깁니다. 회의 끝의 관계 판정이 확정보다 늦게 도착하면 확정 때 원장을 읽어도
- * 그 관계가 없어, 여기서 옮기지 않으면 영영 빠집니다.
- *
- * 덧붙이기와 같은 트랜잭션에서 돕니다. 원장이 열면 지식 관계를 이유 · 근거 없이 저장하고, 닫으면 회의 원장에서 온 관계만 닫습니다 —
- * 확정 때 원장 관계를 옮기는 규칙과 같습니다. 양 끝이 그 확정의 포함 항목이 아니면 건너뜁니다.
- *
- * 프로젝트를 잠근 뒤 확정 여부를 읽어, 진행 중인 확정이 끝나기를 기다립니다. 확정이 원장을 읽은 뒤 커밋되기 전에 덧붙은 사건도
- * 확정 커밋 뒤 여기서 옮겨집니다.
- */
 @Component
 class ApplyLateMeetingRelationsHandler(
     private val notes: NoteRepository,
@@ -34,7 +24,6 @@ class ApplyLateMeetingRelationsHandler(
 
     @EventListener
     fun on(event: RelationChangedEvent) {
-        // 쓰기 진입점은 삭제·승인과 같이 프로젝트 → 회의 순서로 잠급니다. 검토본 전에는 지식 반영만 생략합니다.
         if (!reviews.existsByNoteId(event.noteId)) return
         val projectId = notes.findById(event.noteId)?.projectId ?: return
         val workspaceId = projects.findById(projectId)?.workspaceId ?: return

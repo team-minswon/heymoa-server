@@ -34,10 +34,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/**
- * 거래 대사의 적용 절반(APP-1561). 분류가 적용 대기로 둔 행을 PG 단건 조회로 확정해 기존 결과 handler 로 반영하는지 DB 행으로 본다.
- * 시도·환불은 실제 구매 흐름이 만들고, PG 쪽 「밖에서 일어난 일」(응답 유실 뒤 승인, 상점 화면 취소)은 시험 PG 장부에 직접 넣는다.
- */
 class ApplyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
@@ -93,7 +89,6 @@ class ApplyRemoteTransactionsHandlerIT(
     fun `복구 한도가 세운 수동 확인은 대사가 승인을 확정하면 내려 새 청구를 막지 않는다`() {
         val team = scenario.team()
         val attempt = unknownPurchase(team)
-        // 일반 복구가 recovery-claim-limit 번 조회하고도 몰라 수동 확인을 세운 상태
         jdbcTemplate.update(
             "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
             attempt.id,
@@ -160,7 +155,6 @@ class ApplyRemoteTransactionsHandlerIT(
         commitBehind(
             transactionManager,
             held = {
-                // 다른 결과 TX(일반 복구 등)가 root 를 쥐고 있다
                 jdbcTemplate.queryForList(
                     "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
                     attempt.subscriptionId,
@@ -168,7 +162,6 @@ class ApplyRemoteTransactionsHandlerIT(
             },
             blocked = { collectionTick(at) },
             beforeCommit = {
-                // 첫 작업자는 staging 행을 잠근 채 root 를 기다린다. 리스가 지났어도 두 번째 작업자는 그 행을 건너뛴다
                 second =
                     CompletableFuture.supplyAsync {
                         collectionTick(at + Duration.ofMinutes(10))
@@ -201,10 +194,8 @@ class ApplyRemoteTransactionsHandlerIT(
             }
         }
 
-        // 옛 작업자: 집고(세대 2) 조회에서 붙들린다. 풀리면 승인을 본다
         val old = CompletableFuture.supplyAsync { collectionTick(at) }
         check(oldHeld.await(10, TimeUnit.SECONDS))
-        // 새 작업자: 리스가 지나 다시 집고(세대 3) 조회는 NotFound — 다시 볼 시각으로 돌린다
         collectionTick(at + Duration.ofMinutes(10))
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.PENDING_APPLY, null, 3))
         pg.lookupVisible = true
@@ -216,7 +207,6 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(paidGrants()).isZero()
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
 
-        // 다음 차례에 다시 물어 확정한다
         collectionTick(at + Duration.ofDays(1))
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 4))
         assertThat(paidGrants()).isEqualTo(1)
@@ -255,7 +245,6 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(pg.findRequests.get()).isEqualTo(finds + 5)
         assertThat(attemptOf(attempt).requiresManualReview).isTrue()
         assertThat(attemptOf(attempt).status).isEqualTo(AttemptStatus.UNKNOWN)
-        // 격리한 행은 더 집지 않는다
         assertThat(collectionTick(Instant.now() + Duration.ofDays(30))).isZero()
     }
 
@@ -342,7 +331,6 @@ class ApplyRemoteTransactionsHandlerIT(
         source.add("tx-ext-2", recent(), "CANCELED", attempt.amountKrw, attempt.paymentKey, attempt.orderId)
 
         collect()
-        // 이미 확정된 환불은 실행 tick 이 PG 로 보내지 않는다
         runBillingTickService()
 
         val refund = requireNotNull(refunds.findById(requested.refundId))
@@ -372,7 +360,6 @@ class ApplyRemoteTransactionsHandlerIT(
         ),
     )
 
-    /** 승인은 PG 에 남았지만 응답을 잃어 결과 불명인 첫 구매. 그 승인을 목록 행 `t1` 로 둔다. */
     private fun unknownPurchase(team: BillingScenario.Team): PaymentAttempt {
         pg.nextCharge(Charge.LOSE_RESPONSE)
         val attempt = purchase(team)
@@ -382,7 +369,6 @@ class ApplyRemoteTransactionsHandlerIT(
         return attempt
     }
 
-    /** 우리 서버를 거치지 않은 상점 화면 전액 취소. PG 장부에만 남고 우리 취소 요청 수는 늘지 않는다. */
     private fun externalCancel(attempt: PaymentAttempt, transactionKey: String): String {
         pg.cancels[CancelEffect(attempt.orderId, attempt.amountKrw)] =
             CancelCompleted(transactionKey, Instant.now())

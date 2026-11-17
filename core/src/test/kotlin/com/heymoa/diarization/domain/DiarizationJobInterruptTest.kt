@@ -7,10 +7,6 @@ import java.time.Instant
 
 private val LEASE_UNTIL = Instant.parse("2026-09-29T00:15:00Z")
 
-/**
- * 종료(배포) 인터럽트를 맞은 잡의 운명. 잡이 [DiarizationStage.SUBMITTING] 인지가 가른다 — 그러면 업체가 받았을 수 있어
- * 다시 내면 두 번 과금되고 첫 업체 잡 번호는 영영 모른다. 그 전이면(합본 기록 뒤여도) 놓아서 다시 집히게 한다.
- */
 class DiarizationJobInterruptTest :
     DescribeSpec({
         fun claimed(owner: String = "owner-1") =
@@ -53,7 +49,6 @@ class DiarizationJobInterruptTest :
                 job.beginSubmit("owner-1") shouldBe true
                 job.stage shouldBe DiarizationStage.SUBMITTING
                 job.leaseOwner shouldBe "owner-1"
-                // 이미 제출 중이면 다시 시작하지 않는다
                 job.beginSubmit("owner-1") shouldBe false
             }
         }

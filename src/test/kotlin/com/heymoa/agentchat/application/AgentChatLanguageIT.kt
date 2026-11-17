@@ -52,7 +52,6 @@ class AgentChatLanguageIT(
     fun `기존 대화는 영어 사용자의 다음 메시지에도 한국어를 유지합니다`() {
         val f = fixtures.memberWithNote()
         val chatId = TestTsid.of("legacy-language")
-        // 언어를 모르던 앱이 만든 행처럼 새 열을 명시하지 않습니다.
         jdbc.update(
             """
             insert into agent_chats (id, user_id, workspace_id, title, title_source, created_at, updated_at)

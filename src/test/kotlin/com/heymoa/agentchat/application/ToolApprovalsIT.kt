@@ -30,7 +30,6 @@ class ToolApprovalsIT(
     private val agentChatStore: AgentChatStore,
     private val startAgentChatTurnHandler: StartAgentChatTurnHandler,
 ) : AbstractIntegrationTest() {
-    /** 승인 등록은 실재하는 채팅과 턴을 요구한다 — 둘 다 FK 다. */
     private lateinit var chatId: String
     private lateinit var turnId: String
 
@@ -54,7 +53,6 @@ class ToolApprovalsIT(
     private fun rowOf(name: String, json: String, context: ToolContext = ToolContext.EMPTY): TurnRow.Tool? =
         turnRows.of(chatId, listOf(event(name, json)), context) { "테스트" }.singleOrNull() as TurnRow.Tool?
 
-    /** 정산이 하는 대로 — 행을 만들고 그 행이 실어 온 승인을 확정한다. */
     private fun resolved(json: String): TurnRow.Tool? {
         val rows = turnRows.of(chatId, listOf(event("tool_approval_resolved", json)), ToolContext.EMPTY) { "테스트" }
         toolApprovals.resolve(rows, Traffic.USER)
@@ -77,7 +75,6 @@ class ToolApprovalsIT(
 
         val registered = register(userId)
 
-        // 등록한 approvalId를 호출자(정산)에게 알려야 카드를 세웠는지 판정할 수 있다.
         assertThat(registered).isEqualTo("0K9GVJT2C4AP1")
         val row = requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1"))
         assertThat(row.status).isEqualTo(ToolApprovalStatus.PENDING)
@@ -100,7 +97,6 @@ class ToolApprovalsIT(
 
         val reRegistered = register(userId, tool = "github.create_issue")
 
-        // 재수신은 등록이 아니므로 null — 남의(또는 이미 등록된) 승인을 내 것으로 가져가지 않는다.
         assertThat(reRegistered).isNull()
         assertThat(toolApprovalStore.count()).isEqualTo(1)
         assertThat(requireNotNull(toolApprovalStore.findByIdOrNull("0K9GVJT2C4AP1")).tool)
@@ -109,15 +105,12 @@ class ToolApprovalsIT(
 
     @Test
     fun `같은 approvalId가 동시에 도착해도 예외 없이 한 건만 등록된다`() {
-        // "조회로 확인하고 없으면 저장"이면 둘 다 검사를 통과해 PK가 충돌하고, JPA의 INSERT는 커밋
-        // 시점에 나가므로 그 예외가 정산까지 올라가 승인 대기 중인 스트림을 끊는다.
         val userId = saveUserId()
         val arrive = { register(userId) }
 
         val results = runConcurrently(arrive, arrive)
 
         assertThat(results).allMatch { it.isSuccess }
-        // 등록에 성공한 쪽만 approvalId를 받는다 — 진 쪽이 남의 승인을 자기 것으로 가져가면 안 된다.
         assertThat(results.map { it.getOrNull() }).containsExactlyInAnyOrder("0K9GVJT2C4AP1", null)
         assertThat(toolApprovalStore.count()).isEqualTo(1)
     }
@@ -187,17 +180,10 @@ class ToolApprovalsIT(
             .isEqualTo(ToolApprovalStatus.PENDING)
     }
 
-    /**
-     * 승인 대기에는 상한이 없는데 스트림 TTL 은 600초다.
-     *
-     * 10분 넘게 기다린 승인은 앞 구간이 통째로 걷힌 뒤에 재개된다 — 카드 프레임도
-     * `tool_call_start` 도 없다. 승인 row 를 안 보면 그 도구 행이 `unknown` 으로 영구히 굳는다.
-     */
     @Test
     fun `카드가 TTL 로 걷혀도 승인 row 에서 도구 이름을 찾는다`() {
         val userId = saveUserId()
         register(userId)
-        // 카드도 tool_call_start 도 없다. 남은 것은 재개 뒤 프레임뿐이다.
         val segment = listOf(
             event("tool_approval_resolved", """{"approvalId":"0K9GVJT2C4AP1","decision":"APPROVED"}"""),
             event("tool_call_result", """{"toolCallId":"tc-1","status":"success"}"""),
@@ -222,7 +208,6 @@ class ToolApprovalsIT(
             .isEqualTo("unknown")
     }
 
-    /** 1차 스트림이 승인 카드로 정상 종료하므로, 끝날 때 남은 PENDING 을 걷으면 방금 만든 카드를 죽인다. */
     @Test
     fun `등록한 승인은 스트림이 끝나도 PENDING 으로 남는다`() {
         val userId = saveUserId()
@@ -249,9 +234,6 @@ class ToolApprovalsIT(
     @Test
     fun `사라진 채팅의 승인 요청은 등록하지 않는다`() {
         val userId = saveUserId()
-        // 대화가 지워진 뒤 도착한 요청을 넣으면, 아무도 안 가리키는 고아 행이 요청자 ID와
-        // summary 를 담은 채 남는다. chat_id FK 가 있어 넣으려 해도
-        // DB 가 막지만, 그 앞에서 거르는 것이 이 검사의 주제다.
         agentChatStore.deleteById(chatId)
         agentChatStore.flush()
 
@@ -261,7 +243,6 @@ class ToolApprovalsIT(
         assertThat(toolApprovalStore.count()).isZero()
     }
 
-    /** 대화를 지우면 FK cascade 로 승인도 같이 지워진다. */
     @Test
     fun `대화를 지우면 승인도 같이 지워진다`() {
         val userId = saveUserId()
@@ -274,10 +255,6 @@ class ToolApprovalsIT(
         assertThat(toolApprovalStore.count()).isZero()
     }
 
-    /**
-     * 등록 경로(`insertIfAbsent`)는 `SELECT ... FROM agent_chats`로 먼저 거르지만, 그 앞을 지나
-     * 들어오는 값이 있으면 DB가 마지막으로 막는다. 고아 행이 남을 자리가 없다는 뜻이다.
-     */
     @Test
     fun `없는 대화를 가리키는 승인은 DB 가 거절한다`() {
         val userId = saveUserId()
@@ -297,7 +274,6 @@ class ToolApprovalsIT(
     }
 
     companion object {
-        /** 프레임 시각이 곧 행의 시각이다. `1-0` 은 epoch + 1ms. */
         private const val ENTRY_ID = "1-0"
     }
 }

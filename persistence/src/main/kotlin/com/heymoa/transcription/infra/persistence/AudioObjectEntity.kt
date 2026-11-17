@@ -8,9 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/**
- * S3 오디오 오브젝트의 JPA 매핑이다. 만든 뒤 바뀌는 값이 없어 `reflect` 가 없다. 규칙은 도메인 모델 [AudioObject] 이 갖는다.
- */
 @Entity
 @Table(name = "audio_objects")
 class AudioObjectEntity private constructor(
@@ -18,7 +15,7 @@ class AudioObjectEntity private constructor(
     val transcriptionSessionId: String,
     @Column(nullable = false)
     val objectSeq: Int,
-    // 카멜케이스 뒤 숫자를 스네이크 전략이 안 갈라 s3key 가 된다. 이름을 박는다
+    // 카멜케이스 뒤 숫자를 스네이크 전략이 안 갈라 s3key 가 되므로 이름을 박습니다
     @Column(name = "s3_key", nullable = false, columnDefinition = "TEXT")
     val s3Key: String,
     @Column(nullable = false)
@@ -39,10 +36,6 @@ class AudioObjectEntity private constructor(
     @Column(length = 13, nullable = false, updatable = false)
     val id: String? = null
 
-    /**
-     * 상태를 셋(`PENDING`·`UPLOADED`·`COMMITTED`)으로 열어 뒀지만 지금 쓰는 것은 하나다.
-     * S3 쓰기가 끝난 뒤에만 행을 만들기 때문에 중간 상태로 있는 순간이 없다. 코드가 읽지 않아 도메인 모델에는 없다.
-     */
     @Column(length = 16, nullable = false)
     val state: String = STATE_COMMITTED
 

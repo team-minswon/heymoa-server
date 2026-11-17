@@ -55,7 +55,6 @@ class ProjectKnowledgeControllerApiTest(
             fixtures.endNode(f.projectId, nodes[1].itemId, Instant.now(), approval.id)
             fixtures.advanceApproval(f.projectId, f.workspaceId)
         }
-        // 현재 항목은 노드 하나와 할 일 하나입니다. 두 표를 ID 순으로 합친 한 목록으로 이어 읽어야 합니다.
         val current = listOf(nodes[0].itemId, taskId).sorted()
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items"
         val first = given().filter(export("list-first")).header("X-Internal-Token", "test-internal-token")
@@ -144,7 +143,6 @@ class ProjectKnowledgeControllerApiTest(
             .body("data.items.reference.itemId", equalTo(listOf(nodes[0].itemId, nodes[2].itemId)))
             .body("data.items.kind", everyItem(equalTo("DECISION")))
 
-        // 걸러진 목록 밖의 항목은 그 목록의 커서가 아닙니다.
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(scope + mapOf("kind" to "DECISION", "afterItemId" to tasks[0], "approvalVersion" to version))
             .get(path).then().statusCode(400)
@@ -189,7 +187,6 @@ class ProjectKnowledgeControllerApiTest(
             null,
             null,
         )
-        // 관계의 현재성은 끝점에서 계산한다. 끝난 노드에 닿은 관계가 지난 관계다.
         val retired = target.copy(itemId = TSID.Factory.getTsid().toString(), content = "지난 대상")
         reviews.save(MeetingReview.create(f.noteId, listOf(item, target, retired)).apply { approve(approval.id) })
         val relations = (1..2).map { i ->
@@ -205,7 +202,6 @@ class ProjectKnowledgeControllerApiTest(
             fixtures.endNode(f.projectId, retired.itemId, Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/items/${item.itemId}"
-        // 근거는 노드 자신의 인용 하나와 이 노드에 닿은 관계 둘의 근거를 합친 셋입니다.
         given().filter(export("detail-first")).header("X-Internal-Token", "test-internal-token")
             .queryParams("workspaceId", f.workspaceId, "requestedBy", f.userId, "relationLimit", 1, "evidenceLimit", 1)
             .get(path).then().statusCode(200).body("data.relations.hasMore", equalTo(true))
@@ -279,14 +275,12 @@ class ProjectKnowledgeControllerApiTest(
             approval = approval,
         )
         val taskId = requireNotNull(fixtures.task(f.projectId, "명제 3").id)
-        // 끝을 할 일로 둡니다. 노드와 할 일 두 표에서 끝점을 채우는지 봅니다.
         val chain = nodes.map { node(it.itemId) } + KnowledgeEndpoint(KnowledgeEndpointKind.TASK, taskId)
         val firstRelation = requireNotNull(fixtures.knowledgeRelation(f.projectId, approval.id, chain[0], chain[1]).id)
         val secondRelation =
             requireNotNull(fixtures.knowledgeRelation(f.projectId, approval.id, chain[1], chain[2], "BLOCKS").id)
         TransactionTemplate(transactions).executeWithoutResult {
             fixtures.advanceApproval(f.projectId, f.workspaceId)
-            // 관계는 끝점 판을 저장하지 않습니다. 할 일 판을 올려 두면 조회가 현재 판으로 채워야 합니다.
             val task = requireNotNull(knowledge.findTask(f.projectId, taskId))
             task.revise(1, task.values().copy(content = "명제 3 수정"))
             knowledge.saveTask(task)
@@ -317,7 +311,6 @@ class ProjectKnowledgeControllerApiTest(
             .body("data.relations.find { it.id == '$secondRelation' }.target.revision", equalTo(2))
             .body("data.items.size()", equalTo(3))
             .body("data.items.find { it.reference.itemId == '$taskId' }.kind", equalTo("ACTION_ITEM"))
-            // 근거는 이 조회가 싣지 않는다. 필요하면 항목 상세가 낸다.
             .body("data.relations[0].evidence", nullValue())
             .body("data.items[0].evidence", nullValue())
 
@@ -346,7 +339,7 @@ class ProjectKnowledgeControllerApiTest(
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
 
-        // queryParams 를 두 번 부르면 값이 덮이지 않고 같은 이름으로 둘 다 실린다. 매번 새로 만든다.
+        // queryParams 를 두 번 부르면 값이 덮이지 않고 같은 이름으로 둘 다 실립니다. 매번 새로 만듭니다.
         fun query(vararg overrides: Pair<String, Any>) = mapOf(
             "workspaceId" to f.workspaceId,
             "requestedBy" to f.userId,
@@ -366,10 +359,8 @@ class ProjectKnowledgeControllerApiTest(
         call("itemId" to effectId, "kind" to "NOT_THERE")
             .statusCode(200).body("data.relations.size()", equalTo(0))
 
-        // 하나만 이 프로젝트 밖이어도 부분 성공이 아니다.
         call("itemId" to listOf(causeId, TSID.Factory.getTsid().toString())).statusCode(404)
 
-        // 설정 상한을 넘는 홉은 형식 오류와 같은 400 이고 새 오류 코드가 없다.
         call("hops" to 99).statusCode(400).body("error.code", equalTo("BAD_REQUEST"))
         call("hops" to 0).statusCode(400)
         call("itemId" to listOf(causeId, causeId)).statusCode(400)
@@ -379,7 +370,6 @@ class ProjectKnowledgeControllerApiTest(
             .get(path).then().statusCode(400)
 
         call("approvalVersion" to 0).statusCode(409).body("error.code", equalTo("PROJECT_KNOWLEDGE_CONFLICT"))
-        // 인자가 틀렸으면 판보다 먼저 답한다. 형식 오류가 이미 조회 앞에서 400 이라 같은 자리에 둔다.
         call("approvalVersion" to 0, "hops" to 99).statusCode(400).body("error.code", equalTo("BAD_REQUEST"))
     }
 
@@ -395,14 +385,12 @@ class ProjectKnowledgeControllerApiTest(
             ProposalKind.DECISION to "지난 결론",
             approval = approval,
         ).map { node(it.itemId) }
-        // A → B → C → A. 홉을 크게 줘도 관계 셋에서 끝나야 한다.
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[1])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[1], ring[2])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[2], ring[0])
         fixtures.knowledgeRelation(f.projectId, approval.id, ring[0], ring[3], "RETIRED")
         TransactionTemplate(transactions).executeWithoutResult {
             fixtures.advanceApproval(f.projectId, f.workspaceId)
-            // `currentOnly` 가 무엇을 거르는지 보려면 지난 관계가 하나 필요합니다. 끝점 노드를 끝내면 관계도 지난 관계입니다.
             fixtures.endNode(f.projectId, ring[3].id, Instant.now(), approval.id)
         }
         val path = "/internal/v1/projects/${f.projectId}/knowledge/relations"
@@ -419,14 +407,12 @@ class ProjectKnowledgeControllerApiTest(
             .body("data.relations.size()", equalTo(3))
             .body("data.items.size()", equalTo(3))
             .body("data.truncated", equalTo(false))
-        // 지난 관계는 기본으로 안 나오고 요청하면 나온다.
         given().header("X-Internal-Token", "test-internal-token")
             .queryParams(base + mapOf("hops" to 1, "currentOnly" to false))
             .get(path).then().statusCode(200).body("data.relations.size()", equalTo(3))
         given().header("X-Internal-Token", "test-internal-token").queryParams(base + ("hops" to 1))
             .get(path).then().statusCode(200).body("data.relations.size()", equalTo(2))
 
-        // 예산 셋을 각각 넘긴다.
         given().header("X-Internal-Token", "test-internal-token").queryParams(base + ("hops" to 99))
             .get(path).then().statusCode(400)
         given().header("X-Internal-Token", "test-internal-token")
@@ -437,11 +423,7 @@ class ProjectKnowledgeControllerApiTest(
             .get(path).then().statusCode(400)
     }
 
-    /**
-     * ★ **타입 변환 실패는 제약 위반이 아니라 바인딩 실패다.** 그래서 `ValidationMessages` 를 안 타고
-     * 스프링의 기본 문장이 그대로 나간다 — 영어인 데다 `java.lang.String`·`long` 같은 내부 타입명이
-     * 응답에 실린다. 그 자리를 우리 문장으로 갈음한다 (APP-669).
-     */
+    /** 타입 변환 실패는 제약 위반이 아니라 바인딩 실패라 `ValidationMessages` 를 안 타고 스프링 기본 문장(영어·내부 타입명)이 나갑니다. 그 자리를 우리 문장으로 갈음합니다. */
     @Test
     fun `쿼리 값의 타입이 안 맞으면 내부 타입명 없이 우리 문장으로 알려준다`() {
         val f = fixtures.memberWithNote()

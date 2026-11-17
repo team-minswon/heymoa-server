@@ -13,12 +13,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.Instant
 
-/**
- * 녹음 세션의 JPA 매핑이다. 임대·펜싱·핸드오버 규칙은 도메인 모델 [TranscriptionSession] 이 갖고, 여기는 열과 영속 의미만 안다.
- *
- * `insertable = false, updatable = false` 인 열(캡처 원점·핸드오버)은 [reflect] 가 쓰지 않는다. 쓰는 것은
- * `TranscriptionSessionJpaRepository` 의 조건부 네이티브 UPDATE 뿐이고, 모델은 [toDomain] 으로 읽기만 한다.
- */
 @Entity
 @Table(name = "transcription_sessions")
 class TranscriptionSessionEntity private constructor(
@@ -124,7 +118,6 @@ class TranscriptionSessionEntity private constructor(
     var ownerClientId: String? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. 캡처 원점·핸드오버 열은 옮기지 않는다(조건부 UPDATE 만 쓴다). */
     fun reflect(session: TranscriptionSession) {
         status = session.status
         startedAt = session.startedAt

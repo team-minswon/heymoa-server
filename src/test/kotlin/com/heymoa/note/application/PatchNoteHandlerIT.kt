@@ -7,10 +7,6 @@ import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/**
- * 에이전트의 노트 제목 수정이 **저장되는지**와 무엇을 덮었다고 알리는지 봅니다. 모델은 변경 감지로 저장되지 않으므로 결과마다
- * 다시 읽어 확인합니다.
- */
 class PatchNoteHandlerIT(
     private val patchNote: PatchNoteHandler,
     private val notes: NoteRepository,

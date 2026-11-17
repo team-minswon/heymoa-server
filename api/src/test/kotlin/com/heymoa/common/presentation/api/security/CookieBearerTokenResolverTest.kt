@@ -43,8 +43,7 @@ class CookieBearerTokenResolverTest :
                 resolver.resolve(request("GET", "/v1/users/me")) shouldBe "x.y.z"
             }
 
-            // 깨졌거나 만료된 access 쿠키가 있으면 resource server 필터가 컨트롤러 전에 401을 내서
-            // 재발급 자체가 안 된다. 이 두 경로는 access 토큰을 쓰지 않으니 넘기지 않는다.
+            // 깨졌거나 만료된 access 쿠키가 있으면 resource server 필터가 컨트롤러 전에 401 을 내서 재발급 자체가 안 됩니다.
             it("재발급 요청에서는 넘기지 않는다") {
                 resolver.resolve(request("POST", "/v1/auth/refresh")).shouldBeNull()
             }

@@ -11,12 +11,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 임시 참여자 목록의 쪽 끊기 (APP-1032). 정렬 축은 `(displayName, id)` 오름차순이다.
- *
- * **쪽 크기를 안 보내면 전건이다** — 참석자 선택 상자와 화자 드롭다운이 후보를 전건에서 세운다.
- * **전체 수는 쪽과 무관하다** — 관리 화면이 「N명」을 쪽 수와 상관없이 말한다.
- */
 class GetWorkspaceGuestsServiceIT(
     private val service: GetWorkspaceGuestsService,
     private val createGuestParticipant: CreateNoteGuestParticipantService,
@@ -27,7 +21,6 @@ class GetWorkspaceGuestsServiceIT(
     @BeforeEach
     fun prepare() {
         admin = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)
-        // 같은 이름 둘(다)로 id 가 동률 깨기인 자리도 본다.
         listOf("마", "가", "다", "나", "다", "라").forEach { name ->
             createGuestParticipant(CreateNoteGuestParticipantCommand(admin.userId, admin.noteId, name))
         }
@@ -62,7 +55,6 @@ class GetWorkspaceGuestsServiceIT(
         assertThat(totals).containsExactly(6L)
     }
 
-    /** 이름이 같은 둘(다, 다)이 쪽 경계를 가른다 — 같은 이름 안에서 id 로 이어 읽는 분기가 없으면 둘째 「다」가 빠진다. */
     @Test
     fun `같은 이름이 쪽 경계를 가르면 둘째도 빠지지 않고 나온다`() {
         val first = service(admin.workspaceId, admin.userId, 3)

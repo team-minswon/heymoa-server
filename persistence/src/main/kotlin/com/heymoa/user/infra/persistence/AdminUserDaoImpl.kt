@@ -8,10 +8,6 @@ import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 
-/**
- * 운영자 사용자 목록(APP-1615). 사용자 한 줄마다 세션·회의·멤버십·알림 설정·안내 메일의 스칼라 부분 질의를 모은 SQL 이라 Querydsl 이
- * 아니라 [NamedParameterJdbcTemplate] 이다(`BillingWatchRepositoryImpl` 과 같은 자리). 운영자가 가끔 부르는 조회이고 한 쪽은 최대 500 줄이다.
- */
 @Repository
 class AdminUserDaoImpl(private val jdbc: NamedParameterJdbcTemplate) : AdminUserDao {
     override fun findPage(
@@ -22,7 +18,7 @@ class AdminUserDaoImpl(private val jdbc: NamedParameterJdbcTemplate) : AdminUser
     ): List<AdminUserProjection> {
         val cursor = afterCreatedAt != null && afterUserId != null
         val params = mapOf(
-            // 빈 IN () 은 SQL 오류라 어떤 TSID 와도 같지 않은 빈 문자열을 넣는다
+            // 빈 IN () 은 SQL 오류라 어떤 TSID 와도 같지 않은 빈 문자열을 넣습니다
             "testIds" to testWorkspaceIds.ifEmpty { setOf("") },
             "afterCreatedAt" to afterCreatedAt?.let(Timestamp::from),
             "afterUserId" to afterUserId,

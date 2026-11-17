@@ -11,11 +11,6 @@ import io.restassured.response.ValidatableResponse
 import org.springframework.stereotype.Component
 import java.util.UUID
 
-/**
- * 결제 첫 구매 인수 단계. `~를 만든다`·`~되게 한다`는 준비(DB·PG 대역), `~한다`는 HTTP 호출이다.
- * 카드 발급은 시험 PG 대역([ScriptedBillingProvider])이 받는다. 시험 프로필에는 시계가 없어
- * worker 는 [결제_worker_가_돈다] 가 tick 을 직접 부른다(운영 배선은 로컬 스모크로 확인, `docs/issues/PRO-75-billing/local-run.md`).
- */
 @Component
 class BillingSteps(
     private val auth: AcceptanceAuth,
@@ -26,15 +21,11 @@ class BillingSteps(
 ) {
     data class 카드_등록(val setupId: String)
 
-    // ── 준비 ──────────────────────────────────────────────
-
     fun 결제_집행_공간을_만든다(): Workspace = fixtures.workspace("결제팀").also { enforced.enforce(requireNotNull(it.id)) }
 
     fun 구성원을_만든다(공간: Workspace, 역할: WorkspaceMemberRole): User = fixtures.user().also { fixtures.member(공간, it, 역할) }
 
     fun 다음_승인이_거절되게_한다() = pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
-
-    // ── 실행 ──────────────────────────────────────────────
 
     fun 요금제를_조회한다(사용자: User, 공간: Workspace): ValidatableResponse = auth.로그인한(사용자)
         .get("/v1/workspaces/${공간.id}/billing")
@@ -62,7 +53,6 @@ class BillingSteps(
         return 카드_등록(setupId = data.getString("data.setupId"))
     }
 
-    /** 카드 정보를 제출한다. 서버가 그 자리에서 빌키를 발급받고, 첫 승인은 worker 가 보낸다. */
     fun 카드를_제출한다(관리자: User, 공간: Workspace, 등록: 카드_등록): ValidatableResponse = auth.로그인한(관리자)
         .body(
             mapOf(

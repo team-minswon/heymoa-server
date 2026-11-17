@@ -49,7 +49,6 @@ class CleanupAgentOAuthStorageServiceIT(
         assertThat(clients.findByClientId(fresh.clientId)).isNotNull()
     }
 
-    /** APP-886: 인가 기록이 정리돼도 한 번 연결이 생긴 등록은 남아야 한다 — 등록을 저장해 둔 에이전트가 막히지 않게. */
     @Test
     fun `OAuth 연결이 생긴 적 있는 등록은 인가 기록이 없어도 남는다`() {
         val workspace = fixtures.workspace()
@@ -103,10 +102,6 @@ class CleanupAgentOAuthStorageServiceIT(
         assertThat(delegationStore.findDelegationById(requireNotNull(waiting.id))).isPresent()
     }
 
-    /**
-     * 코드 교환이 기록을 잠그고 토큰을 저장하는 동안(코드는 그사이 만료) 정리가 돈다. 정리는 교환을 기다려야 하고, 토큰이
-     * 저장된 기록의 자격·위임을 지우면 안 된다 — 지우면 토큰은 나갔는데 `/mcp` 에서 401 이다.
-     */
     @Test
     fun `교환 중인 기록은 정리가 기다렸다가 토큰이 저장됐으면 지우지 않는다`() {
         val workspace = fixtures.workspace()
@@ -173,7 +168,6 @@ class CleanupAgentOAuthStorageServiceIT(
         assertThat(authorizations.findById(recentAuthorizationId)).isNotNull()
     }
 
-    /** APP-887: refresh 가 살아 있으면 access 가 끝나도 연결은 이어진다 — 기록을 지우면 갱신이 끊긴다. */
     @Test
     fun `refresh 가 살아 있는 기록은 남기고 refresh 까지 끝난 지 하루 지난 기록은 지운다`() {
         val client = client(issuedAgo = Duration.ofHours(1))
@@ -270,7 +264,7 @@ class CleanupAgentOAuthStorageServiceIT(
         .build()
         .also(authorizations::save)
 
-    /** SAS 의 insert 는 만든 시각을 모른다(기본값 now). 오래된 기록을 만들려고 직접 당긴다. */
+    /** SAS 의 insert 는 만든 시각을 모릅니다(기본값 now). 오래된 기록을 만들려고 직접 당깁니다. */
     private fun age(authorization: OAuth2Authorization, by: Duration) {
         jdbcTemplate.update(
             "update oauth2_authorization set created_at = now() - (? * interval '1 second') where id = ?",

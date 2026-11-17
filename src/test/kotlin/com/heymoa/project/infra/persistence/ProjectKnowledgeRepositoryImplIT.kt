@@ -70,7 +70,6 @@ class ProjectKnowledgeRepositoryImplIT(
         node.end(Instant.parse("2026-10-08T00:00:00Z"), approval.id)
         task.revise(1, task.values().copy(content = "고친 내용"))
         knowledge.saveTask(task)
-        // 노드 종료는 읽은 엔티티에 옮기는 것이라 트랜잭션 안에서 저장한다(서비스는 늘 그렇다)
         TransactionTemplate(transactionManager).executeWithoutResult { knowledge.saveNode(node) }
 
         assertThat(requireNotNull(knowledge.findNode(f.projectId, nodeId)).endedByApprovalId).isEqualTo(approval.id)

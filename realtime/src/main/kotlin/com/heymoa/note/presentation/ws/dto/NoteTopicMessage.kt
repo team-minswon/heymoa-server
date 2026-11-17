@@ -20,10 +20,7 @@ import com.heymoa.shared.domain.ProposalStatus
 import com.heymoa.shared.domain.TranscriptAnalysisApplyStatus
 import java.time.Instant
 
-/**
- * 이 타입은 Valkey 채널을 지나므로 역직렬화도 된다. `EXISTING_PROPERTY` 라 이미 있는 `type` 을
- * 그대로 쓴다 — 브라우저가 받는 JSON 에 판별 필드가 따로 붙지 않는다.
- */
+/** `EXISTING_PROPERTY` 라 이미 있는 `type` 을 그대로 써 브라우저 JSON 에 판별 필드가 따로 붙지 않습니다. */
 @JsonTypeInfo(
     use = JsonTypeInfo.Id.NAME,
     include = JsonTypeInfo.As.EXISTING_PROPERTY,
@@ -46,7 +43,6 @@ import java.time.Instant
 sealed interface NoteTopicMessage {
     val type: String
 
-    /** 회의 상태를 싣는 프레임 넷. 화면이 이 넷만으로 헤더의 상태와 시계를 세운다. */
     sealed interface MeetingStateMessage : NoteTopicMessage {
         val meetingStatus: MeetingStatus
         val meetingStartedAt: Instant?
@@ -73,15 +69,7 @@ sealed interface NoteTopicMessage {
         val endedAtMs: Long,
     ) : NoteTopicMessage
 
-    /**
-     * 회의 생애 프레임이 바뀐 상태를 같이 싣는다. 「무언가 바뀌었다」만 말하면 노트를 연 멤버
-     * 전원이 그 신호를 REST 왕복으로 번역한다.
-     *
-     * 새 필드에는 기본값이 있다. 이 타입은 Valkey 채널을 지나 다른 인스턴스가 되읽는데,
-     * 롤링 배포 중에는 구 버전이 실어 보낸 JSON 을 신 버전이 읽는 창이 반드시 생긴다. 기본값이
-     * 없으면 그 창에서 배달이 통째로 실패한다 — `NoteTopicSubscriber` 가 warn 한 줄만 남기고
-     * 그 노트의 실시간이 조용히 멈춘다.
-     */
+    /** 새 필드에는 기본값을 둡니다. 롤링 배포 중 구 버전이 Valkey 로 보낸 JSON 을 신 버전이 읽으므로, 없으면 역직렬화가 실패합니다. */
     data class MeetingStarted(
         override val type: String = "meeting.started",
         override val meetingStatus: MeetingStatus = MeetingStatus.IN_PROGRESS,
@@ -121,7 +109,6 @@ sealed interface NoteTopicMessage {
         val occurredAt: String,
         val proposal: Proposal,
     ) : NoteTopicMessage {
-        /** REST 의 명제 개정 응답과 같은 와이어 형태입니다. 이 메시지가 따로 들고 있어 api 패키지를 모릅니다. */
         data class Proposal(
             val proposalId: String,
             val revision: Long,
@@ -180,7 +167,6 @@ sealed interface NoteTopicMessage {
         val occurredAt: String,
         val range: Range,
     ) : NoteTopicMessage {
-        /** REST 의 전사 분석 적용 구간 응답과 같은 와이어 형태입니다. */
         data class Range(
             val runId: String,
             val applyStatus: TranscriptAnalysisApplyStatus,
@@ -208,7 +194,6 @@ sealed interface NoteTopicMessage {
         }
     }
 
-    /** 회의 뒤 분석의 흐름이나 영역 진행이 바뀌었습니다. 결과 본문은 없으며, 화면은 받으면 필요한 조회를 부릅니다. */
     data class MeetingAnalysisChanged(
         override val type: String = "meeting-analysis.changed",
         val occurredAt: String,
@@ -222,10 +207,6 @@ sealed interface NoteTopicMessage {
         }
     }
 
-    /**
-     * 회의 안 관계가 열리거나 닫혔습니다. 바뀐 관계 키와 열림 여부만 싣고, 화면은 받으면
-     * `GET /v1/notes/{noteId}/relations` 를 다시 읽습니다.
-     */
     data class RelationChanged(
         override val type: String = "relation.changed",
         val occurredAt: String,
@@ -239,6 +220,5 @@ sealed interface NoteTopicMessage {
         )
     }
 
-    /** 노트의 안건 목록이 바뀌었다는 신호. 화면은 받으면 안건을 다시 읽는다. */
     data class AgendasChanged(override val type: String = "agendas.changed", val occurredAt: String) : NoteTopicMessage
 }

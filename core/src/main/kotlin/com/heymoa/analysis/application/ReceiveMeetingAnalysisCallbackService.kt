@@ -88,27 +88,21 @@ class ReceiveMeetingAnalysisCallbackService(
         } else if (grows(stored, command.callbackBody)) {
             request.replaceCallback(command.callbackBody, settledAt)
         } else {
-            requests.save(request) // 처음 묶인 실행 정보는 본문이 늦게 온 콜백이어도 남는다
+            requests.save(request)
             return
         }
-        // 한도는 종결 콜백 기준입니다. 한도를 넘긴 종결도 그대로 받고 기록만 남깁니다. 지각 판정은 스윕과 무관하게 여기서 합니다.
         if (terminal && request.recordLateCallback(properties.requestTimeout, clock.instant())) {
-            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) } // 롤백·재시도에 두 번 세지 않게
+            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) }
             lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
         }
-        // 아래 최신 요청 조회와 흐름 알림이 방금 바꾼 요청 행을 읽으므로 그 앞에 저장한다
         requests.save(request)
         val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
-        // 사람의 검토 수정과 같은 노트 → 검토본 순서입니다. 구형 요청은 두 결과가 한 콜백에 올 수 있습니다.
         val summaryNote = summary?.let { notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException() }
-        // 요약이 검토 항목 ID 를 가리키므로, 처음 저장된 콜백 때 원장 명제로 검토본을 만듭니다(이미 있으면 그대로 둡니다).
-        // 재요청 뒤 늦게 온 옛 요청의 콜백은 흐름 상태가 보지 않으므로 이력으로만 남깁니다
         val primary = requests.findLatestPrimaryByNoteId(request.noteId)
         val currentCycle = primary == null || request.isNotOlderThan(primary)
         val latest = currentCycle && request.requestedRegions.any {
             requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
         }
-        // 담당·기한은 ITEM_ENRICHMENT 가 내므로, 그 결과가 처음 저장될 때 사람이 손대지 않은 항목에 반영합니다. 검토본이 이미 있어도 갑니다
         if (latest) {
             val fromRelations = relations?.assignments.orEmpty()
             if (enrichment != null &&
@@ -127,13 +121,11 @@ class ReceiveMeetingAnalysisCallbackService(
         val relationsFailed = command.receipt.regions.any {
             it.region == MeetingAnalysisRegion.RELATIONS && it.status == MeetingRegionStatus.FAILED
         }
-        // 실시간 관계처럼 프로젝트 대비도 실패하면 다시 해 봅니다. 다시 요청할지와 상한은 계기 쪽이 잠금 안에서 정합니다
         if (terminal && relationsFailed && command.receipt.schemaVersion != null) {
             events.publishEvent(MeetingAnalysisRelationsFailedEvent(request.noteId))
         }
         if (terminal) {
             lifecycle.completed(requestId, request.noteId, command.receipt.runId, succeeded, failed, request.createdAt)
-            // 요청 단계마다 한 번씩 난다. 「분석 결과가 생성된 회의」는 요약을 요청한 것(summary=true)만 센다(APP-1071)
             productEvent(
                 ProductEventName.MEETING_ANALYSIS_COMPLETED,
                 request.noteId,
@@ -149,10 +141,6 @@ class ReceiveMeetingAnalysisCallbackService(
         }
     }
 
-    /**
-     * 잠근 노트에서 최신 SUMMARY의 빈 제목과 안건을 반영합니다. 새 요청도 노트를 잠그고 만들어지므로,
-     * 잠금을 잡은 뒤 최신인지 확인해야 늦게 온 옛 요청이 새 요청의 안건을 덮지 않습니다.
-     */
     private fun applySummary(requestId: String, note: Note, summary: MeetingAgendaSummaryResult) {
         val noteId = requireNotNull(note.id)
         if (requests.findLatestByNoteIdRequesting(noteId, MeetingAnalysisRegion.SUMMARY)?.id != requestId) return
@@ -163,11 +151,6 @@ class ReceiveMeetingAnalysisCallbackService(
         if (summary.settled) settleAgendas(requestId, noteId, summary)
     }
 
-    /**
-     * 회의 뒤 안건 확정 결과로 노트의 안건 목록을 통째로 바꿉니다. 같은 요청의 누적 callback 은 같은 ref 를 같은 안건으로 풀어
-     * 여러 번 와도 안건 id 가 그대로입니다. 호출자가 노트를 잠그고 최신 SUMMARY인지 확인한 뒤 부릅니다. 규칙을 어기면 callback 전체를
-     * 거절하고, 그 거절은 이 트랜잭션과 함께 저장된 원문도 되돌립니다.
-     */
     private fun settleAgendas(requestId: String, noteId: String, summary: MeetingAgendaSummaryResult) {
         val drafts = summary.sections.map { section ->
             fun List<MeetingAgendaSummaryResult.Sentence>.ids() =
@@ -191,11 +174,6 @@ class ReceiveMeetingAnalysisCallbackService(
         }
     }
 
-    /**
-     * 누적 콜백이 저장된 것보다 앞섰는지 봅니다. 양쪽에서 정해진 영역은 내용이 같아야 하고(다르면 409), 정해진 영역이 늘었거나
-     * 같은 영역에서 중간이 종결로 바뀌었으면 앞선 것입니다. 같거나 줄었거나 종결 뒤의 중간 콜백이면 늦게 온 것이라 아무것도
-     * 바꾸지 않습니다. 두 원문을 같은 리더로 읽어 영역 본문을 같은 노드 타입으로 비교합니다.
-     */
     private fun grows(stored: String, incoming: String): Boolean {
         val before = responses.stored(stored)
         val after = responses.stored(incoming)
@@ -209,10 +187,6 @@ class ReceiveMeetingAnalysisCallbackService(
             (before.status != MeetingAnalysisStatus.TERMINAL && after.status == MeetingAnalysisStatus.TERMINAL)
     }
 
-    /**
-     * 프로젝트 관계의 도착은 이 프로젝트의 노드나 할 일이고, 끝내자는 제안이면 노드여야 합니다. 할 일은 끝나지 않습니다.
-     * 할 일 변경의 대상은 이 프로젝트의 할 일이어야 합니다.
-     */
     private fun targetsInProject(projectId: String, relations: MeetingRelationsResult) =
         relations.projectRelations.all {
             knowledge.hasNode(projectId, it.target.itemId) ||

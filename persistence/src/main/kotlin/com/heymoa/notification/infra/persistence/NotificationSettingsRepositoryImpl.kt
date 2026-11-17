@@ -10,10 +10,6 @@ import org.springframework.stereotype.Repository
 import java.sql.Timestamp
 import java.time.Instant
 
-/**
- * 설정 두 표는 엔티티 없이 `JdbcTemplate` 으로 읽고 쓴다. 쓰기는 모두 `INSERT … ON CONFLICT … DO UPDATE` 한 문장이라
- * 같은 요청이 두 번 와도(이중 클릭·재시도·수신거부 원클릭) 유니크 위반 없이 결과가 같다.
- */
 @Repository
 class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate) : NotificationSettingsRepository {
     override fun find(userId: String): NotificationSettings {
@@ -80,8 +76,6 @@ class NotificationSettingsRepositoryImpl(private val jdbcTemplate: JdbcTemplate)
         )
     }
 
-    // 동의는 행이 없으면 만들고, 철회는 동의한 행만 바꾼다(행이 없으면 이미 동의하지 않은 것). 둘 다 값이 다를 때만 써서 바뀐 행 수가
-    // 「실제로 바꿨는가」다
     override fun changeMarketingConsent(userId: String, agreed: Boolean, now: Instant): Boolean {
         val at = Timestamp.from(now)
         val changed = if (agreed) {

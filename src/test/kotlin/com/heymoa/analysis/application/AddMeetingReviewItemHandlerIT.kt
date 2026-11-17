@@ -11,7 +11,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-/** 에이전트의 검토 항목 추가가 저장되는지(저장된 판 == 결과의 판)만 봅니다. 응답·거절은 ApiTest 가 봅니다. */
 class AddMeetingReviewItemHandlerIT(
     private val addItem: AddMeetingReviewItemHandler,
     private val add: AddMeetingReviewItemService,

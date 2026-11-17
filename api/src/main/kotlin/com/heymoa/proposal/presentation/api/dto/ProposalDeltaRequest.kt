@@ -11,7 +11,6 @@ import jakarta.validation.constraints.Min
 import tools.jackson.databind.node.JsonNodeFactory
 import tools.jackson.databind.node.ObjectNode
 
-/** 연산마다 쓰는 필드가 다르다. 필수 필드 조합은 각 도메인 연산이 검사합니다. */
 data class ProposalDeltaRequest(
     val operation: String,
     val targetProposalId: String? = null,

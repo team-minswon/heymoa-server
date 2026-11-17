@@ -33,7 +33,6 @@ import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-/** 담당자 이탈과 승인 결과의 순서는 root 잠금이 정한다. 이탈이 먼저면 승인 사실만, 결과가 먼저면 지급을 유지한다. */
 class HaltBillingOnResponsibleLeftIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
@@ -107,7 +106,6 @@ class HaltBillingOnResponsibleLeftIT(
             .isEqualTo(GrantStatus.ACTIVE)
     }
 
-    /** 리스너는 떠난 원인을 가리지 않는다. 추방·탈퇴(넘기기)도 나가기와 같이 이벤트를 내야 청구가 멈춘다(V03 G14). */
     @Test
     fun `결제자가 추방되면 나가기와 같이 청구가 멈추고 카드 삭제가 예약된다`() {
         val team = scenario.team(admins = 2)
@@ -181,10 +179,6 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(stoppedNotified()).isEmpty()
     }
 
-    /**
-     * 카드 교체 발급이 PG 에 가 있는 동안 그 등록자만 나갔다. 청구는 결제자 카드로 그대로 이어지고, 발급된 새 카드는 떠난 사람의 것이라
-     * ACTIVE 로 두지 않고 빌링키 삭제를 예약한다 — 떠난 사람의 카드로 청구되지 않는다.
-     */
     @Test
     fun `발급 중에 등록자만 나가면 청구는 그대로이고 발급된 카드는 쓰지 않고 지운다`() {
         val team = scenario.team(admins = 2)
@@ -212,7 +206,6 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(leftCard.keyDeletionRequestedAt).isNotNull()
     }
 
-    /** 남은 ADMIN 이 카드를 다시 등록하면 결제자가 되고 재개할 수 있다. 그 뒤 다시 멈추면 새 중단이라 한 건 더 간다. */
     @Test
     fun `재개한 뒤 다시 청구가 멈추면 알림이 한 건 더 간다`() {
         val team = scenario.team(admins = 3)
@@ -275,7 +268,6 @@ class HaltBillingOnResponsibleLeftIT(
         runBillingTickService(due)
 
         assertHaltedBeforeDispatch(pending)
-        // 공간 삭제는 알릴 관리자가 없다(APP-1588)
         assertThat(stoppedNotified()).isEmpty()
     }
 
@@ -310,7 +302,6 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(methods.findAllBySubscriptionId(requireNotNull(root.id)).single().keyDeletionRequestedAt).isNotNull()
     }
 
-    /** 첫 구매를 끝내고 기간 끝에 갱신을 열어 갱신 승인 시도가 아직 안 보낸 PENDING 으로 남은 상태. (시도 id, 실행 tick 시각) */
     private fun pendingRenewal(team: BillingScenario.Team): Pair<String, Instant> {
         scenario.completed(team)
         runBillingTickService()
@@ -333,7 +324,6 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(pg.cancelRequests.get()).isZero()
     }
 
-    /** 승인이 PG 에서 효과를 남기고 응답이 붙들린 사이에 [halt] 를 커밋한 뒤 응답을 풀어 준다. */
     private fun haltDuringCharge(team: BillingScenario.Team, halt: () -> Unit) {
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
@@ -344,12 +334,10 @@ class HaltBillingOnResponsibleLeftIT(
         tick.get(20, TimeUnit.SECONDS)
     }
 
-    /** 같은 tick 에서 승인 결과 TX 가 보상 환불 의도를 남기고, 이어서 환불 worker 가 취소를 끝낸다. */
     private fun assertCompensationRequired(team: BillingScenario.Team) {
         val attempt = onlyAttempt()
         assertThat(attempt.status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(attempt.paymentKey).isNotNull()
-        // 돈은 보상 환불이 돌려주므로 수동 확인으로 새 구매를 막지 않는다
         assertThat(attempt.requiresManualReview).isFalse()
         assertThat(attempt.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
         assertThat(count("billing_entitlement_grants")).isZero()
@@ -363,7 +351,6 @@ class HaltBillingOnResponsibleLeftIT(
         assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.REFUNDED)
         assertThat(requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId)).status)
             .isEqualTo(SubscriptionStatus.FREE)
-        // 유료 기간이 아닌 중단은 알리지 않는다(APP-1588)
         assertThat(stoppedNotified()).isEmpty()
     }
 

@@ -13,7 +13,7 @@ data class TranscriptionSessionResponse(
     val startedAt: Instant?,
     val endedAt: Instant?,
     val endReason: TranscriptionSessionEndReason?,
-    /** 이 호출이 사용자의 첫 녹음 세션을 만들었을 때만 true — 세션 생성 응답에서만 true 가 될 수 있다. */
+    /** 이 호출이 사용자의 첫 녹음 세션을 만들었을 때만 true 입니다. */
     val firstRecording: Boolean = false,
 ) {
     companion object {

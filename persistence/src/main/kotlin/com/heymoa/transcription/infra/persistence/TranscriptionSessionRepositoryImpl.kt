@@ -11,11 +11,6 @@ import org.springframework.stereotype.Repository
 class TranscriptionSessionRepositoryImpl(
     private val transcriptionSessionJpaRepository: TranscriptionSessionJpaRepository,
 ) : TranscriptionSessionRepository {
-    /**
-     * id 가 없으면 새 행이고, 있으면 저장된 행을 읽어 바뀐 값만 반영한다. 반환값은 id 와 감사 시각이 채워진 모델이다.
-     * 읽어 오는 행이 `findByIdForUpdate` 로 이미 잠겨 영속 컨텍스트에 있으면 그 인스턴스를 그대로 갱신한다.
-     * 캡처 원점·핸드오버 열은 반영하지 않는다 — 조건부 UPDATE 만 쓴다.
-     */
     override fun save(session: TranscriptionSession): TranscriptionSession {
         val entity = session.id
             ?.let { id -> requireNotNull(transcriptionSessionJpaRepository.findByIdOrNull(id)) { "세션이 없습니다: id=$id" } }

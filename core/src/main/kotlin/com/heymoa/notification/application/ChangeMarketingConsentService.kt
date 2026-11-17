@@ -13,10 +13,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 광고성 정보(제품 소식·혜택 메일) 수신 동의를 바꾼다(APP-1392). 실제로 바뀌었을 때만 확인 메일을 아웃박스에 쓰고 제품 사건을 남긴다 —
- * 같은 값을 다시 보내면(이중 클릭·재시도) 아무것도 쓰지 않고 지금 설정을 돌려준다. 확인 메일은 정보통신망법 제50조의 처리 결과 통지다.
- */
+/** 실제로 바뀌었을 때만 확인 메일을 아웃박스에 씁니다. 확인 메일은 정보통신망법 제50조의 처리 결과 통지입니다. */
 @Service
 class ChangeMarketingConsentService(
     private val notificationSettingsRepository: NotificationSettingsRepository,

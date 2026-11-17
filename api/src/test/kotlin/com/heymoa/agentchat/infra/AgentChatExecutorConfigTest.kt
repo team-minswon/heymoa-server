@@ -11,15 +11,6 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/**
- * 선언을 되읽는 거울이 아니다. 지키는 것은 둘이다.
- *
- * 「초과 연결이 큐에서 조용히 기다리면 안 된다」 — 기다리면 브라우저는 열린 줄 알고 아무것도 못 받는다.
- * 즉시 거부돼야 503 으로 다시 붙을 수 있다.
- *
- * 「구독 하나가 플랫폼 스레드 하나를 쥐지 않는다」 — 펌프는 200ms 마다 자는 루프라 스레드를 쥐면 상한이
- * 스레드 수가 된다. 몰림 시험에서 64 에 막혔다.
- */
 class AgentChatExecutorConfigTest {
     private val subscriptionExecutor = AgentChatExecutorConfig().agentChatSubscriptionExecutor(
         DEFAULT_MAX_SUBSCRIPTIONS,

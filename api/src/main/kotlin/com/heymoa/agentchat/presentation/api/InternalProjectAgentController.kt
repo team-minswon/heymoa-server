@@ -44,14 +44,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.LocalDate
 
-/**
- * 앱 안 에이전트가 사용자 이름으로 읽는 프로젝트와, 읽고 쓰는 할 일입니다. 공개 경로를 거울로 옮겼습니다.
- * 할 일 이력에는 변경 경로 `AGENT_CHAT` 이 남습니다. 수정은 판 대신 바뀌기 전 값을 받아 바꾼 필드만 덮어씁니다.
- * 일괄 생성·수정은 승인 카드 한 장으로 항목마다 따로 반영합니다.
- *
- * 턴에 카드를 붙였으면 할 일 경로는 그 할 일이 속한 프로젝트로 범위를 봅니다 — 할 일 서비스가 (프로젝트, 할 일) 짝으로 찾으므로
- * 경로의 프로젝트가 곧 할 일의 프로젝트입니다. 워크스페이스 단위 목록·검색은 막지 않고 범위 안 프로젝트로 결과를 좁힙니다.
- */
 @AgentApi
 @RestController
 class InternalProjectAgentController(
@@ -91,7 +83,6 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectResponse.from(project)))
     }
 
-    /** 공개 경로(`/v1/projects/{projectId}/meeting-links`)와 같은 모양입니다. [noteId] 를 주면 그 노트 둘레만 남깁니다. */
     @AgentRead(scope = AgentScopeTarget.PROJECT, scopeVariable = "projectId")
     @GetMapping("/internal/v1/projects/{projectId}/meeting-links")
     fun getMeetingLinks(
@@ -104,7 +95,6 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectMeetingLinksResponse.from(links)))
     }
 
-    /** 쪽을 나누지 않고 전건을 읽습니다. 응답은 `tasks` 하나입니다. */
     @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks")
     fun getWorkspaceTasks(
@@ -117,7 +107,6 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(ProjectTaskListResponse(tasks.map(ProjectTaskResponse::from))))
     }
 
-    /** 조건은 모두 선택이고 AND 로 합칩니다. `assignee` 는 `none`·`me`·계정 ID 입니다. */
     @AgentRead(scope = AgentScopeTarget.WORKSPACE, scopeVariable = "workspaceId")
     @GetMapping("/internal/v1/workspaces/{workspaceId}/tasks/search")
     fun searchWorkspaceTasks(
@@ -192,7 +181,6 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    /** 항목마다 따로 만듭니다. 한 항목이 권한·상태로 거절돼도 나머지는 만들어지고, 같은 승인으로 다시 와도 끝난 항목은 다시 안 만듭니다. */
     @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_CREATE, scope = AgentScopeTarget.TASK, perItem = true)
     @PostMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
     fun createProjectTasks(
@@ -208,7 +196,6 @@ class InternalProjectAgentController(
         return ResponseEntity.ok(AppResponse.success(response))
     }
 
-    /** 항목마다 따로 바꾼 필드만 덮습니다. 한 항목이 권한·상태·삭제로 거절돼도 나머지는 반영됩니다. */
     @ApprovedAgentWrite(AgentWriteOperation.TASKS_BATCH_UPDATE, scope = AgentScopeTarget.TASK, perItem = true)
     @PatchMapping("/internal/v1/workspaces/{workspaceId}/tasks/batch")
     fun updateProjectTasks(
@@ -251,7 +238,6 @@ class InternalProjectAgentController(
         )
     }
 
-    /** 질의의 담당 어휘(`none`·`me`·계정 ID)를 풉니다. */
     private fun assigneeQueryOf(raw: String?): AssigneeQuery? = when (raw) {
         null -> null
         ASSIGNEE_NONE -> AssigneeQuery.Unassigned
@@ -259,7 +245,6 @@ class InternalProjectAgentController(
         else -> AssigneeQuery.User(raw)
     }
 
-    /** 카드 범위 안 프로젝트의 것만 남깁니다. [visible] 이 `null` 이면(카드 없음) 그대로입니다. */
     private fun <T> List<T>.within(visible: Set<String>?, projectIdOf: (T) -> String): List<T> =
         if (visible == null) this else filter { projectIdOf(it) in visible }
 

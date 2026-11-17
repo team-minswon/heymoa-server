@@ -22,7 +22,6 @@ class TranscriptionContextTest :
 
             it("안건부터 뺀다") {
                 val context = TranscriptionContext(general, listOf("가나다"), "배경")
-                // key+value: project 9 + topic 8 + terms 3 + text 2 = 22, agenda(16) 포함 38
                 context.capped(maxChars = 25) shouldBe
                     TranscriptionContext(general.take(2), listOf("가나다"), "배경")
             }
@@ -44,7 +43,6 @@ class TranscriptionContextTest :
 
             it("배경을 서로게이트 쌍 가운데서 자르지 않는다") {
                 val context = TranscriptionContext(listOf("project" to "주"), emptyList(), "a😀b")
-                // general 8 + 배경에 남길 수 있는 2자 = "a" + 😀 의 앞 절반 → 앞 절반을 버려 "a"
                 context.capped(maxChars = 10).text shouldBe "a"
             }
 

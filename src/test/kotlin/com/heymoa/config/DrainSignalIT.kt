@@ -14,7 +14,6 @@ import org.springframework.test.util.ReflectionTestUtils
 import java.time.Duration
 import java.util.UUID
 
-/** 단일 jar 에서 드레인 신호 한 번이 노트 구독 소켓 종료와 채팅 SSE 선제 종료 예약을 함께 일으킨다. */
 class DrainSignalIT(
     private val fixtures: Fixtures,
     private val socketClient: TranscriptionSocketClient,
@@ -34,12 +33,10 @@ class DrainSignalIT(
             events.publishEvent(LoadBalancerDrainingEvent)
 
             assertThat(ReflectionTestUtils.getField(pump, "closeWindow")).isNotNull()
-            // 노트 구독 소켓은 10초 창 안 난수 뒤에 닫힌다
             assertThat(socket.awaitClosed(Duration.ofSeconds(12))).isTrue()
         }
     }
 
-    /** SUBSCRIBE 는 비동기로 허락된다. 토픽 메시지가 도착해야 구독이 등록된 것이다. */
     private fun awaitSubscribed(socket: NoteTopicSocket, noteId: String) {
         val deadline = System.nanoTime() + Duration.ofSeconds(3).toNanos()
         while (System.nanoTime() < deadline) {

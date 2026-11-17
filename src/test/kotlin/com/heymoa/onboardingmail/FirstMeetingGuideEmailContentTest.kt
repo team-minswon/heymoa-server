@@ -21,7 +21,6 @@ class FirstMeetingGuideEmailContentTest :
             it("영어는 한글 없이 영어 경로를 가리킨다") {
                 val mail = render(Language.EN)
                 mail.subject shouldBe "[HeyMoa] Meet HeyMoa"
-                // 글꼴 이름(맑은 고딕)은 문구가 아니라 지우고 본다
                 val copy = mail.html!!.replace(Regex("font-family:[^;\"]*"), "")
                 Regex("[가-힣]").containsMatchIn(copy) shouldBe false
                 mail.html!! shouldContain "heymoa.app/en"

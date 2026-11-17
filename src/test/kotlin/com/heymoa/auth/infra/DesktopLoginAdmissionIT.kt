@@ -82,7 +82,6 @@ class DesktopLoginAdmissionIT(
         }
         limiter.admit("192.0.2.2")
         assertThatThrownBy { limiter.admit("192.0.2.3") }.isInstanceOf(DesktopLoginRateLimitedException::class.java)
-        // 실시간 대기 대신 실제 저장소의 TTL을 만료시킵니다.
         redis.keys("heymoa:{desktop-login}:*").forEach { redis.expire(it, Duration.ZERO) }
         limiter.admit("192.0.2.1")
     }

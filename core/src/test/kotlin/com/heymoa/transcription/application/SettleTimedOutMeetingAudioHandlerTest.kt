@@ -16,7 +16,6 @@ class SettleTimedOutMeetingAudioHandlerTest :
     DescribeSpec({
         val deadline = Instant.parse("2026-09-29T00:00:00Z")
 
-        // APP-755. 스트림 봉인이 끝내 안 와 정산이 봉인한 것은 stop 누락이 아니라 따로 센다
         it("회의 종료 뒤 스트림 봉인이 안 와 정산이 봉인하면 settle_timeout 이다") {
             val note = mockk<Note>(relaxed = true) {
                 every { meetingStatus } returns MeetingStatus.ENDED

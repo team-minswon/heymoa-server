@@ -15,7 +15,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import java.time.LocalDate
 
-/** 할 일 한 판의 스냅샷의 JPA 매핑이다. 추가만 하므로 `reflect` 가 없다. 도메인 모델은 [ProjectTaskRevision] 이다. */
 @Entity
 @Table(name = "project_task_revisions")
 class ProjectTaskRevisionEntity private constructor(

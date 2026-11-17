@@ -7,9 +7,7 @@ import javax.crypto.spec.IvParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * 빌키 발급 `encData`(`payment-subscribe` 「encData 필드 상세」). 문서가 주는 두 방식 가운데 더 강한 `encMode=A2` 다 —
- * AES256/CBC/PKCS5Padding, 키는 SecretKey 32바이트, IV 는 SecretKey 앞 16바이트, 결과는 hex. 평문은
- * `cardNo=…&expYear=YY&expMonth=MM&idNo=…&cardPw=…` 이다. 평문 문자열은 이 함수 밖으로 나가지 않는다.
+ * 빌키 발급 `encData`(`encMode=A2`)입니다. AES256/CBC/PKCS5Padding, 키는 SecretKey 32바이트, IV 는 SecretKey 앞 16바이트, 결과는 hex 입니다.
  */
 object NicepayEncData {
     const val MODE = "A2"

@@ -18,8 +18,6 @@ class MeetingReviewAccessHandler(
     fun lockNote(userId: String, noteId: String) {
         access.requireNoteMember(userId, noteId)
         val note = notes.findByIdForUpdate(noteId) ?: throw NoteNotFoundException()
-        // 검토본은 멤버 누구나 만진다. 시작자 전용이던 동안, 시작한 사람이 퇴사하면 그 회의록은
-        // 영영 잠겼다 — 같은 회의록의 화자 지정은 이미 「멤버면 누구나」였다.
         if (note.meetingStatus != MeetingStatus.ENDED) throw MeetingNotEndedException()
     }
 

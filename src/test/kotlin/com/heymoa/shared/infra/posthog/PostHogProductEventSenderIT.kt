@@ -14,10 +14,6 @@ import tools.jackson.databind.json.JsonMapper
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 
-/**
- * 제품 사건이 PostHog 수집 엔드포인트에 **실제 소켓으로** 도착하는지 본다(APP-1071). 실행기는 호출 스레드에서 바로
- * 돌려 도착을 기다리지 않는다.
- */
 class PostHogProductEventSenderIT {
     private lateinit var server: MockWebServer
     private val mapper = JsonMapper.builder().build()
@@ -63,7 +59,6 @@ class PostHogProductEventSenderIT {
         assertThat(properties.path("workspace_id").asString()).isEqualTo("0R1Q2CDBEP4NP")
         assertThat(properties.path("summary").asBoolean()).isTrue()
         assertThat(properties.path("failed_regions").asInt()).isZero()
-        // 서버 IP 로 위치를 추정해 web 이 남긴 사람의 위치를 덮지 않는다
         assertThat(properties.path("\$geoip_disable").asBoolean()).isTrue()
     }
 

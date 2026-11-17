@@ -15,12 +15,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/**
- * 발행할 메시지 하나의 JPA 매핑이다. 규칙(재시도·백오프·격리)은 도메인 모델 [OutboxEvent] 이 갖는다.
- *
- * [id] 는 DB 시퀀스(IDENTITY)라 INSERT 때 채워지고, 도메인 모델은 `toDomain()` 으로 받는다.
- * `SKIP LOCKED` 집기는 [OutboxEventJpaRepository] 의 네이티브 쿼리가 맡는다.
- */
 @Entity
 @Table(name = "outbox_events")
 class OutboxEventEntity private constructor(
@@ -30,11 +24,7 @@ class OutboxEventEntity private constructor(
     val groupKey: String?,
     @Column(nullable = false, updatable = false)
     val aggregateId: String,
-    /**
-     * 매핑이 hypersistence 의 `JsonType` 이 아닌 이유 -- 그것은 Jackson 2 에 묶여 있어
-     * Jackson 3 에서 `EntityManagerFactory` 자체가 안 뜬다. 이 저장소가 다른 곳에서 이미
-     * 쓰는 Hibernate 네이티브 매핑이다.
-     */
+    /** hypersistence 의 `JsonType` 은 Jackson 2 에 묶여 Jackson 3 에서 `EntityManagerFactory` 가 안 뜹니다. Hibernate 네이티브 매핑을 씁니다. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false, updatable = false)
     val payload: Map<String, Any?>,
@@ -65,7 +55,6 @@ class OutboxEventEntity private constructor(
     var publishedAt: Instant? = null
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. `updatable = false` 인 열은 처음 저장할 때만 쓰인다. */
     fun reflect(event: OutboxEvent) {
         status = event.status
         retryCount = event.retryCount

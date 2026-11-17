@@ -18,14 +18,12 @@ import org.springframework.jdbc.core.JdbcTemplate
 class UserControllerApiTest(
     private val fixtures: Fixtures,
     private val userStore: UserStore,
-    // 존재하지 않는 사용자 ID로 직접 토큰을 발급하는 테스트가 있어 이것만 남긴다.
     private val tokenProvider: TokenProvider,
     private val jdbcTemplate: JdbcTemplate,
     private val consent: ConsentProperties,
 ) : AbstractApiTest() {
     @Test
     fun `인증 사용자는 자신의 정보를 조회한다`() {
-        // 이미지가 단언 대상이라 값을 준다.
         val user = fixtures.user("홍길동", "me@example.com", "https://cdn.heymoa.com/profiles/member.png")
 
         given()
@@ -69,7 +67,6 @@ class UserControllerApiTest(
     fun `화면 언어를 바꾸면 로그인 세션 사용자에도 실린다`() {
         val user = fixtures.user("홍길동")
 
-        // 같은 값을 두 번 보내도 결과가 같다
         repeat(2) {
             given()
                 .cookie(cookieName(), accessToken(user))
@@ -111,7 +108,6 @@ class UserControllerApiTest(
 
     @Test
     fun `토큰의 사용자가 존재하지 않으면 인증 실패로 응답한다`() {
-        // 토큰 검증이 「없거나 탈퇴한 사용자」를 거절한다(PRO-69, APP-1378). 예전에는 컨트롤러까지 가서 404 였다
         given()
             .cookie(cookieName(), tokenProvider.issueAccessToken("0HZX2K7M9Q4AC"))
             .get("/v1/users/me")
@@ -141,7 +137,6 @@ class UserControllerApiTest(
 
         repeat(2) {
             if (it == 1) {
-                // 두 번째 요청이 시각을 덮는지 보려고 첫 기록을 과거로 돌린다
                 jdbcTemplate.update(
                     "update user_consents set agreed_at = '2026-01-01T00:00:00Z' where user_id = ?",
                     user.id,

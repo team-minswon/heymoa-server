@@ -15,11 +15,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Instant
 
-/**
- * APP-975. 채팅 턴과 도구 승인의 상태 전이는 로드 → 검사 → 저장이 아니라 조건부 UPDATE 의 `where` 절이 지킨다.
- * 조건 하나하나가 따로 먹는지를 레포지토리에서 직접 고정한다 — 서비스 시험은 성공 경로와 한두 조건만 지나간다.
- * 동작별로 어느 시험이 지키는지는 `docs/issues/APP-975-persistence-behavior-tests/plan.md` 의 표에 있다.
- */
 class AgentChatPersistenceBehaviorIT(
     private val turns: AgentChatTurnRepository,
     private val approvals: ToolApprovalRepository,
@@ -62,7 +57,6 @@ class AgentChatPersistenceBehaviorIT(
         assertThat(status(running)).isEqualTo(AgentChatTurnStatus.WAITING_APPROVAL)
     }
 
-    /** 워치독이 본 `updated_at` 과 토큰이 **각각** 하나라도 다르면 그사이 살아난 턴이라 못 굳힌다. */
     @Test
     fun `타임아웃 굳히기는 본 시각과 토큰이 각각 같을 때만 먹는다`() {
         val (_, _, withToken) = fixtures.liveTurn()
@@ -77,7 +71,6 @@ class AgentChatPersistenceBehaviorIT(
         assertThat(requireNotNull(turns.findById(withToken)).failureCode).isEqualTo(TurnFailureCode.TURN_TIMEOUT)
     }
 
-    /** 토큰이 아직 없는 턴은 `null` 끼리 같다고 본다. SQL 의 `= null` 은 참이 아니라 별도 분기가 필요하다. */
     @Test
     fun `토큰이 없는 턴은 토큰 없이 본 것과만 같다고 본다`() {
         val (_, _, turnId) = fixtures.liveTurn()

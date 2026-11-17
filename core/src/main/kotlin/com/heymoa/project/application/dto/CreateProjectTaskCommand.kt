@@ -12,6 +12,5 @@ data class CreateProjectTaskCommand(
     val assignee: Assignee?,
     val due: LocalDate?,
     val changeSource: ProjectTaskChangeSource = ProjectTaskChangeSource.MEMBER,
-    /** 외부 에이전트([ProjectTaskChangeSource.EXTERNAL_AGENT])가 바꿀 때만 그 위임의 id 입니다. */
     val delegationId: String? = null,
 )

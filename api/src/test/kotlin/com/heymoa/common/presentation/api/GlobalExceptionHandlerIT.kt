@@ -22,11 +22,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
-/**
- * Spring 이 스스로 던지는 예외(405·404 등)가 **우리 봉투**로, **INFO** 로 나오는지를 MVC 배선까지
- * 올려서 본다. 단위 검사는 핸들러 메서드를 직접 부르므로 `@ExceptionHandler` 의 타입 목록이
- * 실제로 그 예외를 잡는지는 못 본다 — 이전엔 405 가 목록에 없어 캐치올 500 ERROR 로 떨어졌다.
- */
 class GlobalExceptionHandlerIT : AbstractWebTest() {
     private val logger = LoggerFactory.getLogger(GlobalExceptionHandler::class.java) as Logger
     private lateinit var appender: ListAppender<ILoggingEvent>

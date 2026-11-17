@@ -44,7 +44,7 @@ data class FeedbackListResponse(val feedbacks: List<FeedbackResponse>) {
     }
 }
 
-/** 운영자의 답변 등록(APP-1398). [renotify] 는 이미 답한 문의를 고칠 때 다시 알릴지다 — 처음 등록은 늘 알린다. */
+/** [renotify] 는 이미 답한 문의를 고칠 때 다시 알릴지입니다. 처음 등록은 늘 알립니다. */
 data class RegisterFeedbackAnswerRequest(
     @field:NormalizedNotBlank
     @field:TrimmedSize(max = Feedback.MAX_ANSWER_LENGTH)
@@ -52,7 +52,6 @@ data class RegisterFeedbackAnswerRequest(
     val renotify: Boolean = false,
 )
 
-/** [notified] 는 이번 등록이 알림(인앱·메일 접수)을 냈는지다. 실제로 받는지는 사용자 설정이 정한다. */
 data class FeedbackAnswerResponse(val feedbackId: String, val answeredAt: Instant, val notified: Boolean) {
     companion object {
         fun from(result: RegisterFeedbackAnswerService.Result) = FeedbackAnswerResponse(
@@ -63,7 +62,6 @@ data class FeedbackAnswerResponse(val feedbackId: String, val answeredAt: Instan
     }
 }
 
-/** 운영자 문의 목록의 한 줄(APP-1615). [userId]·[name]·[email] 은 문의한 사용자다. */
 data class AdminFeedbackResponse(
     val feedbackId: String,
     val kind: FeedbackKind,
@@ -92,7 +90,7 @@ data class AdminFeedbackResponse(
     }
 }
 
-/** 다음 쪽은 [nextCreatedAt]·[nextFeedbackId] 를 둘 다 `afterCreatedAt`·`afterFeedbackId` 로 넘긴다. [hasMore] 가 false 면 둘 다 null 이다. */
+/** 다음 쪽은 [nextCreatedAt]·[nextFeedbackId] 를 둘 다 넘깁니다. [hasMore] 가 false 면 둘 다 null 입니다. */
 data class AdminFeedbackListResponse(
     val feedbacks: List<AdminFeedbackResponse>,
     val hasMore: Boolean,

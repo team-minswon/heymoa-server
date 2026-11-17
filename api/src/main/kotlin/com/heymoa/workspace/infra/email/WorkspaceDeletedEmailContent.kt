@@ -11,8 +11,6 @@ import com.heymoa.workspace.application.WorkspaceDeletedEmail
 import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 
-/** 워크스페이스 삭제 안내(PRO-69)의 제목·본문. 필수 메일 푸터이고 노트 내용은 싣지 않는다. * 문구는 메일 언어마다 한 벌이다([Text], APP-1509).
- */
 @Component
 class WorkspaceDeletedEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.WORKSPACE_DELETED
@@ -56,7 +54,6 @@ class WorkspaceDeletedEmailContent(private val templateEngine: SpringTemplateEng
         ).joinToString("\n") + "\n\n" + MailLayout.textFooter(MailFooter.Required, email.language)
     }
 
-    /** 삭제 안내 문구 한 벌. */
     class Text(
         val title: String,
         val heading: String,

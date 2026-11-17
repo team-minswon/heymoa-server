@@ -11,7 +11,6 @@ import com.heymoa.shared.domain.MeetingAnalysisFlowStatus.REVIEWABLE
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-/** 각 단계의 사실을 호출 횟수를 세는 람다로 넘겨, 결과와 「어디까지 물었나」를 함께 본다. */
 private class Facts(
     val legacy: Boolean = false,
     val confirmed: Boolean = false,

@@ -10,7 +10,6 @@ import io.kotest.matchers.string.shouldNotContain
 import org.thymeleaf.spring6.SpringTemplateEngine
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver
 
-/** 운영에서는 Boot 가 엔진을 만들지만 여기서는 리졸버 설정만 같게 직접 만든다 — Spring 컨텍스트를 한 벌 더 띄우지 않는다. */
 fun emailTemplateEngine() = SpringTemplateEngine().apply {
     setTemplateResolver(
         ClassLoaderTemplateResolver().apply {
@@ -21,13 +20,12 @@ fun emailTemplateEngine() = SpringTemplateEngine().apply {
     )
 }
 
-/** Outlook 만 읽는 조건 주석(`<!--[if mso]>`·`<!--[if !mso]><!-->`)을 걷어낸다. 남는 `<!--` 는 새어 나간 템플릿 주석이다. */
+/** Outlook 만 읽는 조건 주석(`<!--[if mso]>`)을 걷어냅니다. 남는 `<!--` 는 새어 나간 템플릿 주석입니다. */
 fun withoutMsoComments(html: String): String = html
     .replace(Regex("""<!--\[if mso]>.*?<!\[endif]-->""", RegexOption.DOT_MATCHES_ALL), "")
     .replace("<!--[if !mso]><!-->", "")
     .replace("<!--<![endif]-->", "")
 
-/** WCAG 상대 휘도 대비. 푸터·흐린 글씨가 12~13px 이라 AA 기준 4.5 를 본다. */
 fun contrast(a: String, b: String): Double {
     fun lum(hex: String) = hex.removePrefix("#").chunked(2).map { it.toInt(16) / 255.0 }
         .map { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
@@ -36,10 +34,6 @@ fun contrast(a: String, b: String): Double {
     return (hi + 0.05) / (lo + 0.05)
 }
 
-/**
- * 공통 틀(`templates/email/layout.html`)을 시험용 본문(`layout-probe.html`)으로 그려 본다. 선택 메일(리마인더, I17)은
- * 아직 템플릿이 없어 푸터 두 변형을 레이아웃 수준에서 확인한다.
- */
 class MailLayoutTest :
     DescribeSpec({
         val engine = emailTemplateEngine()
@@ -53,10 +47,8 @@ class MailLayoutTest :
             MailLayout.context("미리보기", "회의 열기", "https://heymoa.app/x?utm_source=heymoa", footer, afterAction),
         )
 
-        // 로고와 푸터 맨 아래 사이트 줄(APP-1404)은 모든 메일에 있다
         val site = "https://heymoa.app"
 
-        // Outlook 의 VML 버튼은 같은 버튼 링크라 따로 본다
         fun hrefs(html: String) =
             Regex("""href="([^"]*)"""").findAll(withoutMsoComments(html)).map { it.groupValues[1] }.toList()
 
@@ -175,11 +167,8 @@ class MailLayoutTest :
                 names shouldContainExactlyInAnyOrder setOf(
                     "title", "body", "preheader", "actionUrl", "actionLabel", "afterAction",
                     "footerLines", "unsubscribeUrl", "unsubscribeLabel", "settingsUrl", "settingsLabel",
-                    // 메일 언어(<html lang>, APP-1509)
                     "lang",
-                    // 푸터 문장 반복의 지역 변수
                     "line", "at",
-                    // 결제 메일만 넣는 판매자 정보(전자상거래법 표시 사항, APP-1560)와 그 줄 반복의 지역 변수
                     "seller", "row",
                 )
             }

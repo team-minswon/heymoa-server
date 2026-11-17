@@ -42,7 +42,6 @@ class RealtimeTicketCodecTest :
         val jwtConfig = JwtConfig(authProperties)
         val accessDecoder = jwtConfig.jwtDecoder(revocation)
 
-        // 파생 키를 시험 안에서 다시 계산해 aud 만 다른 티켓을 만든다
         fun ticketWithAudience(aud: String): String {
             val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(secret.toByteArray(), "HmacSHA256")) }
             val key = SecretKeySpec(mac.doFinal("heymoa-realtime-ticket-v1".toByteArray()), "HmacSHA256")

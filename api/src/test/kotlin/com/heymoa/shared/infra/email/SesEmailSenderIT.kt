@@ -22,10 +22,6 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.util.Base64
 
-/**
- * SES 로 실제 나가는 요청 본문을 본다. 첨부가 있는 메일은 단순 형식에 첨부를 싣고, 첨부가 없는 메일(초대·회의 결과)은
- * 첨부 키도 표시 이름도 없이 지금까지와 같은 요청이 나가는가.
- */
 class SesEmailSenderIT {
     private val server = MockWebServer().apply { start() }
 
@@ -157,12 +153,10 @@ class SesEmailSenderIT {
                     assertThat(it.errorCode).isEqualTo("MessageRejected")
                     assertThat(it.statusCode).isEqualTo(400)
                     assertThat(it.awsRequestId).isEqualTo("req-1")
-                    // 원본 SES 예외를 cause 로 안지 않는다 — 이 예외를 로그에 넘기는 어느 곳도 SES 원문(받는 주소)을 찍지 못한다
                     assertThat(it.cause).isNull()
                     assertThat(it.stackTraceToString()).doesNotContain(TO)
                 }
 
-            // SES 거부 메시지에 받는 주소가 들어 있어도 로그에는 구조 필드만 남는다
             val rejected = logs.lines("이메일 발송 거절", Level.WARN).single()
             assertThat(rejected).contains(
                 "kind=NOTE_SHARE",

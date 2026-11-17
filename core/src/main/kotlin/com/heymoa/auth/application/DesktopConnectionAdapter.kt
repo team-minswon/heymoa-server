@@ -6,7 +6,6 @@ import com.heymoa.shared.domain.ToolProvider
 import com.heymoa.user.application.UserRepository
 import org.springframework.stereotype.Component
 
-/** 연동이 소유한 [DesktopConnectionPort] 를 데스크톱 로그인 흐름([DesktopAuthHandler])으로 채운다. */
 @Component
 class DesktopConnectionAdapter(private val handler: DesktopAuthHandler, private val users: UserRepository) :
     DesktopConnectionPort {

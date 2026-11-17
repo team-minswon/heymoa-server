@@ -7,10 +7,6 @@ import java.util.Base64
 
 data class InvitationToken(val token: String, val digest: String)
 
-/**
- * 초대 이메일 링크에 싣는 토큰을 발급·해싱한다. 토큰 원본은 링크에만 존재하고
- * DB·로그에는 SHA-256 digest만 남긴다 — DB가 유출돼도 링크를 재구성할 수 없다.
- */
 @Component
 class InvitationTokenCodec {
     private val random = SecureRandom()

@@ -27,10 +27,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
-/**
- * 접수만 되고 종결되지 않은 run 을 닫는 워치독. 경합은 노트 행 잠금을 쥔 트랜잭션 뒤에 작업을 실제로 줄 세워(`pg_stat_activity` 로
- * 대기 확인) 순서를 만든다. PostgreSQL 의 행 잠금 대기는 먼저 선 쪽이 먼저 얻는다.
- */
+/** 경합은 노트 행 잠금 뒤에 작업을 실제로 줄 세워 만듭니다. PostgreSQL 의 행 잠금 대기는 먼저 선 쪽이 먼저 얻습니다. */
 class RejectAbandonedTranscriptAnalysisRunsServiceIT(
     private val startRun: StartTranscriptAnalysisRunHandler,
     private val applyRun: ApplyTranscriptAnalysisRunHandler,
@@ -51,7 +48,6 @@ class RejectAbandonedTranscriptAnalysisRunsServiceIT(
         assertThat(sweepAt(deadline)).isZero()
         assertThat(runs.findById(run.runId)?.completed).isFalse()
 
-        // DB 시각 정밀도가 마이크로초라 그보다 작은 차이는 같은 시각이다
         assertThat(sweepAt(deadline.plusNanos(1_000))).isEqualTo(1)
         assertThat(
             runs.findById(run.runId)?.rejectionReason,
@@ -105,7 +101,6 @@ class RejectAbandonedTranscriptAnalysisRunsServiceIT(
         assertThat(completionOrders).containsExactly(1L)
     }
 
-    /** 노트 하나에 발화 1번과 그 구간의 접수만 된 run. */
     private fun openRun(): ApplyTranscriptAnalysisRunCommand {
         val f = fixtures.memberWithNote()
         val session = requireNotNull(fixtures.session(f.noteId).id)
@@ -133,10 +128,6 @@ class RejectAbandonedTranscriptAnalysisRunsServiceIT(
     private fun sweepAt(now: Instant): Int =
         RejectAbandonedTranscriptAnalysisRunsService(runs, rejectRun, properties, Clock.fixed(now, ZoneOffset.UTC))()
 
-    /**
-     * 노트 행을 잠근 트랜잭션 뒤에 [first] 를, 그것이 잠금 대기에 들어간 것을 본 뒤 [second] 를 줄 세우고 커밋한다.
-     * [first] 가 먼저 잠금을 얻는다.
-     */
     private fun <A, B> queueBehindNoteLock(
         noteId: String,
         first: () -> A,

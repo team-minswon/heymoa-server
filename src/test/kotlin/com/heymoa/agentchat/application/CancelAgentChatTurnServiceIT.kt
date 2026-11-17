@@ -14,9 +14,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.time.Instant
 
-/**
- * 「중지」는 정산(취소)과 취소 키 하나다. 프레임을 세우는 일은 정산이 하고, 여기는 순서와 멱등만 본다.
- */
 class CancelAgentChatTurnServiceIT(
     private val service: CancelAgentChatTurnService,
     private val startHandler: StartAgentChatTurnHandler,
@@ -38,7 +35,6 @@ class CancelAgentChatTurnServiceIT(
         assertThat(streams.names(turnId)).containsExactly("token", "turn_cancelled")
     }
 
-    /** 답이 막 끝난 순간에 누른 것은 경합이지 오류가 아니다. 취소 키도 안 세운다 — ai 는 이미 끝났다. */
     @Test
     fun `이미 끝난 턴에 눌러도 성공이고 아무것도 안 쓴다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()
@@ -63,7 +59,6 @@ class CancelAgentChatTurnServiceIT(
         assertThat(row.failureCode).isEqualTo(TurnFailureCode.UPSTREAM_ERROR)
     }
 
-    /** 승인 대기가 대화를 잠그는 유일한 탈출구다. */
     @Test
     fun `승인 대기 중인 턴도 취소된다`() {
         val (f, chatId, turnId) = fixtures.liveTurn()

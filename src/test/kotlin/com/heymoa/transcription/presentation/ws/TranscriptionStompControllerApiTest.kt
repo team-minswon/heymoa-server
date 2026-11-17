@@ -23,12 +23,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 
-/**
- * STOMP 엔드포인트 자체를 본다 — handshake 인가, 프로토콜 오류, 비정상 종료.
- *
- * **정상 전사 흐름은 여기 없다.** 그것은 REST 넷과 STOMP를 잇는 흐름이라
- * `TranscriptionAcceptanceTest`가 본다.
- */
 class TranscriptionStompControllerApiTest(
     private val fixtures: Fixtures,
     private val segmentJpaRepository: TranscriptSegmentStore,
@@ -108,7 +102,6 @@ class TranscriptionStompControllerApiTest(
         val outsider = fixtures.memberWithNote()
         val sessionId = createSession(owner.note, accessToken(owner.user))
         connect(sessionId, accessToken(outsider.user), ALLOWED_ORIGIN).use { rejected ->
-            // 남의 워크스페이스 사람은 노트 멤버 검사에서 막힌다 — 세션 소유자 검사 이전이다.
             assertThat(rejected.await("error")["code"].asString()).isEqualTo("SESSION_NOT_CONNECTABLE")
         }
     }
@@ -123,7 +116,6 @@ class TranscriptionStompControllerApiTest(
         connect(sessionId, accessToken(other), ALLOWED_ORIGIN).use { rejected ->
             assertThat(rejected.await("error")["code"].asString()).isEqualTo("NOT_SESSION_OWNER")
         }
-        // 연결 거절만으로 소유자의 READY 세션이 중단되면 이후 정상 연결도 못 한다.
         given().cookie(cookieName(), ownerToken)
             .get("/v1/transcription-sessions/$sessionId")
             .then().statusCode(200)
@@ -205,7 +197,6 @@ class TranscriptionStompControllerApiTest(
         )
         val final = socket.await("final")
 
-        // 끊김 처리가 끝까지 돈 뒤에 본다. 고정 대기는 처리가 그보다 늦으면 아무것도 증명하지 못한다
         LogCapture(TranscriptionStreamHandler::class).use { logs ->
             socket.close()
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)

@@ -25,14 +25,6 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
-/**
- * 독립 fake PG 의 `GET /v1/transactions?date=YYYYMMDD[&lastKey=]`(PG 거래 목록 자리 — 날짜 단위·최신순, `hasMore`·`lastKey` 로
- * 다음 페이지)에 붙는 거래 목록 어댑터(APP-1561, 날짜 단위는 APP-1585). 결제 어댑터 [FakePgBillingProvider] 와 같은 접속 설정·상점을 쓴다.
- *
- * 한 날을 `hasMore=false` 가 올 때까지 넘겨 읽고 그날 전부를 돌려준다. 도중에 못 읽으면(5xx·타임아웃·해석 불가·거절·다음 키 없음·페이지 상한)
- * 읽은 데까지와 까닭을 [TransactionDayResult.Incomplete] 로 준다. 원소 하나라도 필드가 빠졌거나 형식이 다르면 그 페이지를 못 읽은 것으로 본다.
- * 로그에는 결과·페이지 수·건수만 남기고 거래 내용은 남기지 않는다.
- */
 @Component
 @ConditionalOnProperty("billing.fake.enabled", havingValue = "true")
 class FakePgTransactionLister(
@@ -77,7 +69,6 @@ class FakePgTransactionLister(
                 if (!page.hasMore) return@run TransactionDayResult.Complete(read.toList())
                 lastKey = page.lastKey ?: return@run TransactionDayResult.Incomplete(NO_LAST_KEY, read.toList())
             }
-            // 한 날이 이만큼이면 키가 돌고 있다 — 덜 읽음으로 두면 다음 수집이 다시 보고, 계속되면 날짜 놓침 ERROR 가 된다
             TransactionDayResult.Incomplete(PAGE_LIMIT, read.toList())
         }
         log.info(

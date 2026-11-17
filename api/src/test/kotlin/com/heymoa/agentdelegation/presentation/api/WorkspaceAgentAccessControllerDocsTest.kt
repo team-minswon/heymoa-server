@@ -303,7 +303,6 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
             .content(body),
     )
 
-    /** 빠뜨린 요청은 본문에 `allowed` 가 없어 요청 필드를 문서화하지 않는다 — optional 로 적으면 계약에서 선택 필드가 된다. */
     private fun documentError(identifier: String, documentsRequest: Boolean = true) = document(
         identifier = identifier,
         resourceDetails = changeResource().responseSchema(Schema("AppErrorResponse")),

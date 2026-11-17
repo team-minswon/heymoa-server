@@ -24,10 +24,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 결제 지표와 알림용 로그 줄(APP-1575). 카운터는 실제 결과 handler 가 반영한 만큼 오르고, 게이지는 결제 이상 감시가 센 값을 읽는다.
- * 알림이 읽을 줄은 공간·시도·주문으로 묶이고 결제키·빌링키를 싣지 않는다. 결제 완료·환불 완료 줄은 결제 하나에 한 번이고 금액을 싣는다.
- */
 class BillingMetricsIT(
     private val runBillingTickService: RunBillingTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
@@ -100,9 +96,7 @@ class BillingMetricsIT(
                 requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId)).currentPeriod,
             ).end
             assertThat(runBillingRenewalTickService(end)).isEqualTo(1)
-            // 갱신 시도의 실행 시각(갱신 tick 의 시계)보다 뒤로 둔다 — 시계마다 그 자리에서 옮겨지므로 같은 시각을 주면 앞설 수 있다
             runBillingTickService(end + Duration.ofMinutes(1))
-            // 이미 SUCCEEDED 인 시도에 같은 승인이 또 와도(복구·대사 재조회) 줄을 더 남기지 않는다
             applyChargeResultHandler.apply(
                 requireNotNull(paid.attempt.id),
                 paid.attempt.claimGeneration,
@@ -210,7 +204,6 @@ class BillingMetricsIT(
 
     private data class Purchased(val workspaceId: String, val adminId: String, val attempt: PaymentAttempt)
 
-    /** 공간 하나에서 카드를 등록하고 실행 tick 한 번으로 첫 승인을 [script] 대로 반영한다. */
     private fun purchase(script: Charge): Purchased {
         val team = scenario.team()
         pg.nextCharge(script)
@@ -245,7 +238,6 @@ class BillingMetricsIT(
             .contains("orderId=${purchased.attempt.orderId}")
     }
 
-    /** 제품 사건은 알림 줄과 같은 자리·같은 「한 번」 규칙이다. 사람은 결제자이고 속성은 종류·금액·사유뿐이다(카드·주문·거래 id 없음). */
     @Test
     fun `카드 제출·첫 구매 승인·환불·환불 종료가 제품 사건을 하나씩 남기고 같은 승인을 다시 반영해도 늘지 않는다`() {
         val paid = purchase(Charge.APPROVE)
@@ -349,7 +341,6 @@ class BillingMetricsIT(
     private fun eventsOf(paid: Purchased) =
         productEvents.events.filter { it.workspaceId == paid.workspaceId && it.name.name.startsWith("BILLING_") }
 
-    /** 기간 끝에 갱신을 열고 실행 tick 으로 갱신 승인을 보낸다. 갱신 금액을 돌려준다. */
     private fun renewOnce(paid: Purchased): Long {
         val end = requireNotNull(requireNotNull(subscriptions.findByWorkspaceId(paid.workspaceId)).currentPeriod).end
         assertThat(runBillingRenewalTickService(end)).isEqualTo(1)

@@ -38,7 +38,6 @@ class AgentChatStreamWriterIT(
         assertThat(streams.ttlSeconds(turnId)).isBetween(1, AgentChatStreamKeys.TTL.seconds)
     }
 
-    /** `XADD` 는 TTL 을 안 갱신한다(실측). 매번 `EXPIRE` 를 같이 보내야 종료 프레임까지 살아 있다. */
     @Test
     fun `ai 가 쓴 스트림 뒤에 붙여도 TTL 이 다시 걸린다`() {
         val turnId = turnId()
@@ -61,7 +60,6 @@ class AgentChatStreamWriterIT(
         assertThat(streams.cancelTtlSeconds(turnId)).isBetween(1, AgentChatStreamKeys.TTL.seconds)
     }
 
-    /** 알림을 받은 순간 키가 이미 있어야 한다 — 받는 쪽이 키를 다시 볼 때 놓치지 않게 (PRO-72). */
     @Test
     fun `취소 알림은 키를 세운 뒤에 턴 id 와 시각을 싣고 간다`() {
         val received = LinkedBlockingQueue<Pair<Map<*, *>, String?>>()
@@ -80,7 +78,6 @@ class AgentChatStreamWriterIT(
             start()
         }
         try {
-            // 구독은 비동기로 붙는다. 닿을 때까지 다시 보낸다 — 같은 턴의 취소는 여러 번 가도 된다
             val turnId = turnId()
             val deadline = Instant.now().plusSeconds(10)
             var got: Pair<Map<*, *>, String?>? = null

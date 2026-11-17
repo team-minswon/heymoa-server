@@ -15,7 +15,6 @@ class NoteMailDeletionCleanup(
     private val clock: Clock,
 ) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
-        // 새 파일은 노트 접두어로 정리합니다. 예전의 임의 키는 행이 사라지기 전에 아웃박스에 보관합니다.
         val legacyKeys = entityManager.createNativeQuery(
             "SELECT object_key FROM note_share_mails WHERE note_id = :noteId AND object_key NOT LIKE :prefix",
             String::class.java,

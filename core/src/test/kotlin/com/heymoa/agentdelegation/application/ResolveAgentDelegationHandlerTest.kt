@@ -40,7 +40,6 @@ class ResolveAgentDelegationHandlerTest :
             every { delegations.save(any()) } answers { firstArg() }
         }
 
-        // 매 요청을 보내면 위임당 분당 150회라 무료 상한을 넘긴다 — 처음 한 번만 센다(APP-1071)
         it("한 번도 안 쓴 위임의 첫 요청만 사건으로 남긴다") {
             every { delegations.findByIdForUpdate("D1") } returns delegation(lastUsedAt = null)
 

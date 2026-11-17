@@ -45,7 +45,6 @@ data class AgentDelegationResponse(
 
 data class AgentDelegationsResponse(val delegations: List<AgentDelegationResponse>)
 
-/** [token] 원문이 나가는 유일한 응답이다. */
 data class CreatedAgentDelegationResponse(val delegation: AgentDelegationResponse, val token: String) {
     companion object {
         fun from(result: CreatedAgentDelegationResult) =
@@ -53,7 +52,6 @@ data class CreatedAgentDelegationResponse(val delegation: AgentDelegationRespons
     }
 }
 
-/** 본문(인자·결과)은 없다 — 표에도 없다. 어느 도구를 몇 건 돌려줬는지만 나간다. */
 data class AgentDelegationUsageResponse(
     val usageId: String,
     val toolName: String,

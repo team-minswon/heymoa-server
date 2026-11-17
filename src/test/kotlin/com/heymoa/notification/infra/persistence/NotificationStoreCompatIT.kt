@@ -14,7 +14,6 @@ import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 알림 저장소 호환 단계(APP-1332). 롤링 중 옛 인스턴스와 모르는 종류의 행이 함께 있어도 읽기·읽음 처리가 깨지지 않는다. */
 class NotificationStoreCompatIT(
     private val getNotificationsService: GetNotificationsService,
     private val markNotificationReadService: MarkNotificationReadService,
@@ -29,7 +28,6 @@ class NotificationStoreCompatIT(
         val recipientId = requireNotNull(fixtures.user("수신자").id)
         val invitationId = requireNotNull(fixtures.invitation(workspace, inviterId, recipientId).id)
         val notificationId = TestTsid.of("옛 인스턴스 알림")
-        // 옛 판의 INSERT 와 같은 열만 쓴다(payload·dedupe_key 를 모른다)
         jdbc.update(
             "insert into notifications (id, user_id, type, resource_id, created_at, updated_at) " +
                 "values (?, ?, 'WORKSPACE_INVITATION', ?, now(), now())",
@@ -80,7 +78,6 @@ class NotificationStoreCompatIT(
             dedupeKey = dedupeKey,
         )
         notificationRepository.save(withKey(recipientId, key))
-        // 키가 없는 옛 행끼리, 다른 사용자의 같은 키는 충돌하지 않는다
         notificationRepository.save(withKey(recipientId, null))
         notificationRepository.save(withKey(recipientId, null))
         notificationRepository.save(withKey(other, key))

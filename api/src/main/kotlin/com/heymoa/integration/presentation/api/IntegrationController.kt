@@ -91,7 +91,6 @@ class IntegrationController(
             )
         val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider, desktop) }?.value
         val desktopResult = if (desktop) {
-            // 쿠키 nonce 검증 뒤에만 Desktop flow를 소비한다. 임의 콜백으로 정상 흐름을 지울 수 없다.
             runCatching {
                 val decoded = oAuthStateHandler.verify(state, nonce)
                 if (decoded.provider !=
@@ -126,7 +125,6 @@ class IntegrationController(
         val (status, providerName) = outcome.fold(
             onSuccess = { "connected" to it.name },
             onFailure = {
-                // provider 가 보낸 error 문자열과 경로의 provider 원문은 외부 입력이라 싣지 않는다. 알려진 provider 이름만 남긴다.
                 val known = ToolProvider.entries.firstOrNull { p -> p.name.equals(provider, ignoreCase = true) }
                 log.warn(
                     "도구 연동 콜백 실패: provider={}, reason={}, exception={}",
@@ -157,8 +155,6 @@ class IntegrationController(
             .build()
             .toUri()
         val builder = ResponseEntity.status(HttpStatus.FOUND).location(redirect)
-        // state/nonce 검증·소비에 성공한 경우에만 nonce 쿠키를 만료시킨다.
-        // (미인증 콜백이 ?error= 로 진행 중인 남의 nonce 쿠키를 지우지 못하게 한다)
         if (outcome.isSuccess) {
             builder.header(
                 HttpHeaders.SET_COOKIE,
@@ -190,7 +186,6 @@ class IntegrationController(
     private fun parseProvider(raw: String): ToolProvider = runCatching { ToolProvider.valueOf(raw.uppercase()) }
         .getOrElse { throw UnsupportedToolProviderException() }
 
-    // provider별로 쿠키를 분리해 동시 연동(여러 탭/여러 provider)이 서로의 nonce를 덮어쓰지 않게 한다.
     private fun nonceCookieName(provider: String, desktop: Boolean = false): String =
         "${if (desktop) DesktopConnectionPort.PROVIDER_NONCE_COOKIE_PREFIX else NONCE_COOKIE_PREFIX}${provider.uppercase()}"
 

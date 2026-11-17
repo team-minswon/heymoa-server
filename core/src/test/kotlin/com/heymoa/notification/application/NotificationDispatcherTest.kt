@@ -55,7 +55,6 @@ class NotificationDispatcherTest :
                 it.lines("알림 생성 완료")
             }
 
-            // 같은 사용자·종류의 알림이 여럿이어도 어느 행인지 가린다. 수신자는 대상 키로 남긴다
             lines.single() shouldContain "notificationId=$NOTIFICATION_ID"
             lines.single() shouldContain "targetUserId=$USER_ID"
 

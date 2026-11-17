@@ -122,10 +122,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         verify(exactly = 1) { createNoteService(createCommand()) }
     }
 
-    /**
-     * 화면 단위가 워크스페이스인데 엔드포인트가 프로젝트 단위뿐이라, web 이 프로젝트 수만큼
-     * 팬아웃하고 결과를 **서버와 같은 규칙으로 다시 정렬**하고 있었다.
-     */
     @Test
     @WithMockMember
     fun `워크스페이스의 노트 목록을 조회한다`() {
@@ -706,7 +702,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         fieldWithPath("data.hasMore")
             .description("뒤에 더 있는지. limit 을 보내지 않았으면 항상 false")
             .docsField(JsonFieldType.BOOLEAN, example = false),
-        // 마지막 쪽에서는 null 이라 restdocs 검증상 optional 이지만 키는 항상 있으므로 계약은 required 다.
         fieldWithPath("data.nextSortedAt")
             .description("다음 요청의 afterSortedAt. hasMore 가 false 면 null")
             .docsField(
@@ -817,10 +812,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         participants(),
     )
 
-    /**
-     * 시작자와 참여자는 **다른 타입**입니다. 시작자는 언제나 계정이고 참여자만 계정이 없을 수
-     * 있어서, 하나로 두면 시작자 쪽 계약에 `null`일 수 있다는 거짓말이 실립니다.
-     */
     private fun meetingStartedBy() = NoteUserInfo(
         DocsFixtures.MEMBER_ID,
         DocsFixtures.MEMBER_NAME,
@@ -828,7 +819,6 @@ class NoteControllerDocsTest : AbstractDocsTest() {
         NoteDocumentation.PARTICIPANT_IMAGE,
     )
 
-    /** 계정 참여자와 임시 참여자를 함께 둡니다 — 한 배열에 섞이는 것이 이 계약의 요점입니다. */
     private fun participants() = listOf(
         NoteParticipantInfo(
             participantId = DocsFixtures.PARTICIPANT_ID,

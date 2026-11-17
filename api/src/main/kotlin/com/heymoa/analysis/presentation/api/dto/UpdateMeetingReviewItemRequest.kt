@@ -29,7 +29,7 @@ class UpdateMeetingReviewItemRequest(
     private var dueGiven = false
     private var due: LocalDate? = null
 
-    /** 생략은 유지, null 은 해제. Jackson 은 생략과 null 을 못 가르므로 setter 로 받는다. */
+    /** 생략은 유지, null 은 해제입니다. Jackson 은 생략과 null 을 가르지 못해 setter 로 받습니다. */
     @JsonSetter("assignee")
     fun setAssignee(value: AssigneeRequest?) {
         assigneeGiven = true
@@ -50,7 +50,7 @@ class UpdateMeetingReviewItemRequest(
     @AssertTrue(message = "{heymoa.assignee.idOrLabel}")
     fun isAssigneeShapeValid() = assignee?.isShapeValid() != false
 
-    /** Jackson 코틀린 모듈은 `[null]` 원소를 통과시키므로 원소 null 도 여기서 막는다. */
+    /** Jackson 코틀린 모듈은 `[null]` 원소를 통과시키므로 원소 null 도 여기서 막습니다. */
     @JsonIgnore
     @AssertTrue(message = "{heymoa.review.duplicateTarget}")
     @Suppress("SENSELESS_COMPARISON")
@@ -68,7 +68,7 @@ class UpdateMeetingReviewItemRequest(
         projectSelected,
     )
 
-    /** 분석 제안 하나에 대한 선택. 대체 제안은 대상 노드 ID, 할 일 변경 제안은 대상 할 일 ID 로 가리킨다. null 이면 지운다. */
+    /** 분석 제안 하나에 대한 선택. null 이면 지웁니다. */
     data class DecisionRequest(
         val targetId: String,
         @param:JsonProperty(required = true) val decision: MeetingSuggestionDecision?,

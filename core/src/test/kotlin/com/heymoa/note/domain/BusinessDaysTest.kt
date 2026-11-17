@@ -9,7 +9,6 @@ import java.time.LocalTime
 
 class BusinessDaysTest :
     DescribeSpec({
-        // 2026-10-19 가 월요일이다
         fun kst(text: String): Instant = LocalDateTime.parse(text).atZone(SERVICE_ZONE).toInstant()
         val start = LocalTime.of(9, 0)
         val end = LocalTime.of(19, 0)

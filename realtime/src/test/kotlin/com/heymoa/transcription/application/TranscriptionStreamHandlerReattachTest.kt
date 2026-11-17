@@ -28,7 +28,6 @@ import java.util.concurrent.TimeUnit
 
 internal class TranscriptionStreamHandlerReattachTest :
     TranscriptionStreamHandlerSpec({
-        // Q8 lab 20260926T094944Z. 와이파이 먹통이면 소켓이 하트비트로 끊길 때까지 부착이 남아 리스를 42초 더 밀었다
         describe("리스는 들어온 조각으로 민다") {
             class LeaseProbe(val fixture: Fixture, val clock: MutableClock) {
                 @Volatile
@@ -39,7 +38,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                     fixture.handler.renewLeases()
                 }
 
-                /** D-10 의 「녹음 중」에서 리스 절반. 식었으면 남이 회의를 끝낼 수 있다. */
                 fun meetingEndAllowed() = clock.instant().isAfter(leaseUntil)
             }
 
@@ -68,7 +66,6 @@ internal class TranscriptionStreamHandlerReattachTest :
 
                 verify(exactly = 2) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
                 probe.meetingEndAllowed() shouldBe true
-                // 떼지는 않는다. 떼는 건 하트비트·detach 의 몫이다
                 sink.closed shouldBe false
             }
 
@@ -82,12 +79,10 @@ internal class TranscriptionStreamHandlerReattachTest :
                 probe.fixture.frame(1)
                 probe.tick(1)
 
-                // 다시 온 첫 조각이 한 번(주인 확인), 리스 주기가 한 번
                 verify(timeout = 1_000, exactly = 2) { probe.fixture.lifecycle.renewLease(sessionId, 1) }
                 probe.meetingEndAllowed() shouldBe false
             }
 
-            // D-10. stop 은 조각 없이 최대 20초 돈다. 그동안 식으면 마지막 발화가 거절된다
             it("stop 이 도는 동안은 조각이 없어도 민다") {
                 val probe = leaseProbe()
                 val finishing = CountDownLatch(1)
@@ -132,8 +127,6 @@ internal class TranscriptionStreamHandlerReattachTest :
             }
         }
 
-        // docker p51final2 drop-final2. 조용한 망 끊김 동안 회의가 끝났고, 망이 풀리자 밀린 조각이 업체로 가 발화 9건이
-        // 「종료된 세션의 발화 거절」 ERROR 로 버려졌다
         describe("쉬던 부착에 조각이 다시 오면") {
             class Idle(val fixture: Fixture, val sink: RecordingSink)
 
@@ -192,7 +185,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                     .forEach { key -> withClue(lines) { lines.single().contains(key) shouldBe true } }
             }
 
-            // p51final3 meeting-end-while-cut-drop. 다 저장했는데 「다 저장하지 못했습니다」 ERROR 가 #alert 로 갔다
             it("닫힌 세션을 알고 끊을 때 받은 것을 다 저장했으면 ERROR 없이 INFO 한 줄만 남긴다") {
                 val idle = idleAttachment()
                 val fixture = idle.fixture
@@ -213,8 +205,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                     TranscriptionStreamEvent.Reason.MEETING_ENDED
             }
 
-            // CI #263: 확인 스레드가 쉬다 온 조각이 S3 줄에 서기 전에 접어 ackedThroughSeq=0 으로 거짓 ERROR 를 냈다.
-            // 쉬다 온 뒤 조각은 닫힌 세션 몫이다. 빈칸이 있어 못 올린 것도 유실로 세지 않는다
             it("쉬다 온 뒤 받은 조각은 저장 여부를 따지지 않는다") {
                 val idle = idleAttachment()
                 val fixture = idle.fixture
@@ -283,8 +273,6 @@ internal class TranscriptionStreamHandlerReattachTest :
             }
         }
 
-        // Q10 lab 20260926T100707Z. 망 전환 뒤 옛 갈래가 finish 로 마무리한 소리를 새 갈래가 다시 받아 적어 같은 말이
-        // 두 번 저장됐다
         describe("같은 서버에 다시 붙으면") {
             class Streams(val fixture: Fixture) {
                 val old = fixture.connection
@@ -313,11 +301,9 @@ internal class TranscriptionStreamHandlerReattachTest :
                     { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
-                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적히고, 갈래는 그다음에 답 없는 소리를 잰다
                 verify(timeout = 1_000, exactly = 5) { streams.old.unansweredAudioBytes() }
 
                 streams.reattach()
-                // 브라우저는 ACK 못 받은 것을 다시 보낸다. 가장 새 것이 먼저, 밀린 것이 뒤에
                 listOf(3, 4, 5, 6, 0, 1, 2).forEach { fixture.frame(it, "socket-2") }
                 fixture.handler.renewLeases()
 
@@ -328,7 +314,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                 fixture.gaps.filter { it.kind == TranscriptGap.Kind.NOT_SENT } shouldBe emptyList()
             }
 
-            // 새 부착을 만든 뒤에도 옛 갈래는 finish 로 줄에 남은 것을 마저 보낸다
             it("새 부착이 붙은 뒤 옛 갈래가 마저 보낸 번호도 새 갈래로 안 보낸다") {
                 val fixture = fixture()
                 val streams = Streams(fixture)
@@ -349,7 +334,6 @@ internal class TranscriptionStreamHandlerReattachTest :
 
                 streams.reattach()
                 release.countDown()
-                // finish 는 줄을 비운 뒤라 4 가 적힌 뒤다
                 verify(timeout = 3_000) { streams.old.finish() }
                 listOf(3, 4, 5, 6).forEach { fixture.frame(it, "socket-2") }
                 fixture.handler.renewLeases()
@@ -368,7 +352,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                 every { streams.old.answeredAudioBytes() } returns 0
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
-                // 보낸 번호는 sendAudio 가 돌아온 뒤에 적히고, 갈래는 그다음에 답 없는 소리를 잰다
                 verify(timeout = 1_000, exactly = 5) { streams.old.unansweredAudioBytes() }
 
                 streams.reattach()
@@ -383,9 +366,7 @@ internal class TranscriptionStreamHandlerReattachTest :
             }
         }
 
-        // D-11. close() 는 걸친 문장을 버린다. 끊긴 부착도 업체의 마지막 답을 3초까지 기다린다
         describe("끊기거나 밀려난 부착의 업체 갈래는") {
-            /** 업체가 finish 에 [answer] 가 열린 뒤에 답한다. */
             fun Fixture.finishAnswersAfter(answer: CountDownLatch, text: String) {
                 every { connection.finish() } answers {
                     Thread.ofVirtual().start {
@@ -425,7 +406,6 @@ internal class TranscriptionStreamHandlerReattachTest :
                 }
             }
 
-            // 운영은 3초다. 업체 마무리 대기(finalDrainTimeout)를 그보다 길게 둬야 이 상한이 닫는 것을 본다
             it("업체가 finish 에 끝내 답하지 않으면 마무리 상한에 닫는다") {
                 val fixture = fixture(
                     waits = periodsShortened.copy(providerFinish = Duration.ofMillis(300)),
@@ -438,7 +418,6 @@ internal class TranscriptionStreamHandlerReattachTest :
 
                 fixture.handler.detach(sessionId, "socket-1")
 
-                // 업체 마무리 대기(30초)가 아니라 마무리 상한에서 닫는다
                 verify(timeout = 1_000) { fixture.connection.finish() }
                 verify(timeout = 1_500) { fixture.connection.close() }
             }

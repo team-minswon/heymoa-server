@@ -21,7 +21,6 @@ class DesktopAuthCompletionPageTest {
         assertTrue(response.contentAsString.contains("<html lang=\"ko\">"))
         assertTrue(response.contentAsString.contains("state=state&amp;code=one-use"))
         assertTrue(response.contentAsString.contains("history.replaceState"))
-        // 앱을 연 뒤 일회용 code 가 든 href 를 DOM 에서 지운다.
         assertTrue(response.contentAsString.contains("link.removeAttribute(\"href\")"))
     }
 

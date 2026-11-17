@@ -4,7 +4,6 @@ import com.heymoa.proposal.application.dto.ProposalCitationRowProjection
 import com.heymoa.shared.domain.CitationRole
 import com.querydsl.core.annotations.QueryProjection
 
-/** Querydsl 이 읽는 행이다. `@QueryProjection` 은 영속 모듈에만 있고 포트에는 [ProposalCitationRowProjection] 으로 나간다. */
 data class ProposalCitationRow @QueryProjection constructor(
     val proposalId: String,
     val revision: Long,

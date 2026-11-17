@@ -14,7 +14,6 @@ import java.time.ZoneOffset
 
 class TranscriptionSocketRegistryTest :
     DescribeSpec({
-        // 재부착 체감 시간의 서버 몫은 소켓이 열린 때부터다. STOMP connect 가 온 때부터 재면 CONNECT 왕복이 빠진다
         it("소켓이 열린 시각을 닫힐 때까지 들고 있는다") {
             val opened = Instant.parse("2026-09-27T08:00:00Z")
             val registry = TranscriptionSocketRegistry(Clock.fixed(opened, ZoneOffset.UTC))

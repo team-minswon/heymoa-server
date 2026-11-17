@@ -11,7 +11,6 @@ import com.heymoa.note.application.dto.AgendaHeaderProjection
 import com.heymoa.note.domain.Agenda
 import org.springframework.stereotype.Component
 
-/** SUMMARY 연결이 있으면 빈 목록도 정본입니다. 그 칸이 없는 옛 결과만 RELATIONS 연결로 읽습니다. */
 @Component
 class ReadMeetingAgendaLinksHandler(
     private val meetings: EndedMeetingQueryDao,
@@ -31,7 +30,6 @@ class ReadMeetingAgendaLinksHandler(
         return read(ended, relationSources)
     }
 
-    /** 프로젝트 연결 조회가 이미 읽은 RELATIONS를 재사용합니다. */
     fun read(
         ended: List<EndedMeeting>,
         relationSources: Map<String, Source>,
@@ -42,7 +40,6 @@ class ReadMeetingAgendaLinksHandler(
         return resolve(ended, relationSources, sourceNoteIds, callbacks)
     }
 
-    /** 삭제 후 새 RELATIONS 성공이 대체한 source는 그 결과만 읽어 이전 SUMMARY를 되살리지 않습니다. */
     fun readRelations(ended: List<EndedMeeting>, relationSources: Map<String, Source>): List<Link> =
         resolve(ended, relationSources, relationSources.keys, emptyMap())
 
@@ -80,7 +77,6 @@ class ReadMeetingAgendaLinksHandler(
         }
     }
 
-    /** 선택한 안건만으로 정본과 같은 ref·시간·순서 규칙을 적용합니다. */
     fun resolveLink(
         meetings: List<EndedMeetingHeader>,
         agendas: Map<String, List<AgendaHeaderProjection>>,

@@ -13,10 +13,6 @@ import org.springframework.transaction.support.AbstractPlatformTransactionManage
 import org.springframework.transaction.support.DefaultTransactionStatus
 import org.springframework.transaction.support.TransactionTemplate
 
-/**
- * 「커밋된 뒤에만 깨운다」를 애너테이션이 아니라 **실제 트랜잭션 경계**로 확인한다.
- * DB 도 스프링 부트 컨텍스트도 없다 -- 무동작 트랜잭션 관리자가 커밋·롤백 동기화만 흉내 낸다.
- */
 class DiarizationAssemblyKickTransactionTest {
     @Configuration
     @EnableTransactionManagement
@@ -55,7 +51,6 @@ class DiarizationAssemblyKickTransactionTest {
 
         template.executeWithoutResult {
             context.publishEvent(event)
-            // 커밋 전에는 조립기가 아직 안 보이는 행을 집으러 간다
             assertThat(executor.pending).isEmpty()
         }
 

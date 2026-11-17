@@ -2,10 +2,6 @@ package com.heymoa.analysis.application.dto
 
 import com.heymoa.shared.domain.ProposalKind
 
-/**
- * SUMMARY 결과. 명제를 주제 클러스터로 묶은 골격과 그 위의 서술이고, 클러스터와 문단은 `ordinal` 로 짝이 맞는다.
- * 명제 참조와 같은 실행 RELATIONS 결과의 관계 키만 담고, 인용 발화는 없다.
- */
 data class MeetingSummaryResult(
     val clusters: List<Cluster>,
     val headline: Headline?,
@@ -18,7 +14,6 @@ data class MeetingSummaryResult(
     override val citations: Set<String>
         get() = emptySet()
 
-    /** 클러스터와 문장이 가리키는 관계. 같은 callback 의 RELATIONS 결과에 있어야 한다. */
     val relationKeys: Set<MeetingRelationKey>
         get() = (clusters.flatMap { it.relations } + paragraphs.flatMap { p -> p.sentences.flatMap { it.relations } })
             .toSet()

@@ -16,7 +16,6 @@ import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 관계 사건의 JPA 매핑이다. 덧붙이기만 해서 `reflect` 가 없고, id 는 DB 시퀀스(IDENTITY)다. */
 @Entity
 @Table(name = "relation_events")
 class RelationEventEntity private constructor(

@@ -59,8 +59,6 @@ class AuthController(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createAccessTokenCookie(result.accessToken).toString(),
         )
-        // 값은 그대로, Max-Age 만 남은 수명으로 민다. 이 응답이 브라우저에 닿지 않아도
-        // 브라우저가 든 쿠키는 여전히 이 세션이다 (APP-624).
         servletResponse.addHeader(
             HttpHeaders.SET_COOKIE,
             authCookieWriter.createRefreshTokenCookie(

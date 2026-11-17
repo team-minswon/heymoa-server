@@ -4,7 +4,6 @@ import com.heymoa.billing.application.dto.BillingPaymentDetail
 import com.heymoa.billing.domain.PaymentAttempt
 import org.springframework.stereotype.Component
 
-/** 승인 시도 하나를 결제 상세로 옮긴다. 공간 결제 상세와 내 결제 내역이 같은 모양을 쓴다. */
 @Component
 class BillingPaymentViewHandler(
     private val subscriptions: SubscriptionRepository,

@@ -32,5 +32,4 @@ data class ProjectTaskResponse(
     }
 }
 
-/** 지금 판을 외부 에이전트가 썼다는 표시. 화면이 할 일 행에 「에이전트 · 연결 이름」으로 보인다(APP-1369). */
 data class ExternalAgentChangeResponse(val connectionName: String?, val changedAt: Instant)

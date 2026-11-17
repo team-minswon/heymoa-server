@@ -12,7 +12,6 @@ import jakarta.persistence.Id
 import jakarta.persistence.Table
 import jakarta.persistence.UniqueConstraint
 
-/** 외부 로그인 계정의 JPA 매핑이다. 만든 뒤 바뀌는 열이 없다. */
 @Entity
 @Table(
     name = "accounts",

@@ -26,7 +26,6 @@ internal object OpenApiSchemaBuilders {
         putArray("enum").also { enum -> values.forEach(enum::add) }
     }
 
-    /** 문서 어디에서든 `#/components/schemas/…` 로 가리키는 이름들. */
     fun referencedSchemaNames(root: JsonNode): Set<String> {
         val names = mutableSetOf<String>()
 

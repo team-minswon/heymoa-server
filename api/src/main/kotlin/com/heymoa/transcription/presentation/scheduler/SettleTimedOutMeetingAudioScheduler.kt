@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component
 import java.time.Clock
 import java.time.Duration
 
-/** 종료된 스트림의 마지막 오디오 봉인이 누락되면 2분 뒤 후속 분석을 재개한다. */
 @Component
 class SettleTimedOutMeetingAudioScheduler(
     private val sessions: TranscriptionSessionRepository,
@@ -19,7 +18,6 @@ class SettleTimedOutMeetingAudioScheduler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 1분 주기라 같은 실패가 이어지면 하루 1,440줄이다. 유형이 바뀔 때만 적는다. 다음 주기에 다시 집으므로 WARN 이다. */
     @Volatile
     private var lastFailure: String? = null
 

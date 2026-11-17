@@ -543,7 +543,6 @@ class WorkspaceControllerDocsTest : AbstractDocsTest() {
             ),
     )
 
-    /** 생성 응답에는 없다 — 새 워크스페이스는 늘 켜짐이다. */
     private fun agentAccessAllowedField(prefix: String): FieldDescriptor = fieldWithPath("$prefix.agentAccessAllowed")
         .description(
             "외부 에이전트 연결 허용 여부. false 면 ADMIN 이 꺼서 이 워크스페이스로 개인 토큰 발급·OAuth 허락이 " +

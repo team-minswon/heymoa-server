@@ -8,7 +8,6 @@ import org.springframework.stereotype.Component
 import java.security.SecureRandom
 import java.util.Base64
 
-/** OAuth 연동 state 발급·검증을 담당하는 재사용 컴포넌트. start/complete 서비스가 공유한다. */
 @Component
 class OAuthStateHandler(private val stateCodec: OAuthStatePort) {
     private val random = SecureRandom()

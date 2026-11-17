@@ -4,13 +4,6 @@ import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 import java.time.LocalDate
 
-/**
- * 검토본 안의 항목 한 행. 검토 항목([MeetingReviewItem])의 값에, 확정이 붙이는 할 일 연결과 노드 종료 시각을 더한 모양이다.
- *
- * 순수 도메인 모델이다 — JPA 를 모른다. 매핑은 영속 모듈의 `MeetingReviewItemEntity` 가 한다(APP-983). 변경 감지로 저장되지
- * 않는다 — 검토본 안에서 바꾼 것은 [MeetingReview] 를 `save` 할 때, 노드로서 [end] 한 것은 `ProjectKnowledgeRepository.saveNode` 로
- * 저장한다. 두 저장은 겹치는 열이 없다(검토본 저장은 종료 열을 쓰지 않는다).
- */
 class MeetingReviewItemRecord private constructor(
     val itemId: String,
     val kind: ProposalKind,
@@ -62,14 +55,12 @@ class MeetingReviewItemRecord private constructor(
     var due: LocalDate? = due
         private set
 
-    /** 확정이 이 할 일 항목을 승격한 할 일과 그 판. */
     var taskId: String? = taskId
         private set
 
     var taskRevision: Long? = taskRevision
         private set
 
-    /** 지식 노드의 현재성이 끝난 시각. 동결 뒤에도 바뀔 수 있는 값은 이것과 [endedByApprovalId] 뿐이다. */
     var endedAt: Instant? = endedAt
         private set
 
@@ -81,7 +72,6 @@ class MeetingReviewItemRecord private constructor(
         this.taskRevision = taskRevision
     }
 
-    /** 이미 끝난 노드는 처음 끝낸 확정을 유지한다. */
     fun end(at: Instant, approvalId: String) {
         if (endedAt != null) return
         endedAt = at
@@ -126,7 +116,6 @@ class MeetingReviewItemRecord private constructor(
     companion object {
         fun of(item: MeetingReviewItem) = restore(item, null, null, null, null)
 
-        /** 저장된 행에서 되살린다. 영속 모듈의 매핑만 부른다. */
         fun restore(
             item: MeetingReviewItem,
             taskId: String?,

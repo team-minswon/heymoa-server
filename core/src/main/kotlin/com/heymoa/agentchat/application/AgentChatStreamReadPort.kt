@@ -2,7 +2,7 @@ package com.heymoa.agentchat.application
 
 import com.heymoa.agentchat.application.dto.StreamFrame
 
-/** 턴 스트림을 읽는다. Redis 예외는 그대로 올린다. 구현은 infra/redis 의 `AgentChatStreamReader` 다. */
+/** Redis 예외는 그대로 올립니다. 부르는 쪽이 자기 실패 모드로 접습니다. */
 interface AgentChatStreamReadPort {
     fun range(turnId: String, after: String?, count: Int = DEFAULT_COUNT): List<StreamFrame>
 

@@ -6,16 +6,8 @@ import com.heymoa.analysis.domain.ReviewOriginalProposalRef
 import com.heymoa.note.application.NoteRepository
 import org.springframework.stereotype.Component
 
-/**
- * 대체 제안이 끝내자고 가리킨 노드의 내용과 출처를 읽습니다. 제안 계산([MeetingReviewSuggestionHandler])과 떼어 둬서 이 조회의
- * 실패가 선택 검증과 확정으로 번지지 않습니다.
- */
 @Component
 class ReplacementTargetHandler(private val notes: NoteRepository, private val knowledge: ProjectKnowledgeReader) {
-    /**
-     * 대상 노드 ID 로 찾은 내용과 출처입니다. 수신이 대상을 이 프로젝트의 노드로 확인했습니다.
-     * 원본 회의를 삭제해도 승계된 노드는 프로젝트에 남으며 출처 회의만 비어 있습니다.
-     */
     fun targets(noteId: String, suggestions: Collection<MeetingReviewSuggestions>): Map<String, KnowledgeNodeOrigin> {
         val ids = suggestions.flatMap { suggested -> suggested.replacements.map { it.target.itemId } }.toSet()
         if (ids.isEmpty()) return emptyMap()
@@ -25,10 +17,6 @@ class ReplacementTargetHandler(private val notes: NoteRepository, private val kn
         return found
     }
 
-    /**
-     * 할 일 변경 제안이 가리킨 할 일마다, 그 할 일을 만든 검토 항목의 원래 명제입니다. 웹이 회의 간 연결(명제 기준)과 같은 지난 항목을
-     * 가리키는 카드를 맞춰 보는 데 씁니다. 사람이 더한 항목이나 공개 경로로 만든 할 일은 원래 명제가 없어 빠집니다.
-     */
     fun taskOrigins(
         noteId: String,
         suggestions: Collection<MeetingReviewSuggestions>,

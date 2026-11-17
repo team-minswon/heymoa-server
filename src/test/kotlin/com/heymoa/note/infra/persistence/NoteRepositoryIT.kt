@@ -65,7 +65,6 @@ class NoteRepositoryIT(
         }
     }
 
-    // 도메인 모델은 영속 컨텍스트에 붙어 있지 않아, save 를 부르지 않으면 변경이 어디에도 반영되지 않는다
     @Test
     fun `바꾼 모델은 저장해야 반영된다`() {
         val id = requireNotNull(fixtures.note(fixtures.project(fixtures.workspace())).id)
@@ -88,7 +87,7 @@ class NoteRepositoryIT(
         val loaded = requireNotNull(noteRepository.findById(id))
         loaded.updateTitle("바뀐 회의")
 
-        // 되읽기(refresh)는 트랜잭션 안에서만 된다 — 회의 종료가 부르는 자리와 같다
+        // 되읽기(refresh)는 트랜잭션 안에서만 됩니다
         val refreshed = requireNotNull(tx.execute { noteRepository.saveAndRefresh(loaded) })
 
         assertThat(refreshed.updatedAt).isEqualTo(refreshed.updatedAt?.truncatedTo(ChronoUnit.MICROS))

@@ -16,7 +16,6 @@ import org.springframework.restdocs.request.ParameterDescriptor
 import org.springframework.restdocs.request.RequestDocumentation.parameterWithName
 import java.time.Instant
 
-/** 회의 간 연결 응답의 문서 필드와 예시. 공개·내부 경로가 같은 모양을 쓴다. */
 internal object ProjectMeetingLinkDocs {
     private const val EARLIER = "0K9GVJT2C4N01"
     private const val LATER = DocsFixtures.NOTE_ID

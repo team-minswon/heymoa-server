@@ -75,7 +75,6 @@ class OAuth2LoginServiceIT(
 
     @Test
     fun `외부 계정 저장이 실패하면 가입 전체를 롤백하고 로그인 성공 로그를 남기지 않는다`() {
-        // Google sub의 최대 길이를 넘겨 실제 DB 실패를 유도합니다. 세션의 브라우저 정보는 길이로 실패하면 안 됩니다.
         val command = command().copy(providerAccountId = "a".repeat(256))
 
         LogCapture(IssueSessionHandler::class).use { capture ->

@@ -13,7 +13,6 @@ class GetProjectTaskRevisionsService(
     private val projects: ProjectRepository,
     private val tasks: ProjectTaskQueryDao,
 ) {
-    /** 할 일은 만들 때 판 1 이력을 남기므로, 이력이 없으면 이 프로젝트에 그 할 일이 없는 것입니다. */
     @Transactional(readOnly = true)
     operator fun invoke(
         userId: String,

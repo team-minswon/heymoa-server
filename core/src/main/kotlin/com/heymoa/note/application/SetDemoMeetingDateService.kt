@@ -13,7 +13,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-/** 내부 토큰에 더해 허용 공간과 그 공간의 관리자까지 확인합니다. 시작과 같은 note 잠금에서 고정합니다. */
 @Service
 class SetDemoMeetingDateService(
     private val access: NoteAccessHandler,

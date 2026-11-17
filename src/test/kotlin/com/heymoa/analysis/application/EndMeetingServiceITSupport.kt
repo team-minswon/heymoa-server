@@ -43,9 +43,6 @@ import org.springframework.test.context.event.RecordApplicationEvents
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 
-/**
- * 회의 종료 통합 시험이 나눠 쓰는 뼈대(종료·봉인·정산 시험). 빈과 준비 도우미를 한 곳에 둔다.
- */
 @RecordApplicationEvents
 abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
     @Autowired
@@ -236,10 +233,6 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         assertThat(applicationEvents.stream(NoteRecordingStoppedEvent::class.java)).isEmpty()
     }
 
-    /**
-     * 녹음 중 종료가 세션을 `MEETING_ENDED` 로 닫던 때 남은 상태. 이제 종료가 이 상태를 만들지
-     * 않지만, 배포 전에 닫힌 세션은 스트림 봉인이나 정산을 여전히 기다린다.
-     */
     protected fun endedWhileRecordingBeforeApp694(fixture: MemberWithNote): String {
         val session = startRecording(fixture)
         session.interrupt(TranscriptionSessionEndReason.MEETING_ENDED, clock.instant())
@@ -264,7 +257,7 @@ abstract class EndMeetingServiceITBase : AbstractIntegrationTest() {
         noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow()
 }
 
-/** 테스트 컨텍스트는 적재가 꺼져 있다. S3 만 가짜로 두고 나머지는 진짜 빈으로 조립한다 — `@MockkBean` 은 컨텍스트를 가른다. */
+/** S3 만 가짜로 두고 나머지는 진짜 빈으로 조립합니다. `@MockkBean` 은 컨텍스트를 가릅니다. */
 internal class InMemoryAudioObjectStore : AudioObjectStore {
     private val objects = mutableMapOf<String, Pair<Long, Map<String, String>>>()
     override val enabled = true

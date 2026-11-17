@@ -19,7 +19,6 @@ class BillingPaymentEmailContentsTest :
         val completed = PaymentCompletedEmailContent(engine)
         val refunded = PaymentRefundedEmailContent(engine)
         val notApproved = PaymentNotApprovedEmailContent(engine)
-        // KST 11월 13일(금) 오후 4시 20분
         val paidAt = Instant.parse("2026-11-13T07:20:00Z")
         val billingUrl = "https://heymoa.app/settings/payments?utm_source=heymoa"
         fun paid(

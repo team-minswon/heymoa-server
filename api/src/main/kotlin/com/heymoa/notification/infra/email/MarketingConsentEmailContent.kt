@@ -11,11 +11,6 @@ import com.heymoa.shared.infra.email.MailLayout
 import org.springframework.stereotype.Component
 import org.thymeleaf.spring6.SpringTemplateEngine
 
-/**
- * 광고성 정보 수신 동의·철회 확인(APP-1392)의 제목·본문. 무엇에 동의·거부했는지, 일시, 바꾸는 곳을 싣는다. 광고가 아니라 `(광고)` 를
- * 붙이지 않고 필수 메일 푸터다. 버튼은 설정 > 알림을 연다.
- * 문구는 메일 언어마다 한 벌이다([Text], APP-1509).
- */
 @Component
 class MarketingConsentEmailContent(private val templateEngine: SpringTemplateEngine) : EmailContent {
     override val kind = MailKind.MARKETING_CONSENT_CHANGED
@@ -65,7 +60,6 @@ class MarketingConsentEmailContent(private val templateEngine: SpringTemplateEng
     private fun result(email: MarketingConsentEmail) =
         text(email.language).let { if (email.agreed) it.agreed else it.refused }
 
-    /** 동의 확인 문구 한 벌. */
     class Text(
         val title: String,
         val agreedHeading: String,

@@ -7,10 +7,6 @@ import jakarta.validation.ConstraintValidatorContext
 import jakarta.validation.Payload
 import kotlin.reflect.KClass
 
-/**
- * 에이전트 일괄 쓰기의 항목 목록. 하나 이상이고 [AgentBatchWriteProperties.maxItems] 이하입니다. 상한은 설정 한 곳에 두므로
- * 표준 `@Size` 로는 못 쓰고, 검증기가 설정을 주입받습니다(Spring 이 검증기를 빈처럼 만듭니다).
- */
 @Target(AnnotationTarget.FIELD)
 @Retention(AnnotationRetention.RUNTIME)
 @Constraint(validatedBy = [AgentBatchItemsValidator::class])

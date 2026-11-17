@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
-/** ai 는 대상마다 병렬로 불려 도착 순서가 정해지지 않으므로 경로로 답을 고른다. 답이 없는 경로는 503 이다. */
 class SearchToolsApiTest(
     private val createAgentDelegationService: CreateAgentDelegationService,
     private val revokeAgentDelegationService: RevokeAgentDelegationService,
@@ -45,7 +44,6 @@ class SearchToolsApiTest(
         }
     }
 
-    /** 같은 항목이 읽기 도구와 검색에서 같은 모양이어야 에이전트가 둘을 잇는다. */
     @Test
     fun `대상마다 묶어 내고 지식과 회의록 항목은 읽기 도구와 같은 모양이다`() {
         val f = fixtures.memberWithNote(title = "결제 회의")
@@ -104,7 +102,6 @@ class SearchToolsApiTest(
         assertThat(item.at("/meetingId").asString()).isEqualTo(f.noteId)
         assertThat(item.has("recordItemId")).isFalse()
         assertThat(item.at("/evidence/0/atMs").asLong()).isZero()
-        // 픽스처의 인용 발화 원문은 명제 결과에 실리지 않는다
         assertThat(item.toString()).doesNotContain("발언")
     }
 

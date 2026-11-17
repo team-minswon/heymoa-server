@@ -10,7 +10,6 @@ import java.time.LocalTime
 
 class OnboardingMailTimingTest :
     DescribeSpec({
-        // 2026-11-09 가 월요일이다
         fun kst(text: String): Instant = LocalDateTime.parse(text).atZone(SERVICE_ZONE).toInstant()
         val delay = Duration.ofHours(6)
         val time = LocalTime.of(8, 30)

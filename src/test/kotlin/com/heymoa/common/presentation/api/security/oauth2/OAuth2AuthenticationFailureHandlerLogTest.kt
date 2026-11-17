@@ -15,7 +15,6 @@ import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2Error
 
-/** 공급자 응답이 예외 메시지·cause 에 실려 와도 로그에 안 나온다. 두 갈래가 한 형태다(APP-861). */
 class OAuth2AuthenticationFailureHandlerLogTest :
     DescribeSpec({
         val authProperties = mockk<AuthProperties>(relaxed = true)

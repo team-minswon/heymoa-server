@@ -12,10 +12,6 @@ import com.heymoa.proposal.domain.operation.ProposalDraft
 import com.heymoa.shared.domain.CitationRole
 import com.heymoa.shared.domain.ProposalStatus
 
-/**
- * 반영 요청이 원장에 들어가도 되는지. DB 를 보지 않는다 — 대상의 현재 판([heads])과 인용 줄의 번호([sequences])는 부르는 쪽이
- * 잠근 뒤 찾아 넘긴다. 어긋나면 [TranscriptAnalysisApplyInvalidException] 을 던진다.
- */
 class TranscriptAnalysisApplyValidation(private val metadataMaxBytes: Long) {
     fun validate(
         command: ApplyTranscriptAnalysisRunCommand,

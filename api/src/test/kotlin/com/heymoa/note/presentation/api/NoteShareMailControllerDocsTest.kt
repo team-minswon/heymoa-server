@@ -156,7 +156,6 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 받는 사람 셋 — 보냄, SES 가 거절해 실패, 아직 대기 중. */
     private fun sampleResult() = NoteShareMailResult(
         mailId = MAIL_ID,
         requestedAt = DocsFixtures.OCCURRED_AT,

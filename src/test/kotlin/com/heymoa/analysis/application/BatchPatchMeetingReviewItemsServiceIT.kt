@@ -14,7 +14,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-/** 에이전트의 검토 항목 일괄 수정이 저장되는지(판)만 봅니다. 응답·덮어쓰기·거절 코드는 ApiTest 가 봅니다. */
 class BatchPatchMeetingReviewItemsServiceIT(
     private val batch: BatchPatchMeetingReviewItemsService,
     private val add: AddMeetingReviewItemService,
@@ -34,7 +33,6 @@ class BatchPatchMeetingReviewItemsServiceIT(
         val patched =
             batch(f.userId, f.noteId, listOf(contentPatch(f, first, "처음 내용"), contentPatch(f, second, "둘째 내용")))
 
-        // 같은 잠근 인스턴스를 이어 바꿔 저장했으므로 판은 항목마다 하나씩 오릅니다
         assertThat(stored(f).revision).isEqualTo(before + 2).isEqualTo(patched.last().result.revision)
     }
 

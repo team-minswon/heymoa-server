@@ -14,21 +14,6 @@ import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * **에이전트 대화를 지우는 길은 이것 하나다(APP-1409·1415).** 직접 삭제([DeleteAgentChatService]), 노트 삭제
- * ([AgentChatNoteDeletionCleanup]), 프로젝트 삭제, 나가기·추방·탈퇴 중 나가기([DeleteAgentChatsOnMembershipEnded]), 워크스페이스 삭제의 마지막
- * 걸음과 탈퇴 정리([AgentChatPurgePort])가 모두 여기를 지난다. 무엇을 고르는지는 [AgentChatDeletionTarget] 이 정한다.
- *
- * 부르는 쪽 트랜잭션에서 대화 행을 id 순으로 `FOR UPDATE` 로 잠가 읽고 지운다. 메시지·턴·승인·승인 실행 기록은 FK CASCADE 로
- * 함께 사라지고, ai 의 체크포인트는 같은 트랜잭션의 `CHAT_DELETED` 아웃박스가 지운다(ai 소비는 멱등). 대화 행에 자식을 쓰는 길(턴
- * 생성·정산·승인 claim·되돌리기)은 모두 대화 행을 `FOR KEY SHARE` 로 먼저 잡으므로, 삭제 뒤에 줄 선 쪽은 「대화 없음」을 받고
- * 아무것도 쓰지 않는다.
- *
- * 지우는 것은 개인 대화뿐이다. 대화에서 승인해 만든 팀 기록(할 일·검토·지식, 외부 도구로 보낸 것)은 대화 행을 가리키지 않아 남고,
- * 누가 바꿨는지는 그 기록이 사용자 id 로 갖는다.
- *
- * 도는 턴이 있으면 커밋 뒤에 취소 키를 건다. ai 의 펜스가 다음 체크포인트 쓰기에서 막지만, 그 전에 모델 호출을 멈춰 자리를 돌려준다.
- */
 @Component
 class AgentChatDeletionHandler(
     private val agentChatRepository: AgentChatRepository,
@@ -40,7 +25,6 @@ class AgentChatDeletionHandler(
 ) : AgentChatPurgePort {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 지운 대화를 돌려준다. 고를 것이 없으면(이미 지웠으면) 빈 목록이고 아무것도 쓰지 않는다. */
     @Transactional(propagation = Propagation.MANDATORY)
     fun delete(target: AgentChatDeletionTarget): List<AgentChat> {
         val chats = agentChatRepository.lockForDeletion(target)

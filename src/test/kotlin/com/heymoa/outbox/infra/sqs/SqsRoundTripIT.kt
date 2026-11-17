@@ -28,13 +28,6 @@ import java.time.Duration
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 실제 소켓으로 SQS 왕복을 본다. DB 가 필요 없으므로 기반 클래스 없이 `IT` 다.
- *
- * **목으로는 못 보는 것만 여기 둔다** -- 봉투가 직렬화를 건너 그대로 돌아오나, 실패했을 때
- * 정말로 안 지워지고 다시 오나. 소비자를 고르는 분기는
- * [com.heymoa.outbox.presentation.consumer.SqsMessageListenerTest] 가 컨테이너 없이 본다.
- */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SqsRoundTripIT {
     private val client: SqsAsyncClient = MiniStackContainer.client()
@@ -58,12 +51,10 @@ class SqsRoundTripIT {
 
         await().atMost(TIMEOUT).untilAsserted {
             assertThat(seen).hasSize(1)
-            // 봉투 넷이 직렬화를 건너 그대로 온다
             assertThat(seen.first()).isEqualTo(message(eventId = 11))
         }
 
-        // **큐 깊이가 0 인 것으로는 못 본다** -- 안 지워도 visibility 동안 0 이다.
-        // 만료를 지나 보내고 다시 안 오는 것, 그리고 DLQ 에도 안 간 것까지 봐야 삭제다
+        // 큐 깊이 0 으로는 못 봅니다. 안 지워도 visibility 동안 0 이라 만료를 지나 다시 안 오는 것까지 봐야 삭제입니다
         await().pollDelay(AFTER_VISIBILITY).atMost(TIMEOUT).untilAsserted {
             assertThat(seen).hasSize(1)
             assertThat(visible(url)).isZero()
@@ -78,7 +69,6 @@ class SqsRoundTripIT {
         val failNext = AtomicBoolean(true)
         val seen = ConcurrentLinkedQueue<OutboxMessage>()
         listen(queue) {
-            // 먼저 읽는다 -- 먼저 담으면 단언이 두 번째 배달을 첫 번째로 오해한다
             val shouldFail = failNext.getAndSet(false)
             seen += it
             if (shouldFail) throw IllegalStateException("일부러 실패")
@@ -89,15 +79,7 @@ class SqsRoundTripIT {
         await().atMost(TIMEOUT).untilAsserted { assertThat(seen).hasSize(2) }
     }
 
-    /**
-     * **APP-589 가 정했던 성질이 여기서 뒤집혔다.** 그때는 큐를 못 써도 앱이 떴는데, 리스너
-     * 컨테이너는 기동에서 `GetQueueUrl` 완료를 기다린다. SQS 가 안 닿거나 권한이 없으면
-     * 컨텍스트가 안 뜬다 -- Postgres·Valkey 와 같은 등급의 기동 의존이 됐다.
-     *
-     * **이 검사는 그 사실을 박아 둔다.** 프레임워크가 나중에 이것을 늦추면 여기가 빨개지고,
-     * 그때 APP-589 의 성질을 되찾을지 다시 판단한다. 급하면 `aws.sqs.listener.enabled=false`
-     * 로 리스너만 떼고 띄울 수 있다.
-     */
+    /** 리스너 컨테이너는 기동에서 `GetQueueUrl` 완료를 기다립니다. SQS 가 안 닿거나 권한이 없으면 컨텍스트가 안 뜹니다. */
     @Test
     fun `SQS 가 안 닿으면 리스너가 기동에서 터진다`() {
         val dead = SqsAsyncClient.builder()
@@ -109,14 +91,11 @@ class SqsRoundTripIT {
         dead.use {
             val container = factory(it) { }.createContainer("아무-큐")
 
-            // 뿌리는 `ConnectException` 이다 -- 우리가 붙잡으려는 것은 「기동에서 큐 해석을
-            // 기다리다 터졌다」는 그 층이다
             assertThatThrownBy { container.start() }
                 .hasCauseInstanceOf(QueueAttributesResolvingException::class.java)
         }
     }
 
-    /** URL 이 아니라 **이름**을 준다. 이름 해석에 `sqs:GetQueueUrl` 이 필요한 이유가 이것이다. */
     private fun send(queue: String, message: OutboxMessage) {
         val producer = SqsMessageProducer(template, SqsProperties(queues = mapOf(DESTINATION to queue)))
         producer.send(ProduceMessageCommand(destination = DESTINATION, message = message, groupKey = null))
@@ -134,10 +113,9 @@ class SqsRoundTripIT {
             .sqsAsyncClient(client)
             .messageListener(MessageListener { onMessage(it.payload) })
             .configure {
-                // **앱은 Spring 의 ObjectMapper 를 꽂는다.** 맨몸 매퍼는 Kotlin 모듈이 없어서
-                // data class 를 못 만든다 -- 여기서 안 맞추면 검사가 직렬화를 안 보게 된다
+                // 앱은 Spring 의 ObjectMapper 를 꽂습니다. 맨몸 매퍼는 Kotlin 모듈이 없어 data class 를 못 만듭니다
                 it.messageConverter(converter())
-                // 기본값 `CREATE` 를 그대로 두면 **없는 큐를 만들어 버려** 검사가 통과한다
+                // 기본값 `CREATE` 를 그대로 두면 없는 큐를 만들어 버려 검사가 통과합니다
                 it.queueNotFoundStrategy(QueueNotFoundStrategy.FAIL)
             }
             .build()
@@ -161,7 +139,6 @@ class SqsRoundTripIT {
         private const val DESTINATION = Destination.OUTBOUND
         private val TIMEOUT: Duration = Duration.ofSeconds(30)
 
-        /** 컨테이너가 만드는 큐의 visibility(1초)를 한 번 더 지난다. 재배달이 있었다면 이 사이에 온다. */
         private val AFTER_VISIBILITY: Duration = Duration.ofSeconds(2)
     }
 }

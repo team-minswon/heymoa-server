@@ -20,10 +20,6 @@ import org.springframework.jdbc.core.JdbcTemplate
 import java.time.Duration
 import java.time.Instant
 
-/**
- * 운영자 목록과 「확인함」(APP-1576). 목록은 감시의 수동 확인 대기와 같은 질의라 같은 네 가지가 나오고, 확인한 격리 거래·키 삭제는
- * 목록과 감시 건수에서 함께 빠진다. 수동 확인 모양은 `WatchBillingIT` 처럼 실제 구매가 만든 행을 SQL 로 바꿔 만든다.
- */
 class AcknowledgeBillingReviewServiceIT(
     private val acknowledgeBillingReviewService: AcknowledgeBillingReviewService,
     private val getBillingReviewsService: GetBillingReviewsService,
@@ -89,7 +85,6 @@ class AcknowledgeBillingReviewServiceIT(
         acknowledge(BillingReviewKind.REMOTE_TRANSACTION, remoteId, "ack-2")
         acknowledge(BillingReviewKind.KEY_DELETION, methodId, "ack-3")
 
-        // 상태는 그대로다
         assertThat(
             jdbcTemplate.queryForObject(
                 "SELECT key_deletion_manual_review FROM billing_payment_methods WHERE id = ?",

@@ -16,7 +16,6 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 
-/** 오류 봉투의 `message`·`details[].message` 가 `Accept-Language`(ko·en, 그 밖은 ko)를 따르는지 MVC·보안 배선까지 올려 본다(PRO-65). */
 class ErrorMessageLanguageIT : AbstractWebTest() {
     @BeforeEach
     fun setUp() {

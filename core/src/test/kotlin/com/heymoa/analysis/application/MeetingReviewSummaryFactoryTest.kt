@@ -19,7 +19,6 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 
-/** 조립은 DB 없이 도는 계산이라 단위 테스트다. 원천 읽기와 권한은 [MeetingReviewControllerApiTest] 가 본다. */
 class MeetingReviewSummaryFactoryTest :
     DescribeSpec({
         val factory = MeetingReviewSummaryFactory()
@@ -310,7 +309,6 @@ class MeetingReviewSummaryFactoryTest :
                 fun row(id: String, title: String) = Agenda(id, "0K9GVJT2C4N01", title, false, emptyList())
                 val human = humanItem("0K9GVJT2C4H01", ProposalKind.ACTION_ITEM, 2, topicAgendaId = "0K9GVJT2C4A02")
 
-                // 처음에는 안건 둘의 두 번째(번호 2)에 더했고, 재분석이 첫 안건을 빼 그 안건이 번호 1 이 됐다
                 val topics = factory.create(
                     agendaRegion(settled),
                     reviewItems + human,

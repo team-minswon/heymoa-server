@@ -53,7 +53,6 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var settleAgentChatTurnHandler: SettleAgentChatTurnHandler
 
-    /** 펌프가 조용할 때 「굳었나」를 묻는 자리. 여기서는 늘 「못 찾았다」 = 「아직 돈다」다. */
     @Autowired
     private lateinit var turnRepository: AgentChatTurnRepository
 
@@ -65,7 +64,6 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
     private val turnId = "0K9GVJT2C4Q3B"
     private val cursor = "1735689600000-0"
 
-    // 같은 operation의 모든 테스트에서 동일해야 한다.
     private val eventsDescription =
         "턴 하나의 프레임을 나르는 SSE. POST /messages 나 POST …/resolve 의 202 가 준 turnId 로 붙는다. " +
             "after 보다 뒤의 프레임부터 순서대로 오고 id 줄이 entry id 다 — 재접속할 때 마지막으로 본 id 를 after 로 돌려준다. " +
@@ -90,7 +88,6 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
             StreamFrame("1735689600002-0", "message_end", """{"messageId":"m1","content":"안녕하세요"}"""),
         )
         every { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) } returns true
-        // 그 자리에서 돌린다 — 이 검사가 보는 것은 선에 나가는 프레임이지 스레드가 아니다.
         every { subscriptionExecutor.execute(any()) } answers { firstArg<Runnable>().run() }
 
         val mvcResult = mockMvc.perform(
@@ -105,7 +102,7 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
         mockMvc.perform(asyncDispatch(mvcResult))
             .andExpect(status().isOk)
             .andExpect(content().contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM))
-            // APP-229. 이 헤더가 없으면 nginx가 스트림을 버퍼링해 토큰이 통째로 도착한다.
+            // 이 헤더가 없으면 nginx 가 스트림을 버퍼링해 토큰이 통째로 도착합니다.
             .andExpect(header().string("X-Accel-Buffering", "no"))
             .andExpect(header().string("Cache-Control", containsString("no-store")))
             .andExpect(content().string(containsString("id:1735689600001-0")))
@@ -131,11 +128,9 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        // 정산이 전송보다 먼저다 — web 은 message_end 를 받자마자 히스토리를 다시 읽는다.
         verify(exactly = 1) { settleAgentChatTurnHandler.settle(chatId, turnId, Settler.PUMP) }
     }
 
-    /** 헤더를 쓴 뒤에는 상태 코드를 못 낸다 — 남의 대화도 반쯤 열린 SSE 로 답하게 된다. */
     @Test
     @WithMockMember
     fun `남의 대화의 스트림은 열기 전에 404 다`() {
@@ -182,7 +177,6 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 턴은 끝났고 스트림은 TTL 로 사라졌다. 답은 이미 히스토리에 있다. */
     @Test
     @WithMockMember
     fun `턴이 끝났는데 스트림이 없으면 410 이다`() {
@@ -206,7 +200,6 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
             )
     }
 
-    /** 여기서 거부되는 것은 연결이다. 턴은 계속 돌고, 다시 붙으면 이어받는다. */
     @Test
     @WithMockMember
     fun `구독 상한을 넘기면 503 이다`() {

@@ -11,12 +11,6 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.util.UriComponentsBuilder
 
-/**
- * 사람을 HeyMoa 화면 앞으로 데려오는 도구. **주소만 돌려주고 아무것도 열거나 바꾸지 않는다** — 회의 시작도 노트를 만들지
- * 않는다. 화면에 도착한 뒤의 행동은 사람이 화면에서 한다.
- *
- * 주소 모양은 web 이 받는 것과 맞춘다(APP-802). 새 회의와 근거 발화 주소는 그 이슈가 받기 시작한다.
- */
 @Configuration
 class ScreenTools(private val tools: McpToolFactory, @Value("\${app.web.base-url}") private val webBaseUrl: String) {
     @Bean

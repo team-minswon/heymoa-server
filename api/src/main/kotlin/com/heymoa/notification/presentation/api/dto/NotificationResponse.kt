@@ -30,10 +30,7 @@ data class NotificationInvitationResponse(
     }
 }
 
-/**
- * 알림을 만든 순간의 표시용 값(APP-1337). 종류마다 채워지는 칸이 다르고 나머지는 null 이다. 문장·사람 이름은 싣지 않는다 —
- * 문장은 web 의 문구 파일이 언어 설정에 맞춰 만든다.
- */
+/** 알림을 만든 순간의 표시용 값. 종류마다 채워지는 칸이 다르고 나머지는 null 입니다. */
 data class NotificationPayloadResponse(
     val workspaceId: String?,
     val workspaceName: String?,
@@ -43,7 +40,6 @@ data class NotificationPayloadResponse(
     val noteTitle: String?,
     val autoEnded: Boolean?,
     val pausedBusinessDays: Int?,
-    /** 문의 답변(INQUIRY_ANSWERED)이 가리키는 문의(APP-1398). */
     val feedbackId: String?,
 ) {
     companion object {
@@ -81,10 +77,7 @@ data class NotificationResponse(
     }
 }
 
-/**
- * [nextCreatedAt]·[nextNotificationId] 는 다음 요청이 **그대로 실어 보낼** 커서다. 더 없으면
- * 둘 다 null 이다 — 화면이 마지막 원소에서 직접 뽑지 않게 서버가 준다.
- */
+/** 다음 요청이 그대로 실어 보낼 커서입니다. 더 없으면 둘 다 null 입니다. */
 data class NotificationListResponse(
     val notifications: List<NotificationResponse>,
     val unreadCount: Long,

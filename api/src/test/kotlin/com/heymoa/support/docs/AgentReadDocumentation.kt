@@ -6,7 +6,6 @@ import com.epages.restdocs.apispec.Schema
 import org.springframework.restdocs.request.RequestDocumentation.queryParameters
 import org.springframework.restdocs.snippet.Snippet
 
-/** 에이전트용 내부 읽기 경로가 공통으로 받는 쿼리 파라미터 `requestedBy`·`turnId`. */
 fun agentReadQueryParameters(): Snippet = queryParameters(
     tsidParameter("requestedBy", "에이전트가 대신 읽는 사용자(채팅 소유자)의 13자리 TSID", DocsFixtures.MEMBER_ID),
     tsidParameter("turnId", "읽는 중인 살아 있는 채팅 턴의 13자리 TSID", DocsFixtures.AGENT_TURN_ID),
@@ -25,5 +24,4 @@ fun agentReadResource(summary: String, description: String, responseSchema: Stri
 
 const val AGENT_TOKEN_HEADER = "X-Internal-Token"
 
-/** application-test.yml 의 internal-api.token — 필터가 실제로 대조합니다. */
 const val AGENT_TOKEN = "test-internal-token"

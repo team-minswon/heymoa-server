@@ -13,10 +13,6 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
-/**
- * 관리자를 넘겨받은 사람에게 안내 메일을 보낸다(PRO-69, APP-1381). 보내기 직전에 워크스페이스와 수신자를 다시 읽는다 — 그사이
- * 워크스페이스가 삭제 중이거나 수신자가 관리자가 아니게 됐거나 탈퇴했으면 보내지 않는다.
- */
 @Service
 class SendWorkspaceAdminTransferredMailService(
     private val workspaces: WorkspaceRepository,

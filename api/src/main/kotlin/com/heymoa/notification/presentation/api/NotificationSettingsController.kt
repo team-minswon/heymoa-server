@@ -20,7 +20,6 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
-/** 내 알림 설정(PRO-67). 모든 워크스페이스에 같이 적용되고 경로에 사용자 id 를 받지 않는다. 바꾸는 요청은 바뀐 설정 전체를 돌려준다. */
 @RestController
 class NotificationSettingsController(
     private val getNotificationSettingsService: GetNotificationSettingsService,
@@ -64,7 +63,6 @@ class NotificationSettingsController(
         return ResponseEntity.ok(AppResponse.success(NotificationSettingsResponse.from(settings)))
     }
 
-    /** 광고성 정보 수신 동의(APP-1392). 멱등이다 — 같은 값을 다시 보내면 아무것도 바꾸지 않고 확인 메일도 보내지 않는다. */
     @PutMapping("/v1/notification-settings/marketing-email")
     fun updateMarketingConsent(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -74,7 +72,6 @@ class NotificationSettingsController(
         return ResponseEntity.ok(AppResponse.success(NotificationSettingsResponse.from(settings)))
     }
 
-    /** 멱등이다. 두 번 불러도 결과가 같다. 광고성 정보 수신 동의는 건드리지 않는다. */
     @DeleteMapping("/v1/notification-settings")
     fun resetNotificationSettings(
         @AuthenticationPrincipal principal: UserPrincipal,

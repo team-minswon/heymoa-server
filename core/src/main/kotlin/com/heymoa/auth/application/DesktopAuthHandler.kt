@@ -131,7 +131,6 @@ class DesktopAuthHandler(
         flow.consume()
         repository.save(flow)
         val userId = requireNotNull(flow.userId)
-        // 데스크톱 앱 안에서 로그인을 마친 순간이다. web 의 `desktop_download_clicked` 다음 단계(APP-1071)
         productEvents.record(ProductEvent(ProductEventName.DESKTOP_LOGIN_COMPLETED, userId))
         return issueSessionHandler.issue(userId, ipAddress, userAgent)
     }
@@ -167,7 +166,6 @@ class DesktopAuthHandler(
         val code: String?,
         val workspaceId: String?,
         val provider: ToolProvider?,
-        /** 인증 완료 화면을 그릴 언어. 흐름에 없으면 null(한국어) */
         val language: Language? = null,
     )
     companion object {

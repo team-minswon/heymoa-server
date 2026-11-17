@@ -33,7 +33,6 @@ class UpdateNoteContextServiceIT(
     fun `종료된 회의는 거절하고 워크스페이스 밖 사람은 찾을 수 없다`() {
         val f = fixtures.memberWithNote()
         update(UpdateNoteContextCommand(f.userId, f.noteId, "주제", null))
-        // 모델은 스냅샷이라 방금 바뀐 행을 다시 읽어 종료한다
         val note = requireNotNull(notes.findById(f.noteId)).apply {
             startMeetingBy(f.userId)
             endMeeting(Instant.now())

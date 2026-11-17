@@ -320,7 +320,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         assertThat(counter.count()).isEqualTo(before + 1)
     }
 
-    /** 시계를 바꾼 서비스는 Spring 프록시가 아니라 `@Transactional` 이 안 걸린다 — 행 잠금을 위해 트랜잭션을 밖에서 연다. */
+    /** 시계를 바꾼 서비스는 Spring 프록시가 아니라 `@Transactional` 이 안 걸립니다. 행 잠금을 위해 트랜잭션을 밖에서 엽니다. */
     private fun receiveAt(
         instant: Instant,
         rollback: Boolean = false,
@@ -519,7 +519,6 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
     private fun enrichment(proposal: JsonNode, assignee: String, due: String) =
         """{"proposal":$proposal,"assignee":$assignee,"due":$due,"citations":[]}"""
 
-    /** 옛 모양 콜백의 ITEM_ENRICHMENT 영역만 성공으로 바꿉니다. 나머지 영역은 실패로 남습니다. */
     private fun enrichmentCallback(meeting: Meeting, vararg assignments: String): String {
         val body = meetingAnalysisResponse(mapper, meeting.requestBody, true)
         val region = body["regions"].single { it["region"].stringValue() == "ITEM_ENRICHMENT" } as ObjectNode
@@ -540,7 +539,6 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val decision: JsonNode,
     )
 
-    /** 라벨 S1 발화 하나에 할 일·결정 명제가 걸린 종료 회의와 그 분석 요청. */
     private fun meeting(): Meeting {
         val f = fixtures.memberWithNote()
         f.note.startMeetingBy(f.userId)

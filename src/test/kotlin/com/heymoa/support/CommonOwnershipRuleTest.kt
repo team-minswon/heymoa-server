@@ -5,19 +5,6 @@ import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 
-/**
- * `common` 아래 모든 파일의 소속을 **분류표**(`boundary/common-ownership.txt`)로 고정한다. 로거를 선언한 클래스는 패키지를
- * 옮기지 않으므로 소속은 위치가 아니라 이 분류가 표시한다. 물리 모듈 이동은 후속 이슈다. Spring 컨텍스트 없이 소스 텍스트만 읽는다.
- *
- * 규칙은 넷이다.
- * - `common 소속 분류` — `common` 아래 파일이 표에 없거나, 표의 줄이 없는 파일을 가리키거나, 소속·소비자가 틀렸다.
- *   소속은 `shared`·`persistence`·`api`·`assembly` 하나이고 `assembly` 는 소비자(`api`·`realtime` …)를 적어야 한다
- * - `common 의 도메인 import` — 도메인 패키지를 import 하는 `common` 파일은 소속이 `api` 여야 한다. 전역 예외 핸들러가 모든
- *   도메인 예외를 import 하는 것과 보안 핸들러의 도메인 import 가 그 자리다. 그 밖의 소속(공용·영속·조립)은 도메인을 모른다
- * - `application 의 common.infra import` — `application` 은 `common.infra` 를 import 하지 않는다. 여러 소비자가 읽는 도구는
- *   `shared` 에 있다
- * - `인증 설정 위치` — 여러 곳이 읽는 `AuthProperties` 는 한 곳(`shared`)에 있고 api 소속 분류의 파일이 아니다
- */
 class CommonOwnershipRuleTest :
     DescribeSpec({
         describe("규칙 자체는") {
@@ -136,7 +123,6 @@ private fun readCommonList(resource: String): List<String> {
     return stream.bufferedReader().readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
 }
 
-/** 소속이 `api` 인 `common` 파일의 전체 이름. `presentation` 이 이것을 import 하는 것은 같은 api 소속 안의 어댑터라 infra 직접 의존이 아니다. */
 internal fun commonApiAdapters(): Set<String> = readCommonOwnership().filterValues { it.ownership == "api" }.keys
     .mapTo(mutableSetOf()) { "com.heymoa.common." + it.removeSuffix(".kt").replace('/', '.') }
 

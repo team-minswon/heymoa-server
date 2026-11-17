@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 
-/** 광고성 정보 수신 동의(APP-1392): 바꿀 때마다 일시를 적고 확인 메일이 한 통 나가며, 같은 값 재요청은 아무것도 하지 않는가. */
 class MarketingConsentFlowIT(
     private val change: ChangeMarketingConsentService,
     private val get: GetNotificationSettingsService,

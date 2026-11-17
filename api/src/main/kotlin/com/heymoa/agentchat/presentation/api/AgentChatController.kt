@@ -35,10 +35,6 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import java.time.Instant
 
-/**
- * 명령 셋(질문·승인·중지)과 조회. 프레임은 여기서 안 나간다 — `202` 가 준 turnId 로
- * [AgentChatTurnEventsController] 에 붙는다.
- */
 @RestController
 class AgentChatController(
     private val createAgentChatService: CreateAgentChatService,
@@ -50,7 +46,6 @@ class AgentChatController(
     private val deleteAgentChatService: DeleteAgentChatService,
     private val renameAgentChatService: RenameAgentChatService,
 ) {
-    /** 컬렉션은 소유자 아래 중첩한다. 요청 본문에 `workspaceId` 가 없다 — 경로가 말한다. */
     @PostMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun create(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -61,12 +56,6 @@ class AgentChatController(
         return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.success(AgentChatResponse.from(result)))
     }
 
-    /**
-     * 그 워크스페이스의 내 대화 목록. 대화는 개인 것이라 첫 축이 유저다. 권한은 404 다.
-     *
-     * 커서는 `afterUpdatedAt`·`afterChatId` 를 함께 보낸다. 유효한 값 중 하나만 오면 처음부터 읽고, 범위 밖 시각은
-     * 짝 여부와 무관하게 먼저 400 이다. `limit` 이 없으면 50개다.
-     */
     @GetMapping("/v1/workspaces/{workspaceId}/agent-chats")
     fun chats(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -81,7 +70,6 @@ class AgentChatController(
         return ResponseEntity.ok(AppResponse.success(chats))
     }
 
-    /** 접수하고 끝난다. ai 호출이 실패해도 `202` 다 — 턴이 `FAILED` 로 굳고 스트림의 첫 프레임이 `turn_failed` 다. */
     @PostMapping("/v1/agent-chats/{chatId}/messages")
     fun sendMessage(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -93,7 +81,6 @@ class AgentChatController(
         return accepted(turnId)
     }
 
-    /** 「중지」. 본문이 없고 204 를 준다. 턴 행은 `CANCELLED` 로 남고 화면이 그것을 읽는다. */
     @PostMapping("/v1/agent-chats/{chatId}/turns/{turnId}/cancel")
     fun cancelTurn(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -104,10 +91,6 @@ class AgentChatController(
         return ResponseEntity.noContent().build()
     }
 
-    /**
-     * 본문은 `decision` 한 필드뿐이다. 질문도 범위도 그 턴의 `USER` 행에서 다시 읽는다. 경로 끝이
-     * `resolve` 인 것은 이 저장소가 상태 전이를 마지막 세그먼트에 적기 때문이다.
-     */
     @PostMapping("/v1/agent-chats/{chatId}/approvals/{approvalId}/resolve")
     fun resolveApproval(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -119,17 +102,12 @@ class AgentChatController(
         return accepted(turnId)
     }
 
-    /** 내 대화를 지운다. 본문이 없고 204 다. 없거나 남의 대화면 404 — 두 번 눌러도 둘째는 404 다. */
     @DeleteMapping("/v1/agent-chats/{chatId}")
     fun delete(@AuthenticationPrincipal principal: UserPrincipal, @PathVariable chatId: String): ResponseEntity<Unit> {
         deleteAgentChatService(principal.userId, chatId)
         return ResponseEntity.noContent().build()
     }
 
-    /**
-     * 내 대화의 이름을 바꾼다(APP-1431). 바꾼 뒤로는 첫 질문·AI 제목이 덮지 않는다. 같은 이름이면 그대로 200 이고, 목록 정렬 시각은
-     * 안 바뀐다. 없거나 남의 대화면 404.
-     */
     @PatchMapping("/v1/agent-chats/{chatId}")
     fun rename(
         @AuthenticationPrincipal principal: UserPrincipal,

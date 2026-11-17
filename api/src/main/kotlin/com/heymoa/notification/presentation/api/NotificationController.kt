@@ -32,13 +32,7 @@ class NotificationController(
     private val markNotificationReadService: MarkNotificationReadService,
     private val markAllNotificationsReadService: MarkAllNotificationsReadService,
 ) {
-    /**
-     * 커서는 **둘을 함께** 보낸다. `(createdAt, id)` 가 정렬 축이고 같은 시각의 알림이 여럿일
-     * 수 있어, 한쪽만 보내면 그중 일부가 조용히 빠진다. 둘 중 하나만 오면 처음부터로 본다.
-     *
-     * `schema` 는 새 web 이 붙이는 스키마 표식이다(APP-1337). [SCHEMA_WITH_NEW_TYPES] 이상일 때만 초대 밖의 종류와 원본이 사라진
-     * 초대 알림을 낸다 — 표식이 없는 옛 번들은 초대 정보를 필수로 읽는다.
-     */
+    /** 커서는 둘을 함께 보냅니다. 하나만 오면 처음부터입니다. `schema` 표식이 없는 옛 web 번들은 초대 정보를 필수로 읽어 새 종류를 내지 않습니다. */
     @GetMapping("/v1/notifications")
     fun getNotifications(
         @AuthenticationPrincipal principal: UserPrincipal,
@@ -91,7 +85,6 @@ class NotificationController(
     companion object {
         const val MAX_LIMIT = 100L
 
-        /** 새 종류와 원본 없는 초대 알림을 그릴 수 있는 web 이 붙이는 값. */
         const val SCHEMA_WITH_NEW_TYPES = 2
     }
 }

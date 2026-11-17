@@ -12,7 +12,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class SettleTimedOutMeetingAudioHandlerIT : EndMeetingServiceITBase() {
-    // 스트림이 끝내 안 와 S3 에는 없고 전사만 남은 3초는 서버가 받은 소리다. 워치독 봉인과 같은 기준으로 센다 (codex)
     @Test
     fun `정산 시간 초과로 봉인하면 TRUNCATED 한 번과 전사만 남은 소리를 잃은 소리로 센다`() {
         val fixture = fixtures.memberWithNote()

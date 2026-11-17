@@ -4,17 +4,6 @@ import io.kotest.assertions.fail
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-/**
- * 이벤트 리스너의 처리 시점을 기준 목록(`baseline/event-listener-timing.txt`)과 맞댄다 (APP-969).
- *
- * 어노테이션 종류만 바뀌어도 처리 시점이 바뀐다. `@EventListener` 를 `@TransactionalEventListener` 로 바꾸면
- * 같은 트랜잭션에서 돌던 일이 커밋 뒤로 밀려 탈퇴와 권한 회수 사이에 창이 생기는데, 컴파일도 기존 시험도 모른다.
- * 키는 리스너와 이벤트의 **단순 이름**이라 이벤트 타입이나 파일을 모듈로 옮겨도 같은 목록이 나와야 한다.
- *
- * **기준을 갱신하는 규칙.** 이 시험이 실패하면 기준 줄을 고쳐 통과시키기 전에 바뀐 처리 시점이 의도인지 먼저 정한다.
- * 의도라면 같은 PR 에서 기준 줄을 고치고 `order`(순서)·`retry`(재시도) 판단과 사유를 같이 다시 적는다. 동기 리스너를
- * 더하면 롤백 시 함께 사라지는지 보는 통합 시험도 더한다. 의도가 아니면 소스를 되돌린다.
- */
 class EventListenerTimingBaselineTest :
     DescribeSpec({
         val files = RepoLayout.current.kotlinSources()
@@ -92,7 +81,6 @@ class EventListenerTimingBaselineTest :
         }
     })
 
-/** 기준 파일을 읽고 소스에서 읽은 값과 맞대는 함수들. 시험 본문과 분리해 실패 출력만 따로 시험한다. */
 object EventTimingBaseline {
     class Baseline(
         val listeners: Map<String, String>,
@@ -140,7 +128,6 @@ object EventTimingBaseline {
         return problems
     }
 
-    /** `tx=UNDECLARED(사유)` 는 사유를 떼고 맞댄다. 사유는 사람이 쓰는 판단이라 소스에서 못 읽는다. */
     fun diffSites(baseline: List<String>, actual: List<String>): List<String> {
         val expected = baseline.map { it.replace(Regex("UNDECLARED\\(.*\\)"), "UNDECLARED") }.sorted()
         val now = actual.sorted()
@@ -151,7 +138,6 @@ object EventTimingBaseline {
         return problems
     }
 
-    /** 이벤트별 effective 리스너(상위 타입을 받는 리스너 포함)를 단계 순으로 적은 문자열과 순서 근거. */
     fun orderOf(scan: EventTimingScanner.Scan, event: String): Pair<String, String>? {
         val heard = scan.listenersOf(event)
         if (heard.size < 2) return null

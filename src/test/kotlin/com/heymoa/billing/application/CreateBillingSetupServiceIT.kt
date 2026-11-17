@@ -69,7 +69,6 @@ class CreateBillingSetupServiceIT(
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM billing_subscriptions", Int::class.java)).isZero()
     }
 
-    /** D04 8번. 시험 상점으로 계약이 붙은 Free 공간도 어댑터가 다른 상점·모드를 선언하면 새 구매에서 새 계약이 붙는다. */
     @Test
     fun `붙은 계약이 지금 어댑터의 상점·모드와 다르면 새 구매에서 새 계약을 붙인다`() {
         val team = scenario.team()
@@ -112,7 +111,6 @@ class CreateBillingSetupServiceIT(
     fun `두 ADMIN 이 다른 requestKey 로 동시에 열면 진행 중 등록은 하나이고 늦은 쪽은 팀의 처리 중을 받는다`() {
         val team = scenario.team(admins = 2)
 
-        // 둘 다 workspace 잠금 뒤에 줄 선 것을 DB 로 확인한 뒤 놓는다 — 시작선만 맞추면 순차로 끝나도 통과한다
         val pool = Executors.newFixedThreadPool(2)
         val results = try {
             val waiting = transactionTemplate.execute {

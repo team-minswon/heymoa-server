@@ -11,7 +11,6 @@ class RelationEventRepositoryImpl(
     private val events: RelationEventJpaRepository,
     private val cycles: RelationEventCycleJpaRepository,
 ) : RelationEventRepository {
-    /** IDENTITY 라 id 는 INSERT 때 채워진다. 반환값이 id 를 가진 모델이다. */
     override fun saveAll(events: List<RelationEvent>): List<RelationEvent> =
         this.events.saveAll(events.map(RelationEventEntity::from)).map { it.toDomain() }
 

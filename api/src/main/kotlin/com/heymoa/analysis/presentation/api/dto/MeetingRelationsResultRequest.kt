@@ -11,14 +11,10 @@ import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import java.time.LocalDate
 
-/**
- * 인용 목록의 null 원소는 메서드 규칙으로 본다 — Jackson 코틀린 모듈이 `[null]` 을 통과시켜서,
- * 선언 타입만 믿고 읽으면 400 이어야 할 것이 500 이 된다.
- */
+/** 인용 목록의 null 원소는 메서드 규칙으로 막습니다. Jackson 코틀린 모듈이 `[null]` 을 통과시켜, 선언 타입만 믿으면 400 이 500 이 됩니다. */
 data class MeetingRelationsResultRequest(
     val contexts: List<@Valid Context>,
     val relations: List<@Valid Relation>,
-    /** 뒤의 셋은 없으면 빈 목록으로 읽는다. */
     val assignments: List<@Valid Assignment> = emptyList(),
     val projectRelations: List<@Valid ProjectRelation> = emptyList(),
     val taskChanges: List<@Valid TaskChange> = emptyList(),
@@ -87,7 +83,6 @@ data class MeetingRelationsResultRequest(
         )
     }
 
-    /** 할 일 명제 하나의 담당·기한. 값이 있으면 후보는 빈 목록이다. */
     data class Assignment(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
         @param:JsonProperty(required = true) @field:Valid val assignee: AssigneeReferenceRequest?,
@@ -120,7 +115,6 @@ data class MeetingRelationsResultRequest(
         )
     }
 
-    /** 이번 회의 원장 명제 → 요청 판의 현재 지식 노드·할 일. */
     data class ProjectRelation(
         @field:Valid val source: MeetingAnalysisReferenceRequest,
         @field:Valid val target: ApprovedReferenceRequest,
@@ -159,7 +153,7 @@ data class MeetingRelationsResultRequest(
         )
     }
 
-    /** 기존 할 일의 변경 제안. 적지 않은 필드는 미변경이다. */
+    /** 기존 할 일의 변경 제안. 적지 않은 필드는 미변경입니다. */
     data class TaskChange(
         @field:Valid val proposal: MeetingAnalysisReferenceRequest,
         @field:Valid val target: ApprovedReferenceRequest,
@@ -184,10 +178,10 @@ data class MeetingRelationsResultRequest(
             citations,
         )
 
-        /** `value` 가 null 이면 해제다. */
+        /** `value` 가 null 이면 해제입니다. */
         data class AssigneeValue(@param:JsonProperty(required = true) @field:Valid val value: AssigneeReferenceRequest?)
 
-        /** `value` 가 null 이면 해제다. */
+        /** `value` 가 null 이면 해제입니다. */
         data class DueValue(@param:JsonProperty(required = true) val value: LocalDate?)
     }
 }

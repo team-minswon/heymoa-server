@@ -32,14 +32,6 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
     @Query("select s from SubscriptionEntity s where s.id = :id")
     fun findByIdForUpdate(@Param("id") id: String): SubscriptionEntity?
 
-    /**
-     * `RenewSubscriptionHandler.renew` 가 **진전시킬 수 있는 행만** 돌려준다 — 무효과로 끝날 행이 앞자리를 차지하면 뒤 root 가 영영 안 잡힌다
-     * (codex 4회차 3번). ACTIVE 는 OPEN cycle 이 없고, 끝낼 까닭(해지 예약·청구 중단·상품 버전 변경·갱신 기한 초과)이 있거나 미정산 거래가 없을 때다.
-     * OPEN cycle 이 있어도 해지 예약·청구 중단이고 그 cycle 의 시도가 모두 확정 실패(수동 확인 없음)면 넣는다 — 닫아 기간 끝 종료로 보낼 행이다.
-     * 미납 유예(PAST_DUE)가 끝났고 열린 cycle 의 시도가 모두 확정 실패(수동 확인 없음)인 행도 넣는다 — 미납 종료로 닫을 행이다(APP-1623).
-     * 유예 안에서 자동 재시도 시각이 된 행도 넣는다 — 시도를 만들든 건너뛰든 예약을 지워 진전한다(APP-1629).
-     * 조건을 바꾸면 handler 의 판단과 함께 바꾼다.
-     */
     @Query(
         value = """
             SELECT s.id FROM billing_subscriptions s
@@ -167,9 +159,6 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
         @Param("limit") limit: Int,
     ): List<PaymentAttemptEntity>
 
-    /**
-     * **`SKIP LOCKED` 가 있어야** 두 작업자가 같은 시도를 안 집는다. 집힌 행은 다른 작업자에게 안 보이고 건너뛴다.
-     */
     @Query(
         value = """
             SELECT a.id FROM billing_payment_attempts a
@@ -182,10 +171,6 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
     )
     fun lockDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
 
-    /**
-     * 리스가 지난 PROCESSING 은 그 작업자가 죽었거나 늦은 것이고, UNKNOWN 은 조회할 때가 된 것이다. 둘 다 **조회로** 확정한다 —
-     * 다시 보낼지는 재전송 기한이 정한다. 리스 만료는 실패 확정이 아니다.
-     */
     @Query(
         value = """
             SELECT a.id FROM billing_payment_attempts a
@@ -217,7 +202,6 @@ interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
 
     fun findFirstBySubscriptionIdOrderByCreatedAtDescIdDesc(subscriptionId: String): RefundEntity?
 
-    /** 승인 시도의 `lockDueIds` 와 같다. */
     @Query(
         value = """
             SELECT r.id FROM billing_refunds r
@@ -230,7 +214,6 @@ interface RefundJpaRepository : JpaRepository<RefundEntity, String> {
     )
     fun lockDueIds(@Param("now") now: Instant, @Param("limit") limit: Int): List<String>
 
-    /** 리스가 지난 PROCESSING·예정 시각이 된 UNKNOWN 을 집는다. 승인 시도의 `lockRecoverableIds` 와 같다. */
     @Query(
         value = """
             SELECT r.id FROM billing_refunds r
@@ -315,10 +298,6 @@ interface BillingCommandJpaRepository : JpaRepository<BillingCommandEntity, Stri
 }
 
 interface EntitlementGrantJpaRepository : JpaRepository<EntitlementGrantEntity, String> {
-    /**
-     * 결과 대기 지급(RENEWAL_PENDING)은 끝 시각이 아니라 **그 갱신 cycle 이 OPEN 인 동안** 유효하다 — 결과를 모르는 시도가 남아 있는 동안 권한이
-     * 꺼지지 않게. cycle 이 닫히면(승인 PAID·거절 ABANDONED) 더는 유효하지 않다.
-     */
     @Query(
         """
         select g from EntitlementGrantEntity g

@@ -7,7 +7,6 @@ import org.springframework.stereotype.Repository
 @Repository
 class AudioObjectRepositoryImpl(private val audioObjectJpaRepository: AudioObjectJpaRepository) :
     AudioObjectRepository {
-    /** 오브젝트는 만든 뒤 바뀌는 값이 없다. id 가 있으면 이미 저장된 모델이라 그대로 돌려준다. */
     override fun save(audioObject: AudioObject): AudioObject = if (audioObject.id != null) {
         audioObject
     } else {

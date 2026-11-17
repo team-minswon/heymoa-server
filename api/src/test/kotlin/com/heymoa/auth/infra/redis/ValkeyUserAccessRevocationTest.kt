@@ -14,7 +14,6 @@ import org.springframework.data.redis.RedisConnectionFailureException
 import org.springframework.data.redis.core.StringRedisTemplate
 import java.time.Duration
 
-/** 이 판정은 인증 요청마다 지난다. Valkey 가 멎어도 판정은 맞아야 하고 요청이 밀리면 안 된다. */
 class ValkeyUserAccessRevocationTest :
     DescribeSpec({
         fun properties() = mockk<AuthProperties> {

@@ -8,10 +8,6 @@ import com.heymoa.support.fixture.MemberWithNote
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
-/**
- * 결과 메일 접수가 수신자 행을 userId 마다 한 줄로 남기는가. 멤버 검사·명단 대조·하루 상한과 그 응답 코드는
- * `InternalNoteResultMailControllerApiTest` 가 봅니다.
- */
 class SendNoteResultMailServiceIT(
     private val fixtures: Fixtures,
     private val sendNoteResultMail: SendNoteResultMailService,

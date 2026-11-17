@@ -14,7 +14,6 @@ import io.mockk.verify
 private const val WORKSPACE_ID = "0HZX2K7M9Q4AW"
 private const val USER_ID = "0HZX2K7M9Q4AU"
 
-/** 락과 영속은 [WorkspaceMemberChangeIT]·[WorkspaceMemberConcurrencyIT]가 본다. 여기는 개수 판정만이다. */
 class WorkspaceMemberChangeHandlerTest :
     DescribeSpec({
         val memberRepository = mockk<WorkspaceMemberRepository>()

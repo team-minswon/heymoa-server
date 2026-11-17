@@ -11,13 +11,6 @@ import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 
-/**
- * 결제 이상 감시의 집계(APP-1575). 한 번의 질의에 스칼라 부분 질의를 모은다. 밀린 일·수동 확인은 각 표의 부분 인덱스(due·lease·unsettled,
- * V20261112_2219 의 감시 인덱스)를 탄다. 불변식 감사의 승인 쪽은 효과 슬롯 부분 인덱스를, cycle·구독·환불 쪽과 상품 버전 종료는 상태로 거르는
- * 순차 읽기다 — 그 표들은 거래·공간 수만큼만 자라고 빈 표에서는 비용이 없다(EXPLAIN ANALYZE 0.06ms, 빈 DB).
- *
- * 수동 확인 대기 다섯의 조건은 [REVIEWS] 한 곳이다(APP-1576) — 감시 건수와 운영자 목록이 같은 질의를 읽어 두 벌로 갈라지지 않는다.
- */
 @Repository
 class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) : BillingWatchRepository {
     override fun count(
@@ -91,7 +84,6 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
     )
 
     private companion object {
-        /** 「확인함」 감사 줄이 있는 대상은 뺀다(격리 거래·키 삭제만 받는다). */
         fun notAcknowledged(kind: BillingReviewKind, idColumn: String) =
             "NOT EXISTS (SELECT 1 FROM billing_operator_actions o WHERE o.target_kind = '${kind.name}' " +
                 "AND o.target_id = $idColumn AND o.action = 'ACKNOWLEDGE')"
@@ -118,7 +110,6 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
              WHERE m.key_deletion_manual_review AND ${notAcknowledged(BillingReviewKind.KEY_DELETION, "m.id")}
         """.trimIndent()
 
-        // 결과 TX 가 쥔 행(root → attempt 잠금)은 SKIP LOCKED 로 건너뛴다. 이 UPDATE 는 root 를 잠그지 않아 잠금 순서와 겹치지 않는다
         val FLAG_OVERDUE = """
             WITH picked AS (
               SELECT id FROM billing_payment_attempts

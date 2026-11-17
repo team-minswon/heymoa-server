@@ -11,7 +11,6 @@ class TranscriptSegmentRepositoryIT(
     private val segments: TranscriptSegmentRepository,
     private val fixtures: Fixtures,
 ) : AbstractIntegrationTest() {
-    /** 순번은 노트마다 0 부터라 다른 노트에도 같은 순번이 있다. 노트를 같이 받는 것이 신뢰 경계다. */
     @Test
     fun `순번으로 찾으면 그 노트의 발화만 나오고 빈 순번이면 비어 있다`() {
         val f = fixtures.memberWithNote()

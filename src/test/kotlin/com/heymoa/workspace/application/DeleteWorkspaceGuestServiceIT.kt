@@ -14,13 +14,6 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/**
- * 임시 참여자를 지우면 무엇이 함께 사라지는가 (APP-490).
- *
- * **연쇄로 지우는 것은 서비스가 아니라 DB 다** — `note_participants.guest_id` 의
- * `ON DELETE CASCADE` 가 참여 기록을 지우고, 거기 걸린 `speaker_assignments.participant_id` 가
- * 화자 연결을 지운다. 서비스 코드에는 그 문장이 없으므로 진짜 Postgres 를 태워야 확인된다.
- */
 class DeleteWorkspaceGuestServiceIT(
     private val deleteWorkspaceGuest: DeleteWorkspaceGuestService,
     private val getWorkspaceGuests: GetWorkspaceGuestsService,
@@ -48,7 +41,6 @@ class DeleteWorkspaceGuestServiceIT(
         assertThat(getWorkspaceGuests(admin.workspaceId, admin.userId).guests).isEmpty()
     }
 
-    /** 「지우기 전에 회의록 수를 알 수 있다」 — 목록이 그 숫자를 들고 있어야 한다. */
     @Test
     fun `지우기 전에 쓰이고 있는 회의록 수를 알 수 있다`() {
         val secondNote = requireNotNull(fixtures.note(admin.project, "두 번째 회의").id)
@@ -56,7 +48,6 @@ class DeleteWorkspaceGuestServiceIT(
 
         val guests = getWorkspaceGuests(admin.workspaceId, admin.userId).guests
 
-        // 이름이 같아도 다른 사람이라 둘이고, 각자 자기 회의 하나씩만 센다.
         assertThat(guests).hasSize(2)
         assertThat(guests.map { it.noteCount }).containsExactly(1L, 1L)
     }
@@ -71,7 +62,6 @@ class DeleteWorkspaceGuestServiceIT(
         assertThat(participantHandler.resolve(admin.noteId)).hasSize(1)
     }
 
-    /** 식별자만 있으면 부를 수 있는 자리라 워크스페이스가 다르면 없는 것으로 본다. */
     @Test
     fun `다른 워크스페이스의 임시 참여자는 지울 수 없다`() {
         val other = fixtures.memberWithNote(role = WorkspaceMemberRole.ADMIN)

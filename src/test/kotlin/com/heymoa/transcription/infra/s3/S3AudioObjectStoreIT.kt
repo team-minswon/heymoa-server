@@ -12,10 +12,7 @@ import software.amazon.awssdk.core.sync.RequestBody
 import software.amazon.awssdk.regions.Region
 import software.amazon.awssdk.services.s3.S3Client
 
-/**
- * 실제 소켓으로 S3 삭제를 본다. `DeleteObjects` 는 키 하나가 실패해도 **200 을 준다** -- 목으로는
- * 그 모양을 못 본다.
- */
+/** `DeleteObjects` 는 키 하나가 실패해도 200 을 줘서 목으로는 못 봅니다. */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class S3AudioObjectStoreIT {
     private val client: S3Client = S3Client.builder()

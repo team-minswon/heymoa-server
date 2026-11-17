@@ -479,7 +479,6 @@ class InternalProjectAgentControllerApiTest(
     private fun contents(t: LiveTurn): Map<String, String> =
         getTasks(t.userId, t.workspaceId, t.f.projectId).associate { it.taskId to it.content }
 
-    /** 항목마다 내용을 [CARD_CONTENT] 에서 「에이전트가 바꾼 내용」으로 바꿉니다. */
     private fun batchPatchBody(vararg targets: Pair<String, String>): String = targets.joinToString(
         prefix = """{"items":[""",
         postfix = "]}",

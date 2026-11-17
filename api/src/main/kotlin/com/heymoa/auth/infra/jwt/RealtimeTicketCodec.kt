@@ -28,10 +28,6 @@ import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * 연결 티켓을 만들고 읽는다(APP-1546). 서명 키는 접근 토큰 비밀값에서 [KEY_PURPOSE] 로 HMAC 파생한 별도 키라,
- * 접근 토큰 디코더는 티켓을, 이 디코더는 접근 토큰을 서명 단계에서 거절한다. 새 비밀값을 두지 않는다.
- */
 @Component
 class RealtimeTicketCodec(
     authProperties: AuthProperties,
@@ -47,7 +43,7 @@ class RealtimeTicketCodec(
     )
     private val encoder = NimbusJwtEncoder(ImmutableSecret<SecurityContext>(key))
 
-    // 기본 검사기(만료 60초 여유)를 쓰지 않는다 — 수명 30초 티켓에 여유가 수명보다 길다. 이유를 지표로 가르려고 코드를 직접 붙인다
+    // 기본 검사기는 만료에 60초 여유를 둬 수명 30초 티켓보다 길어서 쓰지 않습니다
     private val decoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build().apply {
         setJwtValidator(
             OAuth2TokenValidator<Jwt> { jwt ->
@@ -82,10 +78,8 @@ class RealtimeTicketCodec(
         } catch (e: JwtValidationException) {
             e.errors.first().errorCode
         } catch (_: JwtException) {
-            // 서명 불일치와 형식 오류를 함께 센다 — 둘 다 「우리 티켓이 아니다」
             "signature"
         }
-        // 티켓 원문은 남기지 않는다
         log.warn("실시간 연결 티켓 거절: reason={}", reason)
         registry.counter(REJECTED_METRIC, "reason", reason).increment()
         return Verification.Rejected(reason)

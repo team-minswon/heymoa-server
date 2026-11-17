@@ -9,12 +9,10 @@ import com.heymoa.shared.domain.TranscriptAnalysisRunStatus
 import com.heymoa.transcription.application.dto.TranscriptSegmentProjection
 import java.time.Instant
 
-/** 같은 DB 스냅샷의 저장 사실입니다. AI의 준비 판단이나 입력 해시를 담지 않습니다. */
 data class MeetingAnalysisSource(
     val noteId: String,
     val projectId: String,
     val workspaceId: String,
-    /** 같은 읽기의 프로젝트 판. AI 가 자기 지식 색인 판과 비교해 다시 읽을지 정한다. */
     val approvalVersion: Long,
     val meetingStatus: MeetingStatus,
     val meetingEndedAt: Instant?,
@@ -29,10 +27,8 @@ data class MeetingAnalysisSource(
         val diarization: Diarization?,
         val labelAssignments: List<LabelAssignment>,
         val participants: List<Participant>,
-        /** 그 노트의 사전 안건(만든 순서). 판정의 맥락이고 결과 참조의 끝점이 되지 않는다. */
         val agendas: List<Agenda>,
     ) {
-        /** 종결 순서의 저장 출처 유무입니다. 미종결 실행과 준비 여부는 판단하지 않습니다. */
         val applyOrderKnown: Boolean
             get() = runs.all { it.completedAt == null || it.completionOrder != null }
     }
@@ -51,6 +47,5 @@ data class MeetingAnalysisSource(
     data class LabelAssignment(val label: String, val participantId: String?)
     data class Agenda(val agendaId: String, val content: String)
 
-    /** 그 회의의 참여 행. 주인은 계정([userId])과 임시 참여자([guestId]) 중 하나다. */
     data class Participant(val participantId: String, val name: String, val userId: String?, val guestId: String?)
 }

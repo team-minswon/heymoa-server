@@ -24,15 +24,7 @@ import java.net.URI
 
 private const val NOTE_ID = "0HZX2K7M9Q4AB"
 
-/**
- * **이 계기는 스위트에서 한 번도 안 돌았다.** `application-test.yml` 이 `analysis.auto-request` 를
- * 끄고 그것을 되돌리는 검사가 없어서, 46행 아래 — 넘기는 줄과 [request] 본문 전체 — 가 통째로
- * 미실행이었다.
- *
- * **플래그를 `@TestPropertySource` 로 켜지 않는다.** 그것이 컨텍스트 캐시 키를 갈라 스프링을 한
- * 벌 더 띄운다. 여기서 볼 것은 「무엇을 언제 넘기고 무엇을 삼키나」뿐이고 전부 이 자리에서 선다 —
- * executor 를 그 자리에서 실행하는 것으로 두면 비동기도 사라진다.
- */
+/** 플래그를 `@TestPropertySource` 로 켜지 않습니다. 컨텍스트 캐시 키를 갈라 스프링을 한 벌 더 띄웁니다. */
 class RequestMeetingAnalysisOnMeetingSettledTest :
     DescribeSpec({
         val handler = mockk<RequestMeetingAnalysisHandler>()
@@ -62,7 +54,6 @@ class RequestMeetingAnalysisOnMeetingSettledTest :
                 verify(exactly = 2) { handler.request(NOTE_ID) }
             }
 
-            // 반영은 회의 중에도 계속 끝난다. 그대로 넘기면 executor 대기열이 회의 내내 찬다.
             it("반영 완료는 회의가 끝난 노트만 넘긴다") {
                 every { handler.request(NOTE_ID) } returns null
                 every { notes.findById(NOTE_ID) } returns note(MeetingStatus.IN_PROGRESS)
@@ -85,7 +76,6 @@ class RequestMeetingAnalysisOnMeetingSettledTest :
                 verify(exactly = 0) { handler.request(any()) }
             }
 
-            // 검사 프로필이 끄는 그 스위치다. 꺼져 있으면 executor 에 닿기 전에 돌아선다.
             it("자동 요청이 꺼져 있으면 executor 까지 가지 않는다") {
                 val executor = mockk<TaskExecutor>()
 
@@ -96,9 +86,7 @@ class RequestMeetingAnalysisOnMeetingSettledTest :
             }
         }
 
-        // **삼키는 것이 이 계기의 계약이다.** 여기서 던지면 `AFTER_COMMIT` 리스너를 부른
-        // 스레드로 올라가는데, 그 트랜잭션은 이미 커밋됐다 — 회의 종료는 성공했는데 응답이
-        // 실패로 보인다.
+        // 여기서 던지면 `AFTER_COMMIT` 리스너를 부른 스레드로 올라가는데, 그 트랜잭션은 이미 커밋돼 성공한 종료가 실패로 보입니다.
         describe("넘기지 못해도") {
             it("executor 가 거부하면 삼키고 남긴다") {
                 val executor = mockk<TaskExecutor>()

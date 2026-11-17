@@ -50,7 +50,6 @@ class GetAgentTasksServiceIT(
         assertThat(contents(query(overdue = true))).containsExactlyInAnyOrder("지난 내 것", "지난 남의 것")
     }
 
-    /** 「내 할 일」은 화면과 같은 규칙입니다 — 회의 라벨 담당이 나로 풀리면 듭니다(APP-1049 결정). */
     @Test
     fun `me 는 회의 라벨이 나로 풀리는 할 일도 든다`() {
         val f = fixtures.memberWithNote()
@@ -62,7 +61,6 @@ class GetAgentTasksServiceIT(
         assertThat(found).containsExactly("라벨 담당")
     }
 
-    /** 외부 에이전트는 화면 할 일 목록과 같은 순서·커서로 쪽을 넘긴다. 다른 범위의 커서는 앞쪽을 조용히 건너뛰므로 거절한다. */
     @Test
     fun `쪽 크기와 커서로 이어 읽으면 빠짐도 겹침도 없고 다른 프로젝트의 커서는 거절한다`() {
         val f = fixtures.memberWithNote()

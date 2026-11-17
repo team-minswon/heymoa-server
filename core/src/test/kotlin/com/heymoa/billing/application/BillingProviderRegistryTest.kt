@@ -9,7 +9,6 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 
-/** 판매 가능은 집행 대상이면서 기본 공급자가 계약 범위를 선언한 것이다. 둘 중 하나만으로는 팔지 않는다. */
 class BillingProviderRegistryTest :
     DescribeSpec({
         val nicepay = mockk<BillingProviderPort> {

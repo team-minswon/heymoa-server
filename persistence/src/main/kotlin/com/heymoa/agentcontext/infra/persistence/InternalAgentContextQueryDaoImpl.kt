@@ -21,7 +21,6 @@ class InternalAgentContextQueryDaoImpl(private val queryFactory: JPAQueryFactory
                 noteEntity.title,
                 noteEntity.meetingStatus,
                 noteEntity.createdAt,
-                // 구형 성공 분석이나 검토본(새 흐름 분석 성공이 만든다)이 있으면 분석이 있다
                 JPAExpressions.selectOne()
                     .from(analysisJob)
                     .where(

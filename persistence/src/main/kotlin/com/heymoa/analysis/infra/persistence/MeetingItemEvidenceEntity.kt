@@ -7,13 +7,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/**
- * 항목이 나온 전사 세그먼트. 인용문을 복사해 두지 않고 id만 갖는다 — 문장은 조회 시 join으로 채운다.
- * 같은 문장을 두 곳에 두면 어느 쪽이 정본인지 매번 판단해야 한다.
- *
- * `position`은 0~2다. DB의 `CHECK (position BETWEEN 0 AND 2)`와 `UNIQUE (meeting_item_id, position)`이
- * 함께 항목당 3개 상한을 강제한다.
- */
 @Entity
 @Table(name = "meeting_item_evidence")
 class MeetingItemEvidenceEntity private constructor(
@@ -34,7 +27,6 @@ class MeetingItemEvidenceEntity private constructor(
     }
 
     companion object {
-        /** 항목당 근거 상한 3개의 마지막 position. DB CHECK 제약과 같은 값이다. */
         const val MAX_POSITION = 2
 
         fun create(meetingItemId: String, transcriptSegmentId: String, position: Int): MeetingItemEvidenceEntity =

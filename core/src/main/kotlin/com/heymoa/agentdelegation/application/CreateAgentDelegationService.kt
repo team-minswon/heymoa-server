@@ -24,13 +24,6 @@ class CreateAgentDelegationService(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 위임과 개인 토큰을 만들고 토큰 원문을 이 한 번만 돌려준다.
-     *
-     * **멤버 확인 전에 워크스페이스를 잠근다.** 멤버 내보내기도 같은 락을 잡고 그 트랜잭션 안에서 위임을 회수한다.
-     * 락 없이 확인하면, 확인과 저장 사이에 내보내진 사람의 위임이 회수를 비켜 살아남는다(APP-782 의 연동 저장과 같은 틈).
-     * 외부 에이전트 끄기도 같은 락을 잡고 회수하므로, 허용 여부도 락 뒤에 본다(APP-939).
-     */
     @Transactional
     operator fun invoke(
         userId: String,

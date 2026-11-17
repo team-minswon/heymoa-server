@@ -111,9 +111,6 @@ class NoteTest :
                 note.meetingStatus shouldBe MeetingStatus.IN_PROGRESS
             }
 
-            // 시작은 누구나 되는데 재개만 시작자만인 비대칭에 근거가 없었다. 시작자는 이제
-            // 기록으로만 남고, 그 값은 남이 재개해도 안 바뀐다 — 처음 시작한 사람이 누구였는지는
-            // 여전히 사실이기 때문이다.
             it("시작자가 아닌 유저도 재개하고 종료하며 시작자 기록은 안 바뀐다") {
                 val note = Note.create(PROJECT_ID, "회의")
                 note.startMeetingBy(STARTER_ID)

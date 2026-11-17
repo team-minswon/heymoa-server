@@ -32,11 +32,6 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import ch.qos.logback.classic.Logger as LogbackLogger
 
-/**
- * 거래 수집(APP-1561, 날짜 단위는 APP-1585). 닫힌 날만 날마다 통째로 읽는지, 덜 읽은 날을 지표로 가르고 다음 수집이 다시 읽는지, 한 번도 다
- * 읽지 못한 날이 읽는 창 밖으로 밀려나면 알리는지, 다시 읽어도 같은 거래가 한 번만 저장·적용되는지를 실제 PostgreSQL 로 본다.
- * PG 장부는 [ScriptedTransactionSource] 다.
- */
 class CollectTransactionsServiceIT(
     private val collect: CollectTransactionsService,
     private val tick: RunTransactionCollectionTickService,
@@ -67,7 +62,6 @@ class CollectTransactionsServiceIT(
         assertThat(source.listedDays).containsExactly(day("2026-11-11"), day("2026-11-10"), day("2026-11-09"))
 
         source.listedDays.clear()
-        // UTC 로는 아직 11-12 지만 한국은 11-13 이다
         collect(at("2026-11-13T00:00:00+09:00"))
         assertThat(source.listedDays).containsExactly(day("2026-11-12"), day("2026-11-11"), day("2026-11-10"))
     }
@@ -100,7 +94,6 @@ class CollectTransactionsServiceIT(
             attempt.orderId,
         )
         source.add("t2", at + Duration.ofMinutes(1), orderId = "order-none")
-        // 그날을 읽다가 끊겼다. 끊기기 전에 읽은 승인은 저장된다
         source.nextResults[day] = TransactionDayResult.Incomplete("SERVER_ERROR", listOf(approval))
         val incomplete = dayResults(BillingMetrics.DAY_INCOMPLETE)
         val complete = dayResults(BillingMetrics.DAY_COMPLETE)
@@ -121,7 +114,6 @@ class CollectTransactionsServiceIT(
         assertThat(dayResults(BillingMetrics.DAY_COMPLETE)).isEqualTo(complete + 5)
         assertThat(stagedKeys()).containsExactly("t1", "t2")
         assertThat(readAt(day)).isNotNull()
-        // 다시 읽은 승인은 새 행이 아니라 적용도 조회도 다시 하지 않는다
         assertThat(applyCode("t1")).isEqualTo(RemoteApplyCode.EFFECT_APPLIED.name)
         assertThat(pg.findRequests.get()).isEqualTo(finds)
         assertThat(paidGrants()).isEqualTo(1)
@@ -143,7 +135,6 @@ class CollectTransactionsServiceIT(
         assertThat(dayResults(BillingMetrics.DAY_EXPIRED)).isEqualTo(expired + 1)
         assertThat(recordedDays()).doesNotContain(day("2026-11-09"))
 
-        // 11-10 은 첫 수집에서 다 읽었다 — 밀려나도 놓침이 아니다
         collect(Clock.offset(now, Duration.ofDays(2)))
         assertThat(dayResults(BillingMetrics.DAY_EXPIRED)).isEqualTo(expired + 1)
         assertThat(recordedDays()).doesNotContain(day("2026-11-10"))
@@ -185,7 +176,6 @@ class CollectTransactionsServiceIT(
     @Test
     fun `같은 거래를 다시 읽어도 이미 분류·적용·격리한 행의 상태를 되돌리지 않는다`() {
         payment()
-        // 우리 시도와 이어지지 않는 거래라 분류가 격리한다
         (1..2).forEach { source.add("k$it", ScriptedTransactionSource.closedDay(), orderId = "order-none-$it") }
         collect()
         tick()
@@ -206,7 +196,6 @@ class CollectTransactionsServiceIT(
         assertThat(source.listRequests.get()).isZero()
         assertThat(lastCollection()).isNotEqualTo(now.instant().epochSecond.toDouble())
 
-        // 결제 행은 있지만 어댑터의 자격증명이 다른 상점이다(옛 상점 등)
         payment(ProviderScope(BillingProvider.FAKE, BillingMode.TEST, "old-mid"))
         val skipped = skipLines { assertThat(collect(now)).isZero() }
         assertThat(source.listRequests.get()).isZero()
@@ -217,7 +206,6 @@ class CollectTransactionsServiceIT(
     @Test
     fun `거래 목록 포트가 없는 상점은 건너뜀으로 남기고 그 상점만 있으면 성공 시각을 옮기지 않으며 읽은 상점이 다 읽으면 옮긴다`() {
         val now = at("2026-11-21T05:00:00+09:00")
-        // 시험 문맥에는 나이스페이 거래 목록 어댑터가 없다(운영에서 BILLING_NICEPAY_TRANSACTION_LIST=false 와 같다)
         payment(ProviderScope(BillingProvider.NICEPAY, BillingMode.LIVE, "nicepay-mid"))
         val incomplete = dayResults(BillingMetrics.DAY_INCOMPLETE)
 
@@ -228,7 +216,6 @@ class CollectTransactionsServiceIT(
         assertThat(recordedDays()).isEmpty()
         assertThat(dayResults(BillingMetrics.DAY_INCOMPLETE)).isEqualTo(incomplete)
 
-        // 읽을 수 있는 상점이 함께 있으면 그 상점이 모든 날을 다 읽은 것으로 성공이다
         payment()
         collect(now)
         assertThat(lastCollection()).isEqualTo(now.instant().epochSecond.toDouble())
@@ -239,7 +226,6 @@ class CollectTransactionsServiceIT(
         billing.attempt(billing.cycle(root), billing.method(root))
     }
 
-    /** 승인 응답을 잃어 결과 불명인 첫 구매(PG 에는 승인이 있다). */
     private fun unknownPurchase(): PaymentAttempt {
         pg.nextCharge(Charge.LOSE_RESPONSE)
         scenario.completed(scenario.team())
@@ -253,7 +239,6 @@ class CollectTransactionsServiceIT(
         return requireNotNull(attempts.findById(attempt))
     }
 
-    /** 수집이 남긴 `거래 수집 건너뜀` WARN 줄. */
     private fun skipLines(block: () -> Unit): List<String> {
         val logger = LoggerFactory.getLogger(CollectTransactionsService::class.java) as LogbackLogger
         val appender = ListAppender<ILoggingEvent>().apply { start() }

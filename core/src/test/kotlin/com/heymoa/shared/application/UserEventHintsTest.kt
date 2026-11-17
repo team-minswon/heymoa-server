@@ -25,7 +25,6 @@ class UserEventHintsTest :
             return UserEventHints(port, UserEventStreamProperties(enabled = enabled)) to published
         }
 
-        /** 트랜잭션 동기화를 열고 [block] 을 부른 뒤 커밋 또는 롤백으로 끝낸다. */
         fun inTransaction(commit: Boolean, block: () -> Unit) {
             TransactionSynchronizationManager.initSynchronization()
             try {

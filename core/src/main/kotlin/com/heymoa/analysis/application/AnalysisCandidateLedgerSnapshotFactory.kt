@@ -15,9 +15,8 @@ class AnalysisCandidateLedgerSnapshotFactory(
     private val objectMapper: JsonMapper = JsonMapper.builder()
         .addModule(kotlinModule())
         .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-        // Jackson 3 는 `SORT_CREATOR_PROPERTIES_FIRST` 가 기본 켜짐이고, Kotlin data class 는
-        // **모든 속성이 생성자 속성**이라 그쪽이 위 정렬을 통째로 이긴다. 끄지 않으면
-        // 알파벳 정렬을 켜 둔 채로 선언 순서가 나가고, 해시가 조용히 달라진다.
+        // Jackson 3 는 `SORT_CREATOR_PROPERTIES_FIRST` 가 기본 켜짐이고 Kotlin data class 는 모든 속성이 생성자 속성이라,
+        // 끄지 않으면 알파벳 정렬 대신 선언 순서가 나가 해시가 조용히 달라집니다
         .disable(MapperFeature.SORT_CREATOR_PROPERTIES_FIRST)
         .enable(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
         .build(),

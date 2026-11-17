@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RestController
 
-/** 공간의 녹음 사용량(APP-1562). 멤버 누구나 본다. */
 @RestController
 class RecordingUsageController(private val getRecordingUsageService: GetRecordingUsageService) {
     @GetMapping("/v1/workspaces/{workspaceId}/billing/usage")

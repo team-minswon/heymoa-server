@@ -18,10 +18,6 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
-/**
- * 도메인 모델과 엔티티를 가른 뒤(APP-999)의 저장 동작이다. 모델은 영속 컨텍스트에 붙어 있지 않아 바꾼 값은 `save` 해야 반영된다.
- * 조건부 UPDATE 로 가는 턴·승인의 상태 전이는 [AgentChatPersistenceBehaviorIT] 가 지킨다.
- */
 class AgentChatRepositoryIT(
     private val chats: AgentChatRepository,
     private val messages: AgentChatMessageRepository,

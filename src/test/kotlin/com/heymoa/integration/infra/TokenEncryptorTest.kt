@@ -29,12 +29,7 @@ class TokenEncryptorTest :
         }
 
         describe("옛 `Encryptors.delux` 암호문은") {
-            // **읽지 못하는 것이 정상이다.** 키 유도가 다르다(PBKDF2-HMAC-SHA1 1,024회 →
-            // SHA256 600,000회). 그래서 이 교체는 **운영 `tool_connections` 를 비우고 배포**해야 하고,
-            // 사용자는 Linear·GitHub 을 재연동한다.
-            //
-            // 이 단언이 지키는 것은 **조용히 실패하지 않는다**는 성질이다 — GCM 인증 태그가
-            // 어긋나면 쓰레기 평문이 나오는 대신 예외가 난다. 남은 행이 있어도 오염이 아니라 오류다.
+            // 읽지 못하는 것이 정상입니다. 키 유도가 달라졌고, GCM 인증 태그가 어긋나면 쓰레기 평문 대신 예외가 납니다.
             it("복호되지 않고 터진다 — 조용히 쓰레기를 뱉지 않는다") {
                 @Suppress("DEPRECATION")
                 val legacy = Encryptors

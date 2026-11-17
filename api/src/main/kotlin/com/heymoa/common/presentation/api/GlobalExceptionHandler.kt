@@ -47,34 +47,12 @@ import java.util.Locale
 class GlobalExceptionHandler {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /**
-     * 레벨은 **누가 고쳐야 하는가**로 정한다.
-     *
-     * | 누가 | 레벨 |
-     * |---|---|
-     * | 화면. 예상된 4xx | INFO, 스택 없음 |
-     * | 화면, 그러나 외부 연동 실패를 안고 왔다 (`logsStackTrace`) | WARN, 스택 없음 |
-     * | 인프라. 5xx 로 매핑된 업무 예외 | WARN, 스택 없음 |
-     * | 우리. 매핑 누락 500 | ERROR + 스택 |
-     *
-     * 줄에는 예외 이름·상태·메서드·경로만 key=value 로 싣는다. 예외 메시지는 사용자 값이나 외부
-     * 응답을 물고 올 수 있어 싣지 않고, 어느 예외인지는 이름이 가른다. 외부 연동 실패는 cause 가
-     * 외부 응답을 안고 올 수 있어 스택 대신 cause 의 이름만 남긴다.
-     *
-     * 4xx 전부를 WARN 으로 찍던 시절엔 재로그인과 봇의 경로 스캔이 WARN 의 70% 였다.
-     * 정상 흐름이 WARN 을 채우면 진짜 WARN 이 안 보인다.
-     *
-     * 매핑은 `ErrorTypeMapping.kt` 의 [errorTypeOf] `when` 에 둡니다. `AppErrorType` 은 HTTP 상태와 화면 문구를 든 presentation 의
-     * 것이라 도메인 예외가 알면 계층이 섞인다. 대가는 새 예외를 만들고 `when` 을 안 고쳐도
-     * 컴파일이 모르는 것 — 그 빈자리는 `BaseExceptionMappingTest` 가 메운다.
-     */
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = errorTypeOf(e)
         val status = errorType.status.value()
         val exception = e.javaClass.simpleName
         when {
-            // 매핑에서 빠진 예외는 우리 실수다. 사람이 봐야 한다
             errorType == AppErrorType.INTERNAL_SERVER_ERROR ->
                 log.error(
                     "업무 예외 매핑 실패: exception={}, status={}, method={}, uri={}",
@@ -114,7 +92,6 @@ class GlobalExceptionHandler {
                     request.requestURI,
                 )
 
-            // 경로만 싣는다 — 토큰은 쿼리에 있어 uri 에 안 실린다
             e is InvalidUnsubscribeTokenException ->
                 log.info(
                     "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
@@ -136,11 +113,6 @@ class GlobalExceptionHandler {
         }
 
         val response = when (e) {
-            // **409 는 실패가 아니라 재진입 신호다.** 도는 턴의 id 를 함께 안 실으면 이것을 받은
-            // 화면이 곧바로 히스토리를 한 번 더 쳐서 같은 것을 알아낸다.
-            //
-            // 공용 오류 봉투에 필드를 더하지 않고 `details` 를 쓴다 — 엔드포인트 하나 때문에
-            // 모든 응답이 빈 필드를 하나씩 이고 다니게 할 이유가 없다.
             is AgentChatTurnInProgressException ->
                 e.activeTurnId
                     ?.let { AppResponse.error(errorType, listOf(AppErrorDetail("activeTurnId", it))) }
@@ -148,18 +120,12 @@ class GlobalExceptionHandler {
 
             else -> AppResponse.error(errorType)
         }
-        // 「잠시 뒤엔 된다」는 거절에만 싣는다. 화면과 클라이언트가 언제 다시 보낼지를 여기서 안다.
         val headers = HttpHeaders()
         (e as? RetryLater)?.let { headers.set(HttpHeaders.RETRY_AFTER, it.retryAfterSeconds.toString()) }
         return ResponseEntity(response, headers, errorType.status)
     }
 
-    /**
-     * Spring 이 던지는 예외는 `ErrorResponse` 로 자기 상태를 안다. 그것을 그대로 쓴다 — 405·413·415
-     * 처럼 우리가 개별 핸들러를 안 둔 타입이 캐치올 500 ERROR 로 떨어지던 구멍을 막는다.
-     * 인터페이스는 `@ExceptionHandler` 에 못 적어서 구현 클래스를 나열한다. `ErrorResponseException`
-     * 이 `ResponseStatusException` 과 `HandlerMethodValidationException` 을 덮는다.
-     */
+    /** 인터페이스(`ErrorResponse`)는 `@ExceptionHandler` 에 못 적어서 구현 클래스를 나열합니다. */
     @ExceptionHandler(
         HttpRequestMethodNotSupportedException::class,
         HttpMediaTypeNotSupportedException::class,
@@ -178,37 +144,18 @@ class GlobalExceptionHandler {
         logRejected(e, status, request)
         val errorType = AppErrorType.fromStatus(status)
         val details = fieldErrorsOf(e)
-        // 코드는 범용으로 접어도 상태는 Spring 이 정한 것을 그대로 낸다 — 406·422·429 를 400 으로
-        // 바꾸면 클라이언트가 협상 실패와 잘못된 요청을 못 가른다.
         val response = if (details.isEmpty()) AppResponse.error(errorType) else AppResponse.error(errorType, details)
         return ResponseEntity(response, status)
     }
 
-    /**
-     * 검증 실패가 들고 온 **필드별 오류**를 봉투에 옮긴다. 만드는 값이 없고, 이미 있는 것을 버리지
-     * 않는 것뿐이다 — 이 자리가 비어 있어서 화면이 어느 칸을 짚어야 할지 몰랐다 (APP-669).
-     *
-     * **싣는 것은 위반 메시지이지 예외 메시지가 아니다.** 프레임워크 예외의 메시지는 거부된 값을
-     * 물고 오는데(`rejected value [...]`) 응답은 로그보다 넓게 퍼진다. 위반 메시지는 제약이 선언한
-     * 문장이라 값이 안 섞인다 — 그 사실을 `ValidationErrorDetailsTest` 가 지킨다.
-     *
-     * **정렬한다.** 이 값이 문서화 검사를 통해 계약 파일의 예시로 들어가므로, 순서가 실행마다
-     * 달라지면 `clean openapi3` 결과가 흔들린다.
-     *
-     * 교차 필드 검증(`@AssertTrue`)은 그 검사 메서드의 이름이 경로로 온다 — 요청 본문에 그런 칸은
-     * 없다. 그래도 싣는다. 화면이 짚을 칸을 못 찾으면 메시지만 보여주면 되고, 그게 아무것도 없는
-     * 것보다 낫다.
-     */
     private fun fieldErrorsOf(e: Exception): List<AppErrorDetail> = when (e) {
         is MethodArgumentNotValidException ->
             e.bindingResult.fieldErrors.mapNotNull { detailOf(it) }
 
         is HandlerMethodValidationException ->
             e.parameterValidationResults.flatMap { result ->
-                // **본문은 파라미터 이름이 아니라 그 안의 필드 이름으로 나가야 한다.** 경로 변수에
-                // 제약이 붙은 메서드에서는 `@Valid` 본문도 이쪽으로 올라오는데, 그때 위반은
-                // `ParameterErrors` 안에 실제 경로(`fromSequence`)로 들어 있다. 파라미터 이름으로
-                // 덮으면 화면이 `request` 라는 없는 칸을 짚는다.
+                // 경로 변수에 제약이 붙은 메서드에서는 `@Valid` 본문 위반도 여기로 오고 실제 경로는 `ParameterErrors` 안에 있습니다. 파라미터 이름으로 덮으면 없는 칸을
+                // 짚습니다
                 if (result is ParameterErrors) {
                     result.fieldErrors.mapNotNull { detailOf(it) }
                 } else {
@@ -222,17 +169,6 @@ class GlobalExceptionHandler {
         else -> emptyList()
     }.sortedWith(compareBy({ it.field }, { it.message }))
 
-    /**
-     * 본문을 못 읽었거나(`HttpMessageNotReadableException`), 경로·쿼리 값이 타입에 안 맞거나
-     * (`TypeMismatchException`), 도메인 `require` 가 사용자 입력을 거른 것(`IllegalArgumentException`).
-     * 망가진 multipart 본문(`MultipartException`)도 여기다 — `MaxUploadSizeExceededException` 과 달리
-     * `ErrorResponse` 가 아니라서 캐치올 500 ERROR 로 떨어지고 있었다. 보낸 쪽 잘못이라 400 이 맞다.
-     *
-     * **`IllegalArgumentException` 은 여기 없다.** 그것은 `require` 가 던지는 것이고 `require` 는
-     * 프로그래밍 오류 전용이다(rule `exception-handling`). 400 으로 받던 시절엔 우리 코드의 계약
-     * 위반이 「잘못된 요청입니다」로 위장했다. 사용자 입력은 DTO 가 막고, 여기까지 오면 500 이다
-     * (APP-665).
-     */
     @ExceptionHandler(
         HttpMessageNotReadableException::class,
         TypeMismatchException::class,
@@ -244,14 +180,7 @@ class GlobalExceptionHandler {
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
-    /**
-     * 다른 요청이 먼저 썼다 — 409 이고 WARN 이다. 재시도로 풀리는 이상이라 스택은 안 붙인다. `TransientDataAccessException` 계층 아래라
-     * 이 핸들러가 더 구체적이어야 503 에 안 먹힌다.
-     *
-     * `DataIntegrityViolationException` 은 **여기서 받지 않는다.** 유일 제약의 경합은 발생 지점이
-     * 업무 예외로 바꾼다(초대 중복, 세션 시작 등). 여기까지 온 제약 위반은 NOT NULL·외래 키처럼
-     * 우리 코드나 데이터의 결함이라 캐치올 500 + ERROR 가 맞다. 409 로 접으면 버그가 숨는다.
-     */
+    /** `TransientDataAccessException` 계층 아래라 이 핸들러가 더 구체적이어야 503 핸들러에 먹히지 않습니다. */
     @ExceptionHandler(OptimisticLockingFailureException::class)
     fun handleConflict(
         e: OptimisticLockingFailureException,
@@ -262,10 +191,6 @@ class GlobalExceptionHandler {
         return ResponseEntity(AppResponse.error(errorType), errorType.status)
     }
 
-    /**
-     * Spring 이 「다시 하면 될 수 있다」로 정의한 계층 — 락 대기 실패, 쿼리 타임아웃, 일시적 연결
-     * 문제. 500 은 「우리 버그」라는 뜻이라 틀리다. 503 으로 보내고 WARN 이다. 스택은 안 붙인다.
-     */
     @ExceptionHandler(TransientDataAccessException::class)
     fun handleTransient(
         e: TransientDataAccessException,
@@ -277,16 +202,8 @@ class GlobalExceptionHandler {
     }
 
     /**
-     * 스프링 헬퍼를 **한 겹 좁혀서** 쓴다.
-     *
-     * 헬퍼는 사슬 어디에든 `EOFException` 이라는 **이름**이 있으면 끊김으로 친다. 제외 목록은
-     * `RestClientException`·`WebClientException`·`DataAccessException`·`MessagingException` 넷뿐이라,
-     * 그 밖의 것이 `EOFException` 을 안고 오면(예: SDK 예외가 감싼 스트림 실패) 서버 쪽 실패가
-     * 「클라이언트가 끊었다」로 접힌다. 그러면 **본문 없는 200 이 나가고 ERROR 는 한 줄도 안 남는다** —
-     * 이 이슈가 없애려는 것이 시끄러운 소음이지 조용한 삼킴이 아니다.
-     *
-     * 그래서 헬퍼가 참이라고 한 뒤에 한 번 더 본다 — 컨테이너·스프링이 **끊김에만** 쓰는 타입이거나,
-     * 맨 아래 원인이 끊김 문구를 달고 있을 때만 받는다. 문구 둘은 헬퍼가 쓰는 것과 같다.
+     * 스프링 헬퍼는 사슬 어디에든 `EOFException` 이름이 있으면 끊김으로 쳐서, SDK 예외가 감싼 서버 쪽 실패까지 끊김으로 접습니다.
+     * 그래서 끊김 전용 타입이거나 맨 아래 원인이 끊김 문구일 때만 받습니다.
      */
     private fun isClientDisconnect(e: Throwable): Boolean {
         if (!DisconnectedClientHelper.isClientDisconnectedException(e)) return false
@@ -295,13 +212,7 @@ class GlobalExceptionHandler {
         return DISCONNECT_PHRASES.any { it in cause }
     }
 
-    /**
-     * **타입 변환 실패는 제약 위반이 아니다.** `@ModelAttribute` 의 숫자 칸에 글자를 보내면 바인딩이
-     * 먼저 깨지는데, 그 자리는 `ValidationMessages` 를 안 타고 스프링의 기본 문장이 그대로 온다 —
-     * 영어인 데다 `java.lang.String`·`long` 같은 내부 타입명을 응답에 싣는다. 우리 문장으로 갈음한다.
-     *
-     * 메시지가 아예 없으면 항목을 떨군다. 빈 문자열을 계약에 흘리지 않는다.
-     */
+    /** `@ModelAttribute` 의 타입 변환 실패는 `ValidationMessages` 를 안 타고 스프링 기본 영어 문장(내부 타입명 포함)이 와서 우리 문장으로 갈음합니다. */
     private fun detailOf(error: FieldError): AppErrorDetail? = when {
         error.codes?.any { it.startsWith(TYPE_MISMATCH_CODE) } == true ->
             AppErrorDetail(error.field, typeMismatchMessage())
@@ -309,7 +220,6 @@ class GlobalExceptionHandler {
         else -> error.defaultMessage?.let { AppErrorDetail(error.field, it) }
     }
 
-    /** 검증 번들의 `Pattern` 문장과 같다. 바인딩 실패는 번들을 안 타서 여기서 언어를 고른다(PRO-65). */
     private fun typeMismatchMessage(): String =
         if (LocaleContextHolder.getLocale().language == Locale.ENGLISH.language) {
             "The format isn't valid."
@@ -317,14 +227,6 @@ class GlobalExceptionHandler {
             "형식이 올바르지 않습니다."
         }
 
-    /**
-     * 거절 한 줄. 4xx 는 INFO, 5xx 는 WARN(낙관적 락 409 는 [warn] 으로 WARN)이고 스택은 안 붙인다 — 예상된 이상이다.
-     *
-     * **`e.message` 를 안 싣는다.** 프레임워크 예외의 메시지는 거부된 값을 그대로 물고 온다 —
-     * `MethodArgumentTypeMismatchException` 은 변환에 실패한 경로·쿼리 값을, `MethodArgumentNotValid`
-     * 는 `rejected value [...]` 를, `HttpMessageNotReadable` 은 본문 조각을 담는다. 경로 파라미터
-     * 자리에 토큰이 잘못 실려 와도 그대로 Loki 에 남는다(rule `logging`).
-     */
     private fun logRejected(
         e: Exception,
         status: HttpStatusCode,
@@ -340,28 +242,10 @@ class GlobalExceptionHandler {
     }
 
     /**
-     * ★ **끊김은 맨 앞에서 한 번만 가른다.** 브라우저가 끊은 것은 서버 고장이 아닌데, 응답
-     * 형식마다 다른 껍데기를 입고 온다 — SSE 는 `AsyncRequestNotUsableException`, JSON 은
-     * Jackson 3 가 `IOException` 을 `JacksonIOException` 으로 감싸고 Spring 7 컨버터가 다시 감싼
-     * `HttpMessageNotWritableException`, 바이트·문자열은 Tomcat 의 `ClientAbortException`.
-     * 타입별 핸들러로 쪼개면 하나를 놓친다(JSON 이 실제로 ERROR 로 새어 알람을 울렸다). 판정은
-     * 원인 사슬을 타는 `DisconnectedClientHelper` 에 맡긴다.
-     *
-     * **`null` 을 돌려준다.** 스프링이 「응답은 이미 처리됐다」로 보고 아무것도 안 쓴다 —
-     * 죽은 소켓에 500 봉투를 쓰려다 또 실패해 한 줄이 더 붙는 일을 막는다.
-     *
-     * ### 왜 INFO 인가, 왜 DEBUG 가 아닌가
-     *
-     * 스프링은 끊김을 DEBUG 로 내린다. 운영은 `root: INFO` 라 DEBUG 는 한 줄도 안 나가고,
-     * 끊김이 갑자기 늘어도(프록시 타임아웃, 느린 응답, 재연결 폭주) 아무도 모른다. INFO 로
-     * 남기고 원인 문구를 그대로 싣는다 — `broken pipe` 냐 `connection reset` 이냐가
-     * 탭 닫기와 프록시 타임아웃을 가르는 단서다.
-     *
-     * ### `AsyncRequestNotUsableException` 만 원인을 본다
-     *
-     * 헬퍼는 이 **타입 자체**를 끊김으로 친다. 하지만 던지는 자리가 셋이다 — 끊김 통지,
-     * `ServletOutputStream` 쓰기 실패, 응답 오류. 원인이 끊김일 때만 그렇게 적고, 아니면
-     * WARN 으로 스택째 남긴다. 모르는 것을 안다고 적으면 다음 사람이 그 문장을 믿는다.
+     * 끊김은 응답 형식마다 껍데기가 다릅니다(SSE 는 `AsyncRequestNotUsableException`, JSON 은 Jackson 3·Spring 7 이 두 겹 감싼
+     * `HttpMessageNotWritableException`, 바이트는 Tomcat `ClientAbortException`). 그래서 맨 앞에서 `DisconnectedClientHelper` 로 한
+     * 번만 가릅니다.
+     * `null` 을 돌려주면 스프링이 응답을 처리된 것으로 봐 죽은 소켓에 다시 쓰지 않습니다. `AsyncRequestNotUsableException` 은 끊김 말고도 던져져 원인을 봅니다.
      */
     @ExceptionHandler(Exception::class)
     fun handleException(e: Exception, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>>? {
@@ -370,7 +254,6 @@ class GlobalExceptionHandler {
             if (cause != null && DisconnectedClientHelper.isClientDisconnectedException(cause)) {
                 logDisconnected(cause, request)
             } else {
-                // 원인을 모르는 WARN 이다. 스택 대신 원인 이름을 남긴다.
                 log.warn(
                     "비동기 응답 쓰기 실패: exception={}, causeException={}, method={}, uri={}",
                     e.javaClass.simpleName,
@@ -397,10 +280,6 @@ class GlobalExceptionHandler {
         return ResponseEntity(response, errorType.status)
     }
 
-    /**
-     * 끊김 원인 문구를 코드로 접어 싣는다 — 원인 예외의 메시지를 그대로 싣지 않는다. 문구가
-     * 없으면 `unknown` 이다.
-     */
     private fun logDisconnected(e: Throwable, request: HttpServletRequest) {
         val cause = NestedExceptionUtils.getMostSpecificCause(e).message?.lowercase().orEmpty()
         val reason = DISCONNECT_PHRASES.firstOrNull { it in cause }?.replace(' ', '_') ?: "unknown"
@@ -408,10 +287,10 @@ class GlobalExceptionHandler {
     }
 
     private companion object {
-        /** `DisconnectedClientHelper.EXCEPTION_PHRASES` 와 같다. 그쪽이 private 이라 가져다 쓸 수 없다. */
+        /** `DisconnectedClientHelper.EXCEPTION_PHRASES` 와 같습니다. 그쪽이 private 이라 가져다 쓸 수 없습니다. */
         val DISCONNECT_PHRASES = listOf("broken pipe", "connection reset by peer")
 
-        /** 스프링이 바인딩 실패에 붙이는 코드. `typeMismatch.<객체>.<필드>` 처럼 접두어로 온다. */
+        /** 스프링이 바인딩 실패에 붙이는 코드. `typeMismatch.<객체>.<필드>` 처럼 접두어로 옵니다. */
         const val TYPE_MISMATCH_CODE = "typeMismatch"
     }
 }

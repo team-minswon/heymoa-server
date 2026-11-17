@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 
-/** 이미 프로젝트를 잠근 회의 승인 안에서만 초안을 적용합니다. 승인 판은 바깥 승인 기록이 한 번만 올립니다. */
 @Component
 class ApplyMeetingTaskChangesHandler(
     private val knowledge: ProjectKnowledgeRepository,

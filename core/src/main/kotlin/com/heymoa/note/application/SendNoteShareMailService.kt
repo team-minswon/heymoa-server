@@ -20,14 +20,6 @@ import java.time.Clock
 import java.util.HexFormat
 import java.util.UUID
 
-/**
- * 사용자가 web 에서 만든 회의록 PDF 를 받아 공유 메일로 접수합니다. 노트를 열람할 수 있는 워크스페이스 멤버만 보낼 수 있고, 받는
- * 사람은 주소로 받아 워크스페이스 밖도 됩니다. 그래서 수신자 수·파일 크기·보낸 사람의 시간당 횟수를 함께 막습니다(값은
- * [NoteShareMail]). 횟수는 업로드 전에 [NoteShareMailRateLimitPort] 로 셉니다.
- *
- * PDF 는 트랜잭션 **밖에서** 먼저 올립니다. 10MB 를 올리는 동안 DB 연결을 쥐지 않기 위해서입니다. 올린 뒤 저장이 실패하면 파일을 회수하고, 회수가 실패하면 별도 outbox로 재시도합니다. 메일 행·수신자·outbox 이벤트는 한 트랜잭션이라 접수가 커밋되면 발송
- * 의도도 같이 커밋됩니다.
- */
 @Service
 class SendNoteShareMailService(
     private val noteAccessHandler: NoteAccessHandler,
@@ -41,7 +33,6 @@ class SendNoteShareMailService(
     private val log = LoggerFactory.getLogger(javaClass)
 
     operator fun invoke(command: SendNoteShareMailCommand): String {
-        // 권한을 먼저 봅니다. 열람할 수 없는 노트에 입력 오류를 먼저 돌려주면 노트가 있다는 사실이 샙니다
         val (note, project) = noteAccessHandler.requireNoteWithProject(command.userId, command.noteId)
         val recipients = validRecipients(command.recipients)
         val message = validMessage(command.message)
@@ -79,7 +70,6 @@ class SendNoteShareMailService(
                             eventType = NoteOutboxEvent.NOTE_SHARE_MAIL_REQUESTED.name,
                             groupKey = command.noteId,
                             aggregateId = mailId,
-                            // 소비자는 aggregateId 만 읽습니다. 주소·메시지·파일은 큐에 싣지 않습니다
                             payload = emptyMap(),
                             now = clock.instant(),
                         ),
@@ -125,7 +115,6 @@ class SendNoteShareMailService(
         return recipients
     }
 
-    /** 공백뿐인 메시지는 없는 것으로 봅니다. */
     private fun validMessage(raw: String?): String? {
         val message = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (message.length > NoteShareMail.MAX_MESSAGE_LENGTH) throw NoteShareMailMessageTooLongException()

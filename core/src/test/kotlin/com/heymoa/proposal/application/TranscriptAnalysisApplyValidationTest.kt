@@ -20,10 +20,6 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 
-/**
- * DB 없이 서는 거절 사유만 본다. 구간 줄 수(SEQUENCE_RANGE_INVALID)·대상 조회·잠금은 [ApplyTranscriptAnalysisRunServiceIT] 가
- * 본다.
- */
 class TranscriptAnalysisApplyValidationTest :
     DescribeSpec({
         val metadataMaxBytes = 16L

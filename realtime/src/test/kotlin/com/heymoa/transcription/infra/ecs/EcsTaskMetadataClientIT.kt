@@ -30,7 +30,7 @@ class EcsTaskMetadataClientIT {
         elb.shutdown()
     }
 
-    /** 운영에서 메타데이터의 DesiredStatus 는 SIGTERM 무렵에야 STOPPED 가 됐다. 그래서 여기는 늘 RUNNING 이다 */
+    /** 운영에서 ECS 메타데이터의 DesiredStatus 는 SIGTERM 무렵에야 STOPPED 가 됐습니다. 그래서 여기는 늘 RUNNING 입니다 */
     private fun metadataSays(desired: String = "RUNNING") {
         metadata.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest) = MockResponse().setBody(
@@ -55,7 +55,6 @@ class EcsTaskMetadataClientIT {
         }
     }
 
-    /** ALB 가 본 대상들. `(IP, 상태)` */
     private fun loadBalancerSays(vararg targets: Pair<String, String>) {
         val members = targets.joinToString("") { (ip, state) ->
             "<member><Target><Id>$ip</Id><Port>8080</Port></Target><TargetHealth><State>$state</State></TargetHealth></member>"

@@ -122,10 +122,8 @@ class StartTranscriptionSessionServiceIT(
         assertThat(first.firstRecording).isTrue()
         assertThat(firstRecordingAt(userId)).isNotNull()
 
-        // 열린 세션 재사용(200)은 새로 만든 것이 없다
         assertThat(service(command(fixture)).firstRecording).isFalse()
 
-        // 다른 노트에서 새로 시작해도 이미 센 사용자다
         val other = fixtures.note(fixture.project)
         val second = service(StartTranscriptionSessionCommand(userId, requireNotNull(other.id), null))
         assertThat(second.created).isTrue()
@@ -171,10 +169,6 @@ class StartTranscriptionSessionServiceIT(
         assertThat(again.session.sessionId).isEqualTo(first.sessionId)
     }
 
-    /**
-     * 시작은 늘 **새 캡처 시계**다(새 AudioContext, 조각 번호 0). 옛 세션에 이어 붙이면 번호가 이미 확정된 것
-     * 아래라 버려지고, 캡처 좌표가 옛 소리와 겹쳐 합본이 섞인다. 끊긴 녹음을 잇는 길은 부착(STOMP)뿐이다.
-     */
     @Test
     fun `같은 사용자의 ACTIVE 세션은 리스가 식었으면 봉인해 닫고 새 세션을 연다`() {
         val fixture = fixtures.memberWithNote()
@@ -203,7 +197,6 @@ class StartTranscriptionSessionServiceIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
-    /** 롤링 배포에서 옛 서버는 `last_chunk_at` 만 민다. 리스만 보면 옛 서버의 정상 녹음을 끊는다 (codex 적대적 리뷰 2차 P1) */
     @Test
     fun `같은 사용자라도 옛 서버가 조각 시각을 밀고 있으면 녹음 중이라 거절한다`() {
         val fixture = fixtures.memberWithNote()
@@ -223,10 +216,6 @@ class StartTranscriptionSessionServiceIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
-    /**
-     * D-16. detach 는 리스를 지우지 않는다. 새로고침한 탭이 다시 시작하면 제 옛 세션의 리스가 아직 살아 있어
-     * 10~15초 동안 409 가 난다. 같은 탭이 연 세션이면 그 탭이 떠났다는 뜻이라 곧바로 닫는다.
-     */
     @Test
     fun `같은 탭이 다시 시작하면 리스가 살아 있어도 옛 세션을 닫고 새로 연다`() {
         val fixture = fixtures.memberWithNote()
@@ -254,7 +243,6 @@ class StartTranscriptionSessionServiceIT(
             .isEqualTo(TranscriptionSessionStatus.ACTIVE)
     }
 
-    // 기동 복구가 사라진 자리를 여기가 대신한다. 서버가 죽어 남은 세션을 다음 시작이 걷는다.
     @Test
     fun `다른 사람의 버려진 세션은 걷고 새 세션을 연다`() {
         val fixture = fixtures.memberWithNote()
@@ -293,10 +281,6 @@ class StartTranscriptionSessionServiceIT(
             .containsExactly(started.sessionId)
     }
 
-    /**
-     * **SIGKILL 뒤 브라우저가 다시 시작하는 길이 여기다** — 워치독보다 먼저 온다. 봉인이 비어 있으면
-     * 다음 세션의 원점이 벽시계(시작 → 지금)라 죽은 시간이 회의 축에 소리 없이 끼어든다.
-     */
     @Test
     fun `봉인 못 하고 죽은 세션을 걷을 때 남은 소리와 발화로 봉인한다`() {
         val fixture = fixtures.memberWithNote()
@@ -328,10 +312,6 @@ class StartTranscriptionSessionServiceIT(
             .containsExactly(58_000L)
     }
 
-    /**
-     * 위 갈래가 살아 있는 녹음까지 걷으면 녹음자 기기의 밀린 소리를 버린다. 그래도 「녹음 중」은 사실이 아니다 —
-     * 녹음자 기기가 끊겨 있고 워치독이 곧 닫는다. 화면이 그렇게 말하게 사유를 가른다.
-     */
     @Test
     fun `다른 사람의 세션이 리스가 식었지만 재개 창 안이면 녹음자 기기가 끊겼다고 거부한다`() {
         val fixture = fixtures.memberWithNote()
@@ -412,7 +392,6 @@ class StartTranscriptionSessionServiceIT(
         assertThat(note.meetingStatus).isEqualTo(MeetingStatus.IN_PROGRESS)
     }
 
-    /** 중지된 회의는 멤버 누구나 재개한다. 새 세션의 소유자는 그 사람이 된다 — 마이크가 그 사람 것이다. */
     @Test
     fun `시작자가 아닌 멤버도 중지된 회의를 재개한다`() {
         val fixture = fixtures.memberWithNote()
@@ -426,15 +405,10 @@ class StartTranscriptionSessionServiceIT(
 
         val created = sessionJpaRepository.findById(result.sessionId).orElseThrow()
         assertThat(created.startedByUserId).isEqualTo(requireNotNull(other.id))
-        // 시작자 기록은 처음 시작한 사람 그대로다. 그것은 여전히 사실이다.
         assertThat(noteStore.findById(requireNotNull(fixture.note.id)).orElseThrow().meetingStartedById)
             .isEqualTo(requireNotNull(fixture.user.id))
     }
 
-    /**
-     * **거절의 말이 바뀌었다.** 전에는 「당신은 시작자가 아니다」였는데, 그것은 남이 녹음을
-     * 시작했다는 사실을 권한 문제로 번역한 것이었다. 사용자에게 사실인 말은 「이미 녹음 중」이다.
-     */
     @Test
     fun `열린 세션이 있으면 누가 눌러도 이미 녹음 중으로 거부한다`() {
         val fixture = fixtures.memberWithNote()
@@ -473,13 +447,7 @@ class StartTranscriptionSessionServiceIT(
         ).isEqualTo(1)
     }
 
-    /**
-     * **ERROR 한 줄이 곧 Slack 알람이다.** 열린 세션 유일 제약은 정상 경합이라 알람이 아니어야 한다.
-     *
-     * Hibernate 6 은 이것을 ERROR 로 찍어 사람을 불렀고, Hibernate 7 은 WARN 으로 내린다.
-     * 그래서 로거를 끌 이유가 없다 — 끄면 제약 이름이 적힌 유일한 줄을 prod 에서 잃는다.
-     * 이 검사가 깨지면 그 전제가 바뀐 것이니 로거를 끄기 전에 여기부터 본다.
-     */
+    /** Hibernate 7 은 열린 세션 유일 제약 위반을 WARN 으로 찍습니다(6 은 ERROR). 이 검사가 깨지면 로거를 끄기 전에 그 전제부터 봅니다. */
     @Test
     fun `열린 세션 제약 위반은 Hibernate ERROR 를 내지 않는다`() {
         val fixture = fixtures.memberWithNote()
