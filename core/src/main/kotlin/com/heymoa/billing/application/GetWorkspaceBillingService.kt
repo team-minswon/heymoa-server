@@ -8,7 +8,9 @@ import com.heymoa.billing.application.dto.WorkspaceBillingResult
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingPeriod
 import com.heymoa.billing.domain.Cycle
+import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
+import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.PaymentMethod
 import com.heymoa.billing.domain.PlanSnapshot
 import com.heymoa.billing.domain.SetupStatus
@@ -117,54 +119,63 @@ class GetWorkspaceBillingService(
             currentPeriod = root?.currentPeriod,
             cancelAtPeriodEnd = root?.cancelAtPeriodEnd ?: false,
             pastDueEndsAt = root?.pastDueEndsAt,
-            entitlement = paid?.let {
-                BillingEntitlementView(
-                    it.sourceKind,
-                    root?.planCode ?: properties.plan.code,
-                    it.recordingAllowanceMs?.div(MS_PER_MINUTE),
-                    BillingPeriod(it.startsAt, it.endsAt),
-                )
-            } ?: gapPeriod?.let {
-                BillingEntitlementView(
-                    GrantSourceKind.RENEWAL_PENDING,
-                    root?.planCode ?: properties.plan.code,
-                    null,
-                    it,
-                )
-            } ?: BillingEntitlementView(
-                GrantSourceKind.FREE,
-                properties.free.code,
-                properties.free.recordingAllowanceMinutes,
-                null,
-            ),
+            entitlement = entitlementOf(root, paid, gapPeriod),
             mySetupId = setup?.takeIf { it.actorUserId == userId }?.id,
             teamSetupInProgress = setup != null && setup.actorUserId != userId,
             latestAttemptStatus = latest?.status,
             allowedActions = actions,
-            detail = if (isAdmin && root != null) {
-                BillingAdminDetail(
-                    subscriptionVersion = root.version,
-                    openCycleId = openCycle?.id,
-                    latestAttempt = latest?.let { BillingSetupViewHandler.summaryOf(it, null) },
-                    refundedAttempt = refunds.findLatestBySubscriptionId(requireNotNull(root.id))?.let { refund ->
-                        attempts.findById(refund.paymentAttemptId)?.let {
-                            BillingSetupViewHandler.summaryOf(it, refund)
-                        }
-                    },
-                    methodVersion = method?.methodVersion,
-                    maskedCard = method?.maskedCard,
-                    methodPayerIsMe = method?.payerUserId == userId,
-                    currentPaymentId = currentPayment?.id,
-                    methodId = method?.id,
-                    nextChargeAmountKrw = root.takeIf {
-                        it.status in PAYING && renewalEndReason(it, properties) == null
-                    }?.let { agreedPlanOf(it, cycles)?.amountKrw },
-                )
-            } else {
-                null
-            },
+            detail = root?.takeIf {
+                isAdmin
+            }?.let { adminDetailOf(it, userId, openCycle, latest, method, currentPayment) },
         )
     }
+
+    private fun entitlementOf(root: Subscription?, paid: EntitlementGrant?, gapPeriod: BillingPeriod?) = paid?.let {
+        BillingEntitlementView(
+            it.sourceKind,
+            root?.planCode ?: properties.plan.code,
+            it.recordingAllowanceMs?.div(MS_PER_MINUTE),
+            BillingPeriod(it.startsAt, it.endsAt),
+        )
+    } ?: gapPeriod?.let {
+        BillingEntitlementView(
+            GrantSourceKind.RENEWAL_PENDING,
+            root?.planCode ?: properties.plan.code,
+            null,
+            it,
+        )
+    } ?: BillingEntitlementView(
+        GrantSourceKind.FREE,
+        properties.free.code,
+        properties.free.recordingAllowanceMinutes,
+        null,
+    )
+
+    private fun adminDetailOf(
+        root: Subscription,
+        userId: String,
+        openCycle: Cycle?,
+        latest: PaymentAttempt?,
+        method: PaymentMethod?,
+        currentPayment: PaymentAttempt?,
+    ) = BillingAdminDetail(
+        subscriptionVersion = root.version,
+        openCycleId = openCycle?.id,
+        latestAttempt = latest?.let { BillingSetupViewHandler.summaryOf(it, null) },
+        refundedAttempt = refunds.findLatestBySubscriptionId(requireNotNull(root.id))?.let { refund ->
+            attempts.findById(refund.paymentAttemptId)?.let {
+                BillingSetupViewHandler.summaryOf(it, refund)
+            }
+        },
+        methodVersion = method?.methodVersion,
+        maskedCard = method?.maskedCard,
+        methodPayerIsMe = method?.payerUserId == userId,
+        currentPaymentId = currentPayment?.id,
+        methodId = method?.id,
+        nextChargeAmountKrw = root.takeIf {
+            it.status in PAYING && renewalEndReason(it, properties) == null
+        }?.let { agreedPlanOf(it, cycles)?.amountKrw },
+    )
 
     private fun afterPurchaseActions(root: Subscription?, method: PaymentMethod?, openCycle: Cycle?, now: Instant) =
         buildList {
