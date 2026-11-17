@@ -8,6 +8,7 @@ import com.heymoa.integration.application.DisconnectToolService
 import com.heymoa.integration.application.GetToolConnectionsService
 import com.heymoa.integration.application.OAuthStateHandler
 import com.heymoa.integration.application.StartToolConnectionService
+import com.heymoa.integration.application.dto.DesktopConnectionClaim
 import com.heymoa.integration.application.exception.InvalidDesktopAuthException
 import com.heymoa.integration.application.exception.InvalidOAuthStateException
 import com.heymoa.integration.application.exception.UnsupportedToolProviderException
@@ -86,36 +87,13 @@ class IntegrationController(
         @RequestParam(required = false) error: String?,
         request: HttpServletRequest,
     ): ResponseEntity<Void> {
-        val desktop = !state.isNullOrBlank() && (
-            runCatching { oAuthStateHandler.isDesktop(state) }.getOrDefault(false)
-            )
+        val desktopState = state?.takeIf {
+            it.isNotBlank() && runCatching { oAuthStateHandler.isDesktop(it) }.getOrDefault(false)
+        }
+        val desktop = desktopState != null
         val nonce = request.cookies?.firstOrNull { it.name == nonceCookieName(provider, desktop) }?.value
-        val desktopResult = if (desktop) {
-            runCatching {
-                val decoded = oAuthStateHandler.verify(state, nonce)
-                if (decoded.provider !=
-                    parseProvider(provider)
-                ) {
-                    throw InvalidDesktopAuthException()
-                }
-                desktopConnectionPort.claimProvider(state, decoded.provider)
-                    ?: throw InvalidDesktopAuthException()
-            }.getOrElse { exception ->
-                if (exception !is InvalidDesktopAuthException && exception !is InvalidOAuthStateException &&
-                    exception !is UnsupportedToolProviderException
-                ) {
-                    val known = ToolProvider.entries.firstOrNull { it.name.equals(provider, ignoreCase = true) }
-                    log.warn(
-                        "Desktop 연동 콜백 실패: operation={}, provider={}, exception={}",
-                        "claim_provider",
-                        known?.name ?: "unknown",
-                        exception.javaClass.simpleName,
-                    )
-                }
-                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(properties.webRedirectUri)).build()
-            }
-        } else {
-            null
+        val desktopResult = desktopState?.let {
+            claimDesktopProvider(it, nonce, provider) ?: return redirectToWeb()
         }
         val outcome = runCatching {
             require(error == null) { "provider가 오류를 반환했습니다: $error" }
@@ -125,10 +103,9 @@ class IntegrationController(
         val (status, providerName) = outcome.fold(
             onSuccess = { "connected" to it.name },
             onFailure = {
-                val known = ToolProvider.entries.firstOrNull { p -> p.name.equals(provider, ignoreCase = true) }
                 log.warn(
                     "도구 연동 콜백 실패: provider={}, reason={}, exception={}",
-                    known?.name ?: "unknown",
+                    knownProviderName(provider),
                     if (error != null) "provider_error" else "callback_failed",
                     it.javaClass.simpleName,
                 )
@@ -182,6 +159,31 @@ class IntegrationController(
         val integrations = ToolConnectionsResponse.from(getToolConnectionsService(workspaceId, principal.userId))
         return ResponseEntity.ok(AppResponse.success(integrations))
     }
+
+    private fun claimDesktopProvider(state: String, nonce: String?, provider: String): DesktopConnectionClaim? =
+        runCatching {
+            val decoded = oAuthStateHandler.verify(state, nonce)
+            if (decoded.provider != parseProvider(provider)) throw InvalidDesktopAuthException()
+            desktopConnectionPort.claimProvider(state, decoded.provider) ?: throw InvalidDesktopAuthException()
+        }.getOrElse { exception ->
+            if (exception !is InvalidDesktopAuthException && exception !is InvalidOAuthStateException &&
+                exception !is UnsupportedToolProviderException
+            ) {
+                log.warn(
+                    "Desktop 연동 콜백 실패: operation={}, provider={}, exception={}",
+                    "claim_provider",
+                    knownProviderName(provider),
+                    exception.javaClass.simpleName,
+                )
+            }
+            null
+        }
+
+    private fun redirectToWeb(): ResponseEntity<Void> =
+        ResponseEntity.status(HttpStatus.FOUND).location(URI.create(properties.webRedirectUri)).build()
+
+    private fun knownProviderName(raw: String): String =
+        ToolProvider.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }?.name ?: "unknown"
 
     private fun parseProvider(raw: String): ToolProvider = runCatching { ToolProvider.valueOf(raw.uppercase()) }
         .getOrElse { throw UnsupportedToolProviderException() }

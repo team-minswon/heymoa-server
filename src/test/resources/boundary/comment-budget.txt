@@ -406,11 +406,11 @@ com/heymoa/user/presentation/api/dto/AdminUserListResponse.kt 1 계약
 com/heymoa/user/presentation/api/dto/CurrentUserInfoResponse.kt 1 계약
 com/heymoa/user/presentation/api/dto/CurrentUserResponse.kt 2 계약
 com/heymoa/workspace/application/AcceptWorkspaceInvitationByTokenService.kt 1 외부
-com/heymoa/workspace/application/AcceptWorkspaceInvitationService.kt 1 외부
 com/heymoa/workspace/application/CreateWorkspaceInvitationService.kt 3 외부
 com/heymoa/workspace/application/GuestLinkNotePort.kt 1 외부
 com/heymoa/workspace/application/InvitationEmailConsumer.kt 2 외부
 com/heymoa/workspace/application/InvitationPendingHandler.kt 1 외부
+com/heymoa/workspace/application/JoinWorkspaceByInvitationHandler.kt 1 외부
 com/heymoa/workspace/application/LinkWorkspaceGuestService.kt 2 외부
 com/heymoa/workspace/application/UpdateWorkspaceService.kt 1 외부
 com/heymoa/workspace/application/WorkspaceDeletionPorts.kt 1 계약

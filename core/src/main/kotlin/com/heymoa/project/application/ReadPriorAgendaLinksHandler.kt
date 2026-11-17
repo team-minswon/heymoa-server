@@ -21,14 +21,9 @@ class ReadPriorAgendaLinksHandler(
         val original = ProjectMeetingLinks(
             prior.map { ProjectMeetingLinks.Note(it.noteId, it.title, it.startedAt, emptyList()) },
             emptyList(),
-            agendas.read(prior).map {
-                ProjectMeetingLinks.AgendaLink(
-                    ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
-                    ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
-                )
-            },
+            agendas.read(prior).map(ProjectMeetingLinks.AgendaLink::of),
         )
-        return reconnections.apply(projectId, original, prior, singleAgendaPredecessor = true).agendaLinks.map {
+        return reconnections.applyToPriorAgendas(projectId, original, prior).agendaLinks.map {
             ReadMeetingAgendaLinksHandler.Link(
                 AgendaReference(it.source.noteId, it.source.agendaId),
                 AgendaReference(it.target.noteId, it.target.agendaId),
