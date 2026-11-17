@@ -131,7 +131,7 @@ class ReadProjectKnowledgeHandlerIT(
             propagationBehavior = TransactionDefinition.PROPAGATION_REQUIRES_NEW
             isolationLevel = TransactionDefinition.ISOLATION_REPEATABLE_READ
             isReadOnly = true
-        }.execute { handler(userId, workspaceId, projectId, approvalVersion) }!!
+        }.execute { handler(userId, workspaceId, projectId, approvalVersion) }
 
     @Test
     fun `동시 설명 수정은 실제 저장 변경 횟수를 잃지 않습니다`() {

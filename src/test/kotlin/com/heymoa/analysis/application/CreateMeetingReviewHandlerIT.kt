@@ -38,7 +38,7 @@ class CreateMeetingReviewHandlerIT(
         val f = fixtures.memberWithNote()
         val proposals = fixtures.proposals(f.noteId, ProposalKind.DECISION to "결정", ProposalKind.ACTION_ITEM to "할 일")
 
-        val items = TransactionTemplate(transactions).execute { create.ensure(f.noteId) }!!.items
+        val items = TransactionTemplate(transactions).execute { create.ensure(f.noteId) }.items
 
         assertThat(items.map { it.originalProposalRef?.proposalId })
             .containsExactlyInAnyOrderElementsOf(proposals.map { it.proposalId })

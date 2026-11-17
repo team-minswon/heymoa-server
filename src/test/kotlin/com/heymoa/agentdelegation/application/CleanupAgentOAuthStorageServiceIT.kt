@@ -163,7 +163,7 @@ class CleanupAgentOAuthStorageServiceIT(
         cleanupAgentOAuthStorageService()
 
         assertThat(authorizations.findById(oldAuthorizationId)).isNull()
-        assertThat(delegationStore.findDelegationById(old.delegationId!!)).isPresent()
+        assertThat(delegationStore.findDelegationById(old.delegationId)).isPresent()
         assertThat(delegationStore.findCredentialByOauthAuthorizationId(oldAuthorizationId)).isNotNull()
         assertThat(authorizations.findById(recentAuthorizationId)).isNotNull()
     }

@@ -24,7 +24,7 @@ class AgendaRepositoryImplIT(
         val noteId = requireNotNull(fixtures.noteOnly().id)
         val first = tx.execute {
             repository.replaceAll(noteId, listOf(agenda(noteId, "일정"), agenda(noteId, "예산")), 10)
-        }!!
+        }
         val (schedule, budget) = first
 
         tx.executeWithoutResult {

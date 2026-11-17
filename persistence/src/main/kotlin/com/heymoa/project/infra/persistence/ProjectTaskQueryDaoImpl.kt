@@ -52,7 +52,7 @@ class ProjectTaskQueryDaoImpl(private val query: JPAQueryFactory, private val as
             order = arrayOf(task.due.asc().nullsLast(), task.id.asc()),
         )
         val hasMore = limit != null && rows.size > limit
-        val tasks = if (hasMore) rows.take(limit!!) else rows
+        val tasks = if (hasMore) rows.take(limit) else rows
         val next = if (hasMore) tasks.last().let { WorkspaceTaskCursor(it.due, it.taskId) } else null
         val grouped = if (filter.status == null && after == null && !hasMore) {
             tasks.groupingBy { it.taskStatus }.eachCount().mapValues { it.value.toLong() }

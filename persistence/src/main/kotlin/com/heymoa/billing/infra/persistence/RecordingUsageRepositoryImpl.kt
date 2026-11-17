@@ -57,7 +57,7 @@ class RecordingUsageRepositoryImpl(
             grant.sourceKind.name,
             grant.sourceKey,
             Timestamp.from(grant.startsAt),
-            grant.endsAt?.let(Timestamp::from),
+            grant.endsAt.let(Timestamp::from),
             grant.recordingAllowanceMs,
             grant.policyVersion,
         )

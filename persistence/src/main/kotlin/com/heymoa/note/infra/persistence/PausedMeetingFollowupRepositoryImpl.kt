@@ -110,7 +110,7 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
         Timestamp.from(now),
         Timestamp.from(now),
         Timestamp.from(queuedBefore),
-    )!!
+    )
 
     override fun findPauseResumeGaps(since: Instant): List<PauseResumeGap> = jdbcTemplate.query(
         """
@@ -259,7 +259,7 @@ class PausedMeetingFollowupRepositoryImpl(private val jdbcTemplate: JdbcTemplate
             noteId,
             pauseSessionId,
             noteId,
-        )!!
+        )
 
     override fun countAutoEndedWithoutAnalysis(before: Instant): Long = jdbcTemplate.queryForObject(
         """

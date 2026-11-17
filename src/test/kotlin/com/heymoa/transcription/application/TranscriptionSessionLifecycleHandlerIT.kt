@@ -185,7 +185,7 @@ class TranscriptionSessionLifecycleHandlerIT(
                 pool.submit {
                     handoverHandler.markHandoverAlive(sessionId, 1)
                 }.get(1, java.util.concurrent.TimeUnit.SECONDS)
-                val stalled = pool.submit<Long?> { handoverHandler.handoverFromStalledMs(sessionId, 1) }
+                val stalled = pool.submit<Long> { handoverHandler.handoverFromStalledMs(sessionId, 1) ?: -1L }
                     .get(1, java.util.concurrent.TimeUnit.SECONDS)
                 assertThat(stalled).isBetween(0L, 200L)
             }

@@ -81,9 +81,9 @@ class GetWorkspaceBillingService(
 
                     setup != null || unsettled -> {
                         add(BillingAction.REFRESH_STATUS)
-                        val awaitingRenewal = root?.awaitingRenewal(now, openCycle) == true
+                        val awaitingRenewal = root.awaitingRenewal(now, openCycle) == true
                         if (setup == null && (!inProgress || awaitingRenewal) &&
-                            root?.status != SubscriptionStatus.PAST_DUE &&
+                            root.status != SubscriptionStatus.PAST_DUE &&
                             cancellable(root, now, openCycle)
                         ) {
                             add(BillingAction.CANCEL_SUBSCRIPTION)

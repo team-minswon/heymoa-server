@@ -123,7 +123,7 @@ class ProposalRepositoryIT(
             val run = requireNotNull(runRepository.findByIdForUpdate(runId))
             run.complete(Instant.parse("2026-10-08T00:00:00.123456Z"), 1)
             runRepository.save(run)
-        }!!
+        }
         assertThat(completed.completedAt).isEqualTo(Instant.parse("2026-10-08T00:00:00.123Z"))
         assertThat(completed.completionOrder).isEqualTo(1)
 

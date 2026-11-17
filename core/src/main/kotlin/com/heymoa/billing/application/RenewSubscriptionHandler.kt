@@ -89,10 +89,10 @@ class RenewSubscriptionHandler(
             subscriptionId,
             cycle.id,
             attempt.id,
-            cycle.scheduledPeriod?.start,
+            cycle.scheduledPeriod.start,
         )
         true
-    } ?: false
+    }
 
     fun awaitsOpening(root: Subscription, now: Instant): Boolean {
         val end = root.currentPeriod?.end ?: return false

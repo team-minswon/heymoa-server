@@ -46,7 +46,7 @@ class MeetingReviewPersistenceBehaviorIT(
 
         val review = tx.execute {
             reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B, s1, s2), item(ID_A, s1))))
-        }!!
+        }
 
         assertThat(count("meeting_review_items")).isEqualTo(2)
         assertThat(count("meeting_review_item_citations")).isEqualTo(3)
@@ -86,7 +86,7 @@ class MeetingReviewPersistenceBehaviorIT(
     fun `읽어 온 검토본에 항목을 더하고 저장하면 새 항목과 인용 행이 커밋에 실리고 판이 오른다`() {
         val f = fixtures.memberWithNote()
         val (s1, _) = twoSegments(f)
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B)))) }
 
         tx.execute {
             val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
@@ -125,7 +125,7 @@ class MeetingReviewPersistenceBehaviorIT(
     fun `항목을 고치면 판이 오르고 줄어든 인용과 선택 행은 지워지며 같은 값이면 판이 그대로다`() {
         val f = fixtures.memberWithNote()
         val (s1, s2) = twoSegments(f)
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1, s2)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1, s2)))) }
         val before = saved.items.single()
         val fewer = before.copy(
             revision = 99,
@@ -160,7 +160,7 @@ class MeetingReviewPersistenceBehaviorIT(
         val (s1, s2) = twoSegments(f)
         val saved = tx.execute {
             reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1), item(ID_B, s2))))
-        }!!
+        }
 
         val result = tx.execute {
             val review = requireNotNull(reviews.findByNoteIdForUpdate(f.noteId))
@@ -171,7 +171,7 @@ class MeetingReviewPersistenceBehaviorIT(
                 .get(review) as MutableList<*>
             records.removeIf { (it as MeetingReviewItemRecord).itemId == ID_A }
             reviews.save(review)
-        }!!
+        }
 
         val read = requireNotNull(reviews.findByNoteId(f.noteId))
         assertThat(read.items).isEqualTo(result.items)
@@ -186,7 +186,7 @@ class MeetingReviewPersistenceBehaviorIT(
     fun `검토본을 지우면 항목과 인용·선택 행이 함께 지워진다`() {
         val f = fixtures.memberWithNote()
         val (s1, _) = twoSegments(f)
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A, s1)))) }
 
         tx.execute { jpa.delete(jpa.findById(requireNotNull(saved.id)).orElseThrow()) }
 
@@ -199,7 +199,7 @@ class MeetingReviewPersistenceBehaviorIT(
     @Test
     fun `검토본 판이 다르면 항목 추가와 수정을 거절하고 저장된 판과 행은 그대로다`() {
         val f = fixtures.memberWithNote()
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_B)))) }
         val stale = saved.revision + 1
         val edited = saved.items.single().copy(content = "고친 내용")
 
@@ -221,7 +221,7 @@ class MeetingReviewPersistenceBehaviorIT(
     @Test
     fun `항목 판이 다르면 검토본 판이 맞아도 수정을 거절한다`() {
         val f = fixtures.memberWithNote()
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A)))) }
         val edited = saved.items.single().copy(content = "고친 내용")
 
         assertThatThrownBy {
@@ -239,7 +239,7 @@ class MeetingReviewPersistenceBehaviorIT(
         f.note.startMeetingBy(f.userId)
         f.note.endMeeting(Instant.now())
         notes.save(f.note)
-        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A)))) }!!
+        val saved = tx.execute { reviews.save(MeetingReview.create(f.noteId, listOf(item(ID_A)))) }
         val command = ApproveMeetingReviewCommand(
             f.userId,
             f.noteId,
