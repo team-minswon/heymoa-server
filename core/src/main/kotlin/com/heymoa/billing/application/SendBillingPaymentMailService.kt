@@ -52,7 +52,7 @@ class SendBillingPaymentMailService(
             }
         }
         if (email == null) return skip(kind, referenceId, recipientUserId, "unavailable")
-        withLogContext(LogContext.WORKSPACE_ID to email.second) { send(email.first, recipientUserId) }
+        withLogContext(LogContext.WORKSPACE_ID to email.workspaceId) { send(email.message, recipientUserId) }
     }
 
     private fun completed(attemptId: String, to: String, language: Language) =
@@ -75,7 +75,7 @@ class SendBillingPaymentMailService(
                 billingUrl = billingUrl(MailKind.PAYMENT_COMPLETED),
                 termsUrl = WebLinks.termsRefund(web.baseUrl, language),
                 language = language,
-            ) to root.workspaceId
+            ).let { PaymentMail(it, root.workspaceId) }
         }
 
     private fun refunded(refundId: String, to: String, language: Language, proEnded: Boolean) =
@@ -98,7 +98,7 @@ class SendBillingPaymentMailService(
                 testPayment = cycle.planSnapshot.testPaymentNotice != null,
                 billingUrl = billingUrl(MailKind.PAYMENT_REFUNDED),
                 language = language,
-            ) to root.workspaceId
+            ).let { PaymentMail(it, root.workspaceId) }
         }
 
     private fun notApproved(attemptId: String, to: String, language: Language) =
@@ -118,7 +118,7 @@ class SendBillingPaymentMailService(
                     MailKind.PAYMENT_NOT_APPROVED,
                 ),
                 language = language,
-            ) to root.workspaceId
+            ).let { PaymentMail(it, root.workspaceId) }
         }
 
     private fun declined(cycleId: String, to: String, language: Language) =
@@ -138,7 +138,7 @@ class SendBillingPaymentMailService(
                 ),
                 language = language,
                 autoRetry = root.autoRetryAt != null,
-            ) to root.workspaceId
+            ).let { PaymentMail(it, root.workspaceId) }
         }
 
     private fun send(email: EmailMessage, recipientUserId: String) {
@@ -178,4 +178,6 @@ class SendBillingPaymentMailService(
 
     private fun cardLabel(card: MaskedCard): String? =
         listOfNotNull(card.issuer, card.number).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
+
+    private class PaymentMail(val message: EmailMessage, val workspaceId: String)
 }

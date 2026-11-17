@@ -43,17 +43,17 @@ class ClassifyRemoteTransactionsHandler(
     private fun classifyOne(id: String, clock: Clock): Boolean {
         val staged = repository.lockReceived(id) ?: return false
         val tx = staged.transaction
-        val attempt = findAttempt(staged)
+        val matched = findAttempt(staged)
         val classification = when {
-            attempt == null -> quarantine(UNMATCHED)
-            attempt.second -> quarantine(KEY_MISMATCH)
+            matched == null -> quarantine(UNMATCHED)
+            matched.keyMismatch -> quarantine(KEY_MISMATCH)
             staged.conflictingFingerprint != null -> quarantine(FINGERPRINT_CONFLICT)
-            else -> classify(tx, attempt.first)
+            else -> classify(tx, matched.attempt)
         }
         val flag = classification.status == QUARANTINED && classification.reason != UNSUPPORTED_STATUS
-        val link = attempt?.first?.let { AttemptLink(requireNotNull(it.id), it.subscriptionId, it.contractId) }
+        val link = matched?.attempt?.let { AttemptLink(requireNotNull(it.id), it.subscriptionId, it.contractId) }
         if (flag && link != null) flagManualReview(link)
-        if (classification.reason == KEY_MISMATCH) doubleApproval(id, tx, requireNotNull(attempt).first)
+        if (classification.reason == KEY_MISMATCH) doubleApproval(id, tx, requireNotNull(matched).attempt)
         repository.classify(id, classification.copy(attempt = link), clock.instant())
         val level = if (classification.status == QUARANTINED) Level.WARN else Level.INFO
         log.atLevel(level).log(
@@ -91,15 +91,17 @@ class ClassifyRemoteTransactionsHandler(
         }
     }
 
-    private fun findAttempt(staged: StagedTransaction): Pair<PaymentAttempt, Boolean>? {
+    private fun findAttempt(staged: StagedTransaction): MatchedAttempt? {
         val tx = staged.transaction
         val id = tx.orderId?.let { repository.findAttemptIdByOrderId(staged.scope, it) } ?: return null
         val byPayment = tx.paymentKey?.let { repository.findAttemptIdByPaymentKey(staged.scope, it) }
         val attempt = requireNotNull(attempts.findById(id))
         val mismatch = (byPayment != null && byPayment != id) ||
             (tx.paymentKey != null && attempt.paymentKey != null && tx.paymentKey != attempt.paymentKey)
-        return attempt to mismatch
+        return MatchedAttempt(attempt, keyMismatch = mismatch)
     }
+
+    private class MatchedAttempt(val attempt: PaymentAttempt, val keyMismatch: Boolean)
 
     private fun flagManualReview(link: AttemptLink) {
         subscriptions.findByIdForUpdate(link.subscriptionId)
