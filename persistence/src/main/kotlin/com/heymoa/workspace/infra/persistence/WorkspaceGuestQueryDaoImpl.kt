@@ -42,7 +42,7 @@ class WorkspaceGuestQueryDaoImpl(private val queryFactory: JPAQueryFactory) : Wo
             .orderBy(workspaceGuest.displayName.asc(), workspaceGuest.id.asc())
         val rows = (if (limit == null) query else query.limit(limit.toLong() + 1)).fetch().map { it.toProjection() }
         val hasMore = limit != null && rows.size > limit
-        val guests = if (hasMore) rows.take(limit!!) else rows
+        val guests = if (hasMore) rows.take(limit) else rows
         val last = guests.lastOrNull()
         val totalCount = if (after == null && !hasMore) {
             guests.size.toLong()

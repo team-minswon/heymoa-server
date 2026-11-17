@@ -14,7 +14,7 @@ class WatchBillingHandler(
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Volatile
-    private var last: Pair<BillingWatchCounts, Instant>? = null
+    private var last: Alarmed? = null
 
     fun watch(now: Instant): Boolean {
         repository.flagOverdueCharges(now - properties.unknownAlertAfter, now).forEach {
@@ -46,8 +46,8 @@ class WatchBillingHandler(
             return false
         }
         val previous = last
-        if (previous != null && previous.first == counts && now < previous.second + watch.repeatEvery) return false
-        last = counts to now
+        if (previous != null && previous.counts == counts && now < previous.at + watch.repeatEvery) return false
+        last = Alarmed(counts, now)
         log.error(
             "결제 이상 감지: stalledAttemptCount={}, stalledRefundCount={}, stalledSetupCount={}, " +
                 "stalledRemoteTransactionCount={}, " +
@@ -71,4 +71,6 @@ class WatchBillingHandler(
         )
         return true
     }
+
+    private class Alarmed(val counts: BillingWatchCounts, val at: Instant)
 }

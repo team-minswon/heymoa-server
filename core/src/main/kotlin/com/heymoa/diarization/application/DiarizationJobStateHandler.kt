@@ -47,7 +47,7 @@ class DiarizationJobStateHandler(
         val result = job.interrupt(owner, reason)
         when (result) {
             DiarizationJob.Interruption.RELEASED -> jobRepository.save(job)
-            DiarizationJob.Interruption.FAILED -> concludeJob.recordInterruptedFailureWithoutProductEvent(job)
+            DiarizationJob.Interruption.FAILED -> concludeJob.recordInterruptedSubmitFailure(job)
             DiarizationJob.Interruption.NOT_OWNER -> Unit
         }
         return result
@@ -74,7 +74,11 @@ class DiarizationJobStateHandler(
         val job = jobRepository.findByIdForUpdate(jobId) ?: return false
         val expiresAt = job.leaseExpiresAt
         if (job.stage != DiarizationStage.SUBMITTING || expiresAt == null || !expiresAt.isBefore(now)) return false
-        concludeJob.fail(job, STALE_SUBMITTING_REASON, productEventReason = "submit_lost")
+        concludeJob.fail(
+            job,
+            STALE_SUBMITTING_REASON,
+            productEventReason = ConcludeDiarizationJobHandler.SUBMIT_LOST_REASON,
+        )
         return true
     }
 

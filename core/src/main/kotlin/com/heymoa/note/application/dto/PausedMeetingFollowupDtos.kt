@@ -33,7 +33,14 @@ data class PausedMeetingFollowupScan(
     val excluded: Map<String, Long>,
 ) {
     companion object {
-        val OFF = PausedMeetingFollowupScan(false, false, 0, 0, 0, emptyMap())
+        val OFF = PausedMeetingFollowupScan(
+            ran = false,
+            dryRun = false,
+            eligible = 0,
+            created = 0,
+            superseded = 0,
+            excluded = emptyMap(),
+        )
     }
 }
 

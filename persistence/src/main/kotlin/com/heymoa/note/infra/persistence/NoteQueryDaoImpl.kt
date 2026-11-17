@@ -75,7 +75,7 @@ class NoteQueryDaoImpl(private val queryFactory: JPAQueryFactory) : NoteQueryDao
         if (limit != null) query.limit(limit + 1L)
         val fetched = query.fetch()
         val hasMore = limit != null && fetched.size > limit
-        val notes = if (hasMore) fetched.take(limit!!) else fetched
+        val notes = if (hasMore) fetched.take(limit) else fetched
         if (notes.isEmpty()) return NoteListPage(emptyList(), false, null)
 
         val noteIds = notes.map { it.noteId }

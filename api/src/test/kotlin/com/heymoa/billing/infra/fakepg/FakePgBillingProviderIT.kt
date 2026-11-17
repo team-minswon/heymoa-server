@@ -380,7 +380,7 @@ class FakePgBillingProviderIT {
 
         server.enqueue(json(200, PAYMENT_DONE))
         assertThat(
-            provider.charge(charge().copy(scope = provider.merchantScope!!)),
+            provider.charge(charge().copy(scope = provider.merchantScope)),
         ).isInstanceOf(ChargeApproved::class.java)
     }
 

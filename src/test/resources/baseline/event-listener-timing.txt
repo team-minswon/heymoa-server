@@ -67,10 +67,9 @@ listener | TranscriptAnalysisPublishScheduler | TranscriptAnalysisRunCompletedEv
 listener | TranscriptionDrainScheduler | ContextClosedEvent | SYNC
 listener | TranscriptionStompController | SessionDisconnectEvent | SYNC
 
-afterCommit | AcceptWorkspaceInvitationByTokenService#invoke | tx=ANNOT
-afterCommit | AcceptWorkspaceInvitationService#invoke | tx=ANNOT
+afterCommit | JoinWorkspaceByInvitationHandler#join | tx=UNDECLARED(호출자 AcceptWorkspaceInvitationService·AcceptWorkspaceInvitationByTokenService 의 @Transactional invoke 안에서만 부른다)
 afterCommit | CreateWorkspaceInvitationService#invoke | tx=ANNOT
-afterCommit | CreateWorkspaceInvitationService#invoke | tx=ANNOT
+afterCommit | CreateWorkspaceInvitationService#expireStalePending | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다)
 afterCommit | RegisterFeedbackAnswerService#invoke | tx=ANNOT
 afterCommit | InvitationPendingHandler#require | tx=UNDECLARED(헬퍼 계약 - 호출 서비스의 트랜잭션 안이면 커밋 뒤 안 롤백이면 안 돔, 지표라 되돌릴 것이 없음)
 afterCommit | ResolveOAuthUserHandler#resolve | tx=ANNOT
@@ -125,15 +124,14 @@ publish | ApplyTranscriptAnalysisRunHandler#invoke | TranscriptAnalysisRunComple
 publish | ApproveMeetingReviewHandler#invoke | MeetingReviewConfirmedEvent | tx=ANNOT
 publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestCapturedEvent | tx=UNDECLARED(private 이고 호출자 invoke·automatic·retryable 이 @Transactional(REQUIRES_NEW))
 publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
-publish | CreateWorkspaceInvitationService#invoke | NotificationRequested | tx=ANNOT
+publish | CreateWorkspaceInvitationService#notifyInvitee | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 초대 생성과 같은 트랜잭션에서 행을 넣는다)
 publish | ApplyChargeResultHandler#notifyDeclined | NotificationRequested | tx=UNDECLARED(private 이고 호출자 apply 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 거절 반영과 같은 트랜잭션에서 행을 넣는다 - APP-1623)
 publish | RenewSubscriptionHandler#notifyEndedUnpaid | NotificationRequested | tx=UNDECLARED(private 이고 호출자 renew 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 미납 종료와 같은 트랜잭션에서 행을 넣는다 - APP-1560·APP-1623)
 publish | HaltBillingOnResponsibleLeft#notifyBillingStopped | NotificationRequested | tx=UNDECLARED(private 이고 멤버십 변경 TX 안의 동기 리스너 halt 에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 청구 중단과 같은 트랜잭션에서 행을 넣는다 - APP-1588)
 publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
 publish | ConcludeDiarizationJobHandler#complete | DiarizationCompletedEvent | tx=ANNOT
-publish | ConcludeDiarizationJobHandler#fail | DiarizationFailedEvent | tx=ANNOT
-publish | ConcludeDiarizationJobHandler#recordInterruptedFailureWithoutProductEvent | DiarizationFailedEvent | tx=ANNOT
+publish | ConcludeDiarizationJobHandler#recordFailed | DiarizationFailedEvent | tx=UNDECLARED(private 이고 MANDATORY 트랜잭션인 fail·recordInterruptedSubmitFailure 안에서만 부른다)
 publish | EndMeetingHandler#end | NoteMeetingEndedEvent | tx=UNDECLARED(부르는 쪽이 노트를 잠근 트랜잭션 안에서만 부른다. 사람 종료와 자동 종료 둘 다 TransactionTemplate 이 연다)
 publish | InterruptOpenTranscriptionSessionHandler#interrupt | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자가 노트와 세션을 잠근 트랜잭션에서 부른다(KDoc). 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트)이라 트랜잭션 유무와 무관)
 publish | InterruptOpenTranscriptionSessionHandler#expireReady | NoteRecordingStoppedEvent | tx=UNDECLARED(호출자(부착 attach·워치독)가 노트와 세션을 잠근 트랜잭션에서 부른다. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))
@@ -145,7 +143,7 @@ publish | OutboxEventRepositoryImpl#save | OutboxEventSaved | tx=UNDECLARED(호�
 publish | RequestAnalysisReadyNotificationOnReviewable#request | NotificationRequested | tx=UNDECLARED(private 이고 호출자 on 이 TransactionTemplate(REQUIRES_NEW) 안에서 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 같은 새 트랜잭션에서 행을 넣는다)
 publish | PublishMeetingAnalysisChangedHandler#invoke | MeetingAnalysisChangedEvent | tx=UNDECLARED(호출자 트랜잭션에 따른다. 받는 쪽은 fallbackExecution 리스너(노트 토픽·이벤트 스트림 힌트)와 검토 결과 준비 알림의 커밋 뒤 리스너다. 뒤의 것은 트랜잭션 밖 발행이면 돌지 않지만 검토 가능이 되는 콜백 저장·만료 기록은 늘 트랜잭션 안이다)
 publish | PublishTranscriptAnalysisRunService#invoke | (메서드 참조) | tx=ANNOT
-publish | ReceiveMeetingAnalysisCallbackService#invoke | MeetingAnalysisRelationsFailedEvent | tx=ANNOT
+publish | ReceiveMeetingAnalysisCallbackService#reportProgress | MeetingAnalysisRelationsFailedEvent | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다)
 publish | RemoveWorkspaceMemberService#invoke | WorkspaceMembershipEndedEvent | tx=ANNOT
 publish | SettleTimedOutMeetingAudioHandler#settle | NoteAudioSealedAfterMeetingEndEvent | tx=ANNOT
 publish | StartTranscriptionSessionService#start | NoteMeetingStartedEvent | tx=UNDECLARED(TransactionTemplate.execute 안에서 호출된다. 받는 쪽은 fallbackExecution 리스너뿐(노트 토픽·이벤트 스트림 힌트))

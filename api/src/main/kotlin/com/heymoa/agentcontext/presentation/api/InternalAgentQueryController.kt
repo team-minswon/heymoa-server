@@ -179,9 +179,6 @@ class InternalAgentQueryController(
         @RequestParam(defaultValue = "true") currentOnly: Boolean,
         @RequestParam(required = false) kind: ProposalKind?,
     ): ResponseEntity<AppResponse<AgentKnowledgeCandidatesResponse>> {
-        val hasTaskFilter =
-            filter.status != null || filter.assignee != null || filter.dueBefore != null || filter.dueMissing ||
-                filter.overdue
         val query = AgentKnowledgeCandidatesQuery(
             candidates.knowledgeReferences(),
             candidates.afterCandidateIndex,
@@ -189,7 +186,7 @@ class InternalAgentQueryController(
             currentOnly,
             kind,
             approvalVersion,
-            if (hasTaskFilter) filter.copy(projectId = null).toQuery() else null,
+            if (filter.hasTaskConditions()) filter.copy(projectId = null).toQuery() else null,
         )
         val result = knowledgeCandidates(requestedBy, projectId, readableNotes(projectId, turnId), query)
         return ResponseEntity.ok(AppResponse.success(AgentKnowledgeCandidatesResponse.from(result)))

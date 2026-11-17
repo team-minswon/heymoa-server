@@ -65,7 +65,14 @@ class ScanPausedMeetingFollowupsService(
                 log.info("중지 회의 후속 행 스캔 완료: createdCount={}, supersededCount={}", created, superseded)
             }
         }
-        return PausedMeetingFollowupScan(true, false, eligible.size, created, superseded, excluded)
+        return PausedMeetingFollowupScan(
+            ran = true,
+            dryRun = false,
+            eligible = eligible.size,
+            created = created,
+            superseded = superseded,
+            excluded = excluded,
+        )
     }
 
     private fun simulate(now: Instant, eligibleSince: Instant): PausedMeetingFollowupScan {
@@ -104,7 +111,14 @@ class ScanPausedMeetingFollowupsService(
             )
             lastDryRunSummary = summary
         }
-        return PausedMeetingFollowupScan(true, true, eligible.size, 0, 0, excluded)
+        return PausedMeetingFollowupScan(
+            ran = true,
+            dryRun = true,
+            eligible = eligible.size,
+            created = 0,
+            superseded = 0,
+            excluded = excluded,
+        )
     }
 
     private fun partition(

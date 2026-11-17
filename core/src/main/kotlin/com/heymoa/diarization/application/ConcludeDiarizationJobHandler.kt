@@ -24,19 +24,12 @@ class ConcludeDiarizationJobHandler(
     @Transactional(propagation = Propagation.MANDATORY)
     fun fail(job: DiarizationJob, reason: String?, productEventReason: String) {
         job.conclude(DiarizationOutcome.FAILED, reason)
-        record(job)
-        events.publishEvent(DiarizationFailedEvent(job.noteId))
-        productEvent(
-            ProductEventName.DIARIZATION_FAILED,
-            job.noteId,
-            properties = mapOf("reason" to productEventReason),
-        )
+        recordFailed(job, productEventReason)
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    fun recordInterruptedFailureWithoutProductEvent(job: DiarizationJob) {
-        record(job)
-        events.publishEvent(DiarizationFailedEvent(job.noteId))
+    fun recordInterruptedSubmitFailure(job: DiarizationJob) {
+        recordFailed(job, SUBMIT_LOST_REASON)
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -53,9 +46,23 @@ class ConcludeDiarizationJobHandler(
         record(job)
     }
 
+    private fun recordFailed(job: DiarizationJob, productEventReason: String) {
+        record(job)
+        events.publishEvent(DiarizationFailedEvent(job.noteId))
+        productEvent(
+            ProductEventName.DIARIZATION_FAILED,
+            job.noteId,
+            properties = mapOf("reason" to productEventReason),
+        )
+    }
+
     private fun record(job: DiarizationJob) {
         jobRepository.save(job)
         metrics.concluded(job)
         recordingPurge.requestPurge(job, RecordingPurgeHandler.Cause.CONCLUDED)
+    }
+
+    companion object {
+        const val SUBMIT_LOST_REASON = "submit_lost"
     }
 }

@@ -32,7 +32,10 @@ data class MeetingReviewSummary(
         val summary: String? = null,
     ) {
         val memberships: List<Membership>
-            get() = (members.map { Membership(it.itemId, false) } + alsoItemIds.map { Membership(it, true) })
+            get() = (
+                members.map { Membership(it.itemId, secondary = false) } +
+                    alsoItemIds.map { Membership(it, secondary = true) }
+                )
                 .distinctBy { it.itemId }
     }
 

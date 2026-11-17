@@ -29,8 +29,7 @@ class ToolApprovalResolutionHandler(
     ): ClaimedApproval {
         val approval = toolApprovalRepository.findById(approvalId)
         when (ToolApprovalGate.checkApproval(approval, chatId, userId)) {
-            ToolApprovalGate.Verdict.NOT_FOUND ->
-                throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+            ToolApprovalGate.Verdict.NOT_FOUND -> throw alreadyHandled(approvalId)
 
             ToolApprovalGate.Verdict.NOT_OWNER ->
                 throw NotApprovalOwnerException("승인 입력자가 아닙니다: chatId=$chatId, approvalId=$approvalId")
@@ -39,7 +38,7 @@ class ToolApprovalResolutionHandler(
         }
         requireNotNull(approval)
         if (!agentChatRepository.lockForKeyShare(chatId)) {
-            throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+            throw alreadyHandled(approvalId)
         }
         val chat = agentChatAccessHandler.requireOwnedChatWithCurrentMembership(userId, chatId)
 
@@ -56,7 +55,7 @@ class ToolApprovalResolutionHandler(
         }
 
         if (!toolApprovalRepository.claimForResolution(approvalId, decision)) {
-            throw ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
+            throw alreadyHandled(approvalId)
         }
         if (!turnRepository.resumeFromApproval(turnId, clock.instant())) {
             throw ApprovalNotFoundException("승인 대기 중인 턴이 아닙니다: $approvalId")
@@ -83,4 +82,6 @@ class ToolApprovalResolutionHandler(
         turnRepository.backToApproval(turnId, clock.instant())
         hints.publishAfterCommit(UserEventHint.ChatsChanged(userId, workspaceId))
     }
+
+    private fun alreadyHandled(approvalId: String) = ApprovalNotFoundException("승인 요청이 없거나 이미 처리됐습니다: $approvalId")
 }

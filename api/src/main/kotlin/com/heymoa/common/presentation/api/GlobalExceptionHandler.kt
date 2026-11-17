@@ -50,8 +50,24 @@ class GlobalExceptionHandler {
     @ExceptionHandler(BaseException::class)
     fun handleBaseException(e: BaseException, request: HttpServletRequest): ResponseEntity<AppResponse<Unit>> {
         val errorType = errorTypeOf(e)
+        logRejection(e, errorType, request)
+        val response = when (e) {
+            is AgentChatTurnInProgressException ->
+                e.activeTurnId
+                    ?.let { AppResponse.error(errorType, listOf(AppErrorDetail("activeTurnId", it))) }
+                    ?: AppResponse.error(errorType)
+
+            else -> AppResponse.error(errorType)
+        }
+        val headers = HttpHeaders()
+        (e as? RetryLater)?.let { headers.set(HttpHeaders.RETRY_AFTER, it.retryAfterSeconds.toString()) }
+        return ResponseEntity(response, headers, errorType.status)
+    }
+
+    private fun logRejection(e: BaseException, errorType: AppErrorType, request: HttpServletRequest) {
         val status = errorType.status.value()
         val exception = e.javaClass.simpleName
+        val reason = (e as? InvalidRefreshTokenException)?.reason ?: (e as? InvalidUnsubscribeTokenException)?.reason
         when {
             errorType == AppErrorType.INTERNAL_SERVER_ERROR ->
                 log.error(
@@ -82,21 +98,11 @@ class GlobalExceptionHandler {
                     request.requestURI,
                 )
 
-            e is InvalidRefreshTokenException ->
+            reason != null ->
                 log.info(
                     "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
                     exception,
-                    e.reason,
-                    status,
-                    request.method,
-                    request.requestURI,
-                )
-
-            e is InvalidUnsubscribeTokenException ->
-                log.info(
-                    "요청 거절: exception={}, reason={}, status={}, method={}, uri={}",
-                    exception,
-                    e.reason,
+                    reason,
                     status,
                     request.method,
                     request.requestURI,
@@ -111,18 +117,6 @@ class GlobalExceptionHandler {
                     request.requestURI,
                 )
         }
-
-        val response = when (e) {
-            is AgentChatTurnInProgressException ->
-                e.activeTurnId
-                    ?.let { AppResponse.error(errorType, listOf(AppErrorDetail("activeTurnId", it))) }
-                    ?: AppResponse.error(errorType)
-
-            else -> AppResponse.error(errorType)
-        }
-        val headers = HttpHeaders()
-        (e as? RetryLater)?.let { headers.set(HttpHeaders.RETRY_AFTER, it.retryAfterSeconds.toString()) }
-        return ResponseEntity(response, headers, errorType.status)
     }
 
     /** 인터페이스(`ErrorResponse`)는 `@ExceptionHandler` 에 못 적어서 구현 클래스를 나열합니다. */

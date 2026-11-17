@@ -108,9 +108,9 @@ class ReadNoteDeletionReconnectionsHandlerTest :
                     ProjectMeetingLinks.AgendaEnd("N1", "AN1"),
                 ),
             )
-            handler.apply("P", original, ended, singleAgendaPredecessor = true).agendaLinks shouldBe emptyList()
+            handler.applyToPriorAgendas("P", original, ended).agendaLinks shouldBe emptyList()
             every { agendas.findAllByNoteId("N3") } returns emptyList()
-            handler.apply("P", original, ended, singleAgendaPredecessor = true).agendaLinks shouldBe listOf(
+            handler.applyToPriorAgendas("P", original, ended).agendaLinks shouldBe listOf(
                 ProjectMeetingLinks.AgendaLink(
                     ProjectMeetingLinks.AgendaEnd("N2", "AN2"),
                     ProjectMeetingLinks.AgendaEnd("N1", "AN1"),

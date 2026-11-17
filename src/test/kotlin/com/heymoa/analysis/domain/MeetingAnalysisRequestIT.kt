@@ -291,7 +291,7 @@ class MeetingAnalysisRequestIT(
                 listOf(com.heymoa.note.domain.Agenda(null, fixture.noteId, "배포 일정", false, emptyList())),
                 1,
             ).single()
-        }!!
+        }
 
         val body = mapper.readTree(capture(fixture.userId, fixture.noteId, TestTsid.of("label-first")))
 

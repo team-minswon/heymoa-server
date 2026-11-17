@@ -58,8 +58,8 @@ class GetInternalNoteContextService(
                 speakerAssigned = speaker.assigned,
             )
         }
-        val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacy(it) }
-            ?: current(note.projectId, noteId)
+        val analysis = analysisJobQueryDao.findLatestSucceededResultByNoteId(noteId)?.let { legacyJobSummary(it) }
+            ?: reviewSummary(note.projectId, noteId)
         val candidateLedger = runCatching {
             candidateLedgerSnapshotFactory(noteId, candidateLedgerQueryDao.findCurrentByNoteId(noteId))
         }.onFailure { e ->
@@ -75,13 +75,13 @@ class GetInternalNoteContextService(
         )
     }
 
-    private fun legacy(view: AnalysisResultView) = InternalNoteContextResult.AnalysisSummary(
+    private fun legacyJobSummary(view: AnalysisResultView) = InternalNoteContextResult.AnalysisSummary(
         overview = view.renderMarkdown(MeetingItemKind.OVERVIEW),
         actionItems = view.renderMarkdown(MeetingItemKind.ACTION_ITEM),
         decisions = view.renderMarkdown(MeetingItemKind.DECISION),
     )
 
-    private fun current(projectId: String, noteId: String): InternalNoteContextResult.AnalysisSummary? {
+    private fun reviewSummary(projectId: String, noteId: String): InternalNoteContextResult.AnalysisSummary? {
         val review = reviews.findByNoteId(noteId) ?: return null
         val included = review.items.filter { it.included }
         val approvalId = review.approvalId
@@ -95,8 +95,20 @@ class GetInternalNoteContextService(
                 TaskLine(task.content, task.assignee, task.due?.toString(), task.taskStatus.label())
             }
         }
+        return InternalNoteContextResult.AnalysisSummary(
+            overview = requests.findLatestByNoteIdRequesting(
+                noteId,
+                MeetingAnalysisRegion.SUMMARY,
+            )?.callbackBody?.let(summaries::overview).orEmpty(),
+            actionItems = renderTaskLines(noteId, lines),
+            decisions = included.filter { it.kind == ProposalKind.DECISION }.joinToString("\n") { "- ${it.content}" },
+            pendingApproval = approvalId == null,
+        )
+    }
+
+    private fun renderTaskLines(noteId: String, lines: List<TaskLine>): String {
         val resolved = assignees.resolveOnNote(noteId, lines.mapNotNull { it.assignee })
-        val actionItems = lines.joinToString("\n") { line ->
+        return lines.joinToString("\n") { line ->
             val details = listOfNotNull(
                 line.assignee?.let { resolved[it] }?.let { "담당 ${it.displayName()}" },
                 line.due?.let { "기한 $it" },
@@ -104,15 +116,6 @@ class GetInternalNoteContextService(
             )
             if (details.isEmpty()) "- ${line.content}" else "- ${line.content} (${details.joinToString(", ")})"
         }
-        return InternalNoteContextResult.AnalysisSummary(
-            overview = requests.findLatestByNoteIdRequesting(
-                noteId,
-                MeetingAnalysisRegion.SUMMARY,
-            )?.callbackBody?.let(summaries::overview).orEmpty(),
-            actionItems = actionItems,
-            decisions = included.filter { it.kind == ProposalKind.DECISION }.joinToString("\n") { "- ${it.content}" },
-            pendingApproval = approvalId == null,
-        )
     }
 
     private data class TaskLine(val content: String, val assignee: Assignee?, val due: String?, val status: String?)

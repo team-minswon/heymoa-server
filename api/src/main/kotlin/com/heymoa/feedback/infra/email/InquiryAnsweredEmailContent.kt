@@ -87,9 +87,9 @@ class InquiryAnsweredEmailContent(private val templateEngine: SpringTemplateEngi
         return if (body.length <=
             QUESTION_MAX
         ) {
-            Question(body, false)
+            Question(body, cut = false)
         } else {
-            Question(body.take(QUESTION_MAX).trimEnd(), true)
+            Question(body.take(QUESTION_MAX).trimEnd(), cut = true)
         }
     }
 

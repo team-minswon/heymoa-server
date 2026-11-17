@@ -109,7 +109,7 @@ object HandoverSplice {
             text.setLength(0)
             if (at == null || !token.isEndMarker || !sameAsTail) return@forEachIndexed
             val distance = abs(at - cutMs)
-            if (distance <= END_WINDOW_MS && (best == null || distance < best!!.first)) best = distance to index + 1
+            if (distance <= END_WINDOW_MS && (best == null || distance < best.first)) best = distance to index + 1
         }
         return best?.second
     }

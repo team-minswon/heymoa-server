@@ -57,11 +57,9 @@ class McpToolFactory(private val objectMapper: ObjectMapper) {
         destructive: Boolean,
         handler: (ActiveAgentDelegation, Map<String, Any>) -> ToolOutput,
     ): SyncToolSpecification {
-        val tool = McpSchema.Tool.builder()
-            .name(name)
+        val tool = McpSchema.Tool.builder(name, inputSchema)
             .title(title)
             .description(description)
-            .inputSchema(inputSchema)
             .annotations(
                 McpSchema.ToolAnnotations.builder()
                     .title(title)

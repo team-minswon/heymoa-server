@@ -55,7 +55,7 @@ class GetAgentProposalPageServiceIT(
         repository.saveProposal(retracted.close(retracted.originChangeId, ProposalCloseReason.RETRACTED, "{}"))
         val agenda = tx.execute {
             agendas.replaceAll(f.noteId, listOf(Agenda(null, f.noteId, "주제", false, items.map { it.proposalId })), 1)
-        }!!.single()
+        }.single()
         val selected = service(f.noteId, AgentProposalQuery(agendaId = agenda.id))
         assertThat(selected.proposals.map { it.key.proposalId }).containsExactly(items.first().proposalId)
         val foreignNote = requireNotNull(fixtures.noteOnly().id)

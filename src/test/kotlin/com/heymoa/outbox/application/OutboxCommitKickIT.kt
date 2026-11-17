@@ -75,7 +75,7 @@ class OutboxCommitKickIT(
 
     @Test
     fun `커밋하면 poller 를 기다리지 않고 발행하고 PUBLISHED 로 굳힌다`() {
-        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }!!
+        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }
 
         assertThat(waitUntil { probe.sent.contains(id) }).isTrue()
         assertThat(waitUntil { jpa.findById(id).get().status == OutboxEventStatus.PUBLISHED }).isTrue()
@@ -84,7 +84,7 @@ class OutboxCommitKickIT(
     /** `@EnableAsync` 가 빠지면 리스너가 요청 스레드에서 돌고 응답이 SQS 를 기다립니다. 오류 없이 조용히 그렇게 됩니다. */
     @Test
     fun `전용 풀 스레드에서 발행한다 - 요청 스레드가 아니다`() {
-        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }!!
+        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }
 
         assertThat(waitUntil { probe.sent.contains(id) }).isTrue()
         assertThat(probe.threads).allMatch { it.startsWith("outbox-kick-") }
@@ -115,7 +115,7 @@ class OutboxCommitKickIT(
     fun `미룬 행은 미룬 시각 전에 나가지 않는다`() {
         val id = transactionTemplate.execute {
             requireNotNull(repository.save(event(deferUntil = Instant.now().plusSeconds(3600))).id)
-        }!!
+        }
 
         Thread.sleep(500)
         assertThat(probe.sent).isEmpty()
@@ -125,7 +125,7 @@ class OutboxCommitKickIT(
     @Test
     fun `kick 이 보내는 동안 poller 는 같은 행을 집지 못한다`() {
         probe.gate = CountDownLatch(1)
-        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }!!
+        val id = transactionTemplate.execute { requireNotNull(repository.save(event()).id) }
         assertThat(probe.entered.await(5, TimeUnit.SECONDS)).isTrue()
 
         val pollerFound = handler.publishNext()

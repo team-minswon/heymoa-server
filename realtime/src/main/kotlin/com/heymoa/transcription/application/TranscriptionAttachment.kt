@@ -259,13 +259,12 @@ internal class TranscriptionAttachment(
 
     override fun meetingMsOf(captureSamples: Long): Long = chunks.meetingMsOf(captureSamples)
 
-    override fun onState(live: Boolean) {
-        val state = if (live) {
-            TranscriptionStreamEvent.CaptureState.State.LIVE
-        } else {
-            TranscriptionStreamEvent.CaptureState.State.DEGRADED
-        }
-        emit(TranscriptionStreamEvent.CaptureState(state))
+    override fun onLive() {
+        emit(TranscriptionStreamEvent.CaptureState(TranscriptionStreamEvent.CaptureState.State.LIVE))
+    }
+
+    override fun onDegraded() {
+        emit(TranscriptionStreamEvent.CaptureState(TranscriptionStreamEvent.CaptureState.State.DEGRADED))
     }
 
     override fun onTokens(tokens: List<TranscriptToken>, toMeetingMs: (Long) -> Long) {

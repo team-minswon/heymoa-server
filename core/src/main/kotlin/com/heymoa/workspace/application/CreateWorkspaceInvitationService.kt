@@ -8,6 +8,7 @@ import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.event.NotificationRequested
 import com.heymoa.shared.infra.InvitationRateLimitProperties
 import com.heymoa.user.application.UserRepository
+import com.heymoa.user.domain.User
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.application.dto.WorkspaceInvitationResult
 import com.heymoa.workspace.application.exception.AlreadyWorkspaceMemberException
@@ -46,24 +47,9 @@ class CreateWorkspaceInvitationService(
         val email = WorkspaceInvitation.normalizeEmail(command.email)
         requireWithinRateLimit(command.workspaceId, command.inviterUserId, email)
         val invitee = userRepository.findByEmail(email)
-        if (invitee != null &&
-            workspaceMemberRepository.findByWorkspaceIdAndUserId(
-                command.workspaceId,
-                requireNotNull(invitee.id) { "invitee ID가 없습니다." },
-            ) != null
-        ) {
-            throw AlreadyWorkspaceMemberException()
-        }
+        requireNotMember(command.workspaceId, invitee)
 
-        val existing = workspaceInvitationRepository.findPendingForUpdate(command.workspaceId, email)
-        if (existing != null) {
-            if (!existing.isExpired(clock.instant())) throw DuplicatePendingInvitationException()
-            existing.expire()
-            // Hibernate는 flush 때 INSERT를 UPDATE보다 먼저 실행합니다. EXPIRED 전이를 먼저 flush하지 않으면
-            // 옛 행이 아직 PENDING이라 유니크에 걸립니다
-            workspaceInvitationRepository.save(existing)
-            afterCommit { metrics.expired() }
-        }
+        expireStalePending(command.workspaceId, email)
 
         val issued = invitationTokenCodec.issue()
         val expiresAt = clock.instant().plus(EXPIRY)
@@ -84,22 +70,7 @@ class CreateWorkspaceInvitationService(
             throw DuplicatePendingInvitationException(cause = e)
         }
         val invitationId = requireNotNull(invitation.id) { "저장된 초대 ID가 없습니다." }
-        if (invitee != null) {
-            eventPublisher.publishEvent(
-                NotificationRequested(
-                    kind = NOTIFICATION_KIND,
-                    recipientUserId = requireNotNull(invitee.id),
-                    resourceId = invitationId,
-                    payload = mapOf(
-                        "invitationId" to invitationId,
-                        "workspaceId" to command.workspaceId,
-                        "workspaceName" to workspaceRepository.findById(command.workspaceId)?.name,
-                        "inviterUserId" to command.inviterUserId,
-                    ),
-                    workspaceId = command.workspaceId,
-                ),
-            )
-        }
+        if (invitee != null) notifyInvitee(command, requireNotNull(invitee.id), invitationId)
 
         outboxEventRepository.save(
             OutboxEvent.of(
@@ -114,6 +85,46 @@ class CreateWorkspaceInvitationService(
         afterCommit { metrics.created() }
         log.info("워크스페이스 초대 생성 완료: workspaceId={}, invitationId={}", command.workspaceId, invitationId)
         return WorkspaceInvitationResult.from(invitation)
+    }
+
+    private fun requireNotMember(workspaceId: String, invitee: User?) {
+        if (invitee != null &&
+            workspaceMemberRepository.findByWorkspaceIdAndUserId(
+                workspaceId,
+                requireNotNull(invitee.id) { "invitee ID가 없습니다." },
+            ) != null
+        ) {
+            throw AlreadyWorkspaceMemberException()
+        }
+    }
+
+    private fun expireStalePending(workspaceId: String, email: String) {
+        val existing = workspaceInvitationRepository.findPendingForUpdate(workspaceId, email)
+        if (existing != null) {
+            if (!existing.isExpired(clock.instant())) throw DuplicatePendingInvitationException()
+            existing.expire()
+            // Hibernate는 flush 때 INSERT를 UPDATE보다 먼저 실행합니다. EXPIRED 전이를 먼저 flush하지 않으면
+            // 옛 행이 아직 PENDING이라 유니크에 걸립니다
+            workspaceInvitationRepository.save(existing)
+            afterCommit { metrics.expired() }
+        }
+    }
+
+    private fun notifyInvitee(command: CreateWorkspaceInvitationCommand, inviteeUserId: String, invitationId: String) {
+        eventPublisher.publishEvent(
+            NotificationRequested(
+                kind = NOTIFICATION_KIND,
+                recipientUserId = inviteeUserId,
+                resourceId = invitationId,
+                payload = mapOf(
+                    "invitationId" to invitationId,
+                    "workspaceId" to command.workspaceId,
+                    "workspaceName" to workspaceRepository.findById(command.workspaceId)?.name,
+                    "inviterUserId" to command.inviterUserId,
+                ),
+                workspaceId = command.workspaceId,
+            ),
+        )
     }
 
     /** `created_at` 은 JPA Auditing(시스템 시계)이 채웁니다. 검사에서 [clock] 만 고정하면 창이 어긋납니다. */

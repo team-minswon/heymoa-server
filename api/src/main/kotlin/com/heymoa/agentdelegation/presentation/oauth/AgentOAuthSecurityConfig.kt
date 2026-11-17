@@ -17,7 +17,11 @@ import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationEndpointConfigurer
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2ClientAuthenticationConfigurer
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2ClientRegistrationEndpointConfigurer
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2TokenEndpointConfigurer
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.core.Authentication
 import org.springframework.security.oauth2.core.AuthorizationGrantType
@@ -79,7 +83,6 @@ class AgentOAuthSecurityConfig(
     fun agentOAuthSecurityFilterChain(http: HttpSecurity): SecurityFilterChain {
         val authorizationServer = OAuth2AuthorizationServerConfigurer()
         val resourceChecks = AgentOAuthResourceChecks(endpoints.resource)
-        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore, registeredClients)
         val resourceMetadata = PathPatternRequestMatcher.withDefaults()
             .matcher("${AgentOAuthEndpoints.RESOURCE_METADATA_PATH}/**")
         val authorize = PathPatternRequestMatcher.withDefaults()
@@ -88,82 +91,11 @@ class AgentOAuthSecurityConfig(
         http
             .securityMatcher(OrRequestMatcher(authorizationServer.endpointsMatcher, resourceMetadata))
             .with(authorizationServer) { server ->
-                server.authorizationEndpoint { endpoint ->
-                    endpoint.consentPage(endpoints.webConsent)
-                    endpoint.errorResponseHandler(AgentOAuthAuthorizationErrorHandler())
-                    endpoint.authorizationRequestConverters { converters ->
-                        converters.replaceAll {
-                            if (it is OAuth2AuthorizationCodeRequestAuthenticationConverter) defaultScope(it) else it
-                        }
-                    }
-                    endpoint.authenticationProviders { providers ->
-                        providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>().forEach {
-                            it.setAuthenticationValidator(
-                                REDIRECT_URI_VALIDATOR.andThen(
-                                    SCOPE_VALIDATOR,
-                                ).andThen(resourceChecks.authorizationRequest),
-                            )
-                            it.setAuthorizationConsentRequired { true }
-                        }
-                    }
-                }
-                server.clientRegistrationEndpoint { endpoint ->
-                    endpoint.openRegistrationAllowed(true)
-                    endpoint.authenticationProviders { providers ->
-                        providers.filterIsInstance<OAuth2ClientRegistrationAuthenticationProvider>().forEach {
-                            it.setAuthenticationValidator(registrationValidator())
-                            it.setRegisteredClientConverter(::toRegisteredClient)
-                        }
-                    }
-                }
+                server.authorizationEndpoint { authorizationEndpoint(it, resourceChecks) }
+                server.clientRegistrationEndpoint(::clientRegistrationEndpoint)
                 server.tokenGenerator(AgentOAuthTokenGenerator(tokenCodec, properties, clock))
-                // 공개 클라이언트의 갱신 요청(client_id 만)을 받습니다. SAS 는 code_verifier 가 있을 때만 받습니다
-                server.clientAuthentication { clientAuthentication ->
-                    clientAuthentication.authenticationConverter(PublicClientRefreshAuthenticationConverter())
-                    clientAuthentication.authenticationProvider(
-                        PublicClientRefreshAuthenticationProvider(registeredClients),
-                    )
-                }
-                server.tokenEndpoint { endpoint ->
-                    endpoint.accessTokenRequestConverters { converters ->
-                        // 코드 교환과 갱신 모두 resource 를 봅니다. SAS 는 둘 다 검사하지 않습니다
-                        converters.replaceAll {
-                            when (it) {
-                                is OAuth2AuthorizationCodeAuthenticationConverter,
-                                is OAuth2RefreshTokenAuthenticationConverter,
-                                -> resourceChecks.tokenRequest(it)
-
-                                else -> it
-                            }
-                        }
-                    }
-                    endpoint.authenticationProviders { providers ->
-                        val transactionTemplate = TransactionTemplate(transactionManager)
-                        providers.replaceAll {
-                            when (it) {
-                                is OAuth2AuthorizationCodeAuthenticationProvider -> SerializedAuthorizationCodeProvider(
-                                    it,
-                                    authorizationStore,
-                                    storageRepository,
-                                    transactionTemplate,
-                                )
-
-                                is OAuth2RefreshTokenAuthenticationProvider -> SerializedRefreshTokenProvider(
-                                    it,
-                                    authorizationStore,
-                                    storageRepository,
-                                    refreshHandler,
-                                    transactionTemplate,
-                                    clock,
-                                )
-
-                                else -> it
-                            }
-                        }
-                    }
-                    endpoint.accessTokenResponseHandler(tokenEndpointHandler)
-                    endpoint.errorResponseHandler(tokenEndpointHandler)
-                }
+                server.clientAuthentication(::clientAuthentication)
+                server.tokenEndpoint { tokenEndpoint(it, resourceChecks) }
                 server.authorizationServerMetadataEndpoint { endpoint ->
                     endpoint.authorizationServerMetadataCustomizer { metadata -> metadata.claims(::trimMetadata) }
                 }
@@ -194,6 +126,87 @@ class AgentOAuthSecurityConfig(
                 it.defaultAuthenticationEntryPointFor(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), { true })
             }
         return http.build()
+    }
+
+    private fun authorizationEndpoint(
+        endpoint: OAuth2AuthorizationEndpointConfigurer,
+        resourceChecks: AgentOAuthResourceChecks,
+    ) {
+        endpoint.consentPage(endpoints.webConsent)
+        endpoint.errorResponseHandler(AgentOAuthAuthorizationErrorHandler())
+        endpoint.authorizationRequestConverters { converters ->
+            converters.replaceAll {
+                if (it is OAuth2AuthorizationCodeRequestAuthenticationConverter) defaultScope(it) else it
+            }
+        }
+        endpoint.authenticationProviders { providers ->
+            providers.filterIsInstance<OAuth2AuthorizationCodeRequestAuthenticationProvider>().forEach {
+                it.setAuthenticationValidator(
+                    REDIRECT_URI_VALIDATOR.andThen(
+                        SCOPE_VALIDATOR,
+                    ).andThen(resourceChecks.authorizationRequest),
+                )
+                it.setAuthorizationConsentRequired { true }
+            }
+        }
+    }
+
+    private fun clientRegistrationEndpoint(endpoint: OAuth2ClientRegistrationEndpointConfigurer) {
+        endpoint.openRegistrationAllowed(true)
+        endpoint.authenticationProviders { providers ->
+            providers.filterIsInstance<OAuth2ClientRegistrationAuthenticationProvider>().forEach {
+                it.setAuthenticationValidator(registrationValidator())
+                it.setRegisteredClientConverter(::toRegisteredClient)
+            }
+        }
+    }
+
+    // 공개 클라이언트의 갱신 요청(client_id 만)을 받습니다. SAS 는 code_verifier 가 있을 때만 받습니다
+    private fun clientAuthentication(clientAuthentication: OAuth2ClientAuthenticationConfigurer) {
+        clientAuthentication.authenticationConverter(PublicClientRefreshAuthenticationConverter())
+        clientAuthentication.authenticationProvider(PublicClientRefreshAuthenticationProvider(registeredClients))
+    }
+
+    private fun tokenEndpoint(endpoint: OAuth2TokenEndpointConfigurer, resourceChecks: AgentOAuthResourceChecks) {
+        val tokenEndpointHandler = AgentOAuthTokenEndpointHandler(authorizationStore, registeredClients)
+        endpoint.accessTokenRequestConverters { converters ->
+            // 코드 교환과 갱신 모두 resource 를 봅니다. SAS 는 둘 다 검사하지 않습니다
+            converters.replaceAll {
+                when (it) {
+                    is OAuth2AuthorizationCodeAuthenticationConverter,
+                    is OAuth2RefreshTokenAuthenticationConverter,
+                    -> resourceChecks.tokenRequest(it)
+
+                    else -> it
+                }
+            }
+        }
+        endpoint.authenticationProviders { providers ->
+            val transactionTemplate = TransactionTemplate(transactionManager)
+            providers.replaceAll {
+                when (it) {
+                    is OAuth2AuthorizationCodeAuthenticationProvider -> SerializedAuthorizationCodeProvider(
+                        it,
+                        authorizationStore,
+                        storageRepository,
+                        transactionTemplate,
+                    )
+
+                    is OAuth2RefreshTokenAuthenticationProvider -> SerializedRefreshTokenProvider(
+                        it,
+                        authorizationStore,
+                        storageRepository,
+                        refreshHandler,
+                        transactionTemplate,
+                        clock,
+                    )
+
+                    else -> it
+                }
+            }
+        }
+        endpoint.accessTokenResponseHandler(tokenEndpointHandler)
+        endpoint.errorResponseHandler(tokenEndpointHandler)
     }
 
     /** SAS 기본 scope 검증기는 공개 등록에서 scope 를 전부 거절해 scope 를 넣어 등록하는 Codex 가 못 붙습니다. 쓰지 않습니다. */

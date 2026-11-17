@@ -37,7 +37,7 @@ class CollectTransactionsService(
             }
             val results = days.map { collect(port, scope, it, clock) }
             runCatching {
-                days.zip(results).forEach { (day, result) -> if (result.second) listGaps.check(scope, day, clock) }
+                days.zip(results).forEach { (day, result) -> if (result.complete) listGaps.check(scope, day, clock) }
             }
                 .onFailure {
                     log.warn(
@@ -49,8 +49,8 @@ class CollectTransactionsService(
                 }
             results
         }
-        if (outcomes.isNotEmpty() && outcomes.all { it.second }) metrics.collectionSucceeded(clock.instant())
-        return outcomes.sumOf { it.first }
+        if (outcomes.isNotEmpty() && outcomes.all { it.complete }) metrics.collectionSucceeded(clock.instant())
+        return outcomes.sumOf { it.insertedCount }
     }
 
     private fun collect(
@@ -58,7 +58,7 @@ class CollectTransactionsService(
         scope: ProviderScope,
         day: LocalDate,
         clock: Clock,
-    ): Pair<Int, Boolean> {
+    ): DayOutcome {
         var result = port.listTransactions(scope, day)
         if (result.transactions.any { it.merchantId != null && it.merchantId != scope.merchantId }) {
             result = TransactionDayResult.Incomplete(SCOPE_MISMATCH)
@@ -91,8 +91,10 @@ class CollectTransactionsService(
                 inserted,
             )
         }
-        return inserted to complete
+        return DayOutcome(inserted, complete)
     }
+
+    private class DayOutcome(val insertedCount: Int, val complete: Boolean)
 
     private fun expire(oldest: LocalDate) {
         requireNotNull(transactionTemplate.execute { repository.dropDaysBefore(oldest) }).forEach { (scope, day) ->

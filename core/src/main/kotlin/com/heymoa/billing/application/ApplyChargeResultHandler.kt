@@ -112,22 +112,7 @@ class ApplyChargeResultHandler(
         } else {
             BillingAnchor.firstPeriod(result.approvedAt)
         }
-        val reason = when {
-            result.amountKrw != attempt.amountKrw -> "amount_mismatch"
-
-            !renewal && result.canceled -> "canceled_at_pg"
-
-            root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
-
-            cycle.status != CycleStatus.OPEN -> "cycle_closed"
-
-            renewal && !continuesInto(root, period) -> "period_moved"
-
-            !renewal && root.status != SubscriptionStatus.FREE && root.status != SubscriptionStatus.ENDED ->
-                "already_active"
-
-            else -> null
-        }
+        val reason = withholdReason(root, cycle, attempt, result, period)
         if (cycle.status == CycleStatus.OPEN) cycles.save(cycle.apply { markPaid(period) })
         if (reason == "amount_mismatch") {
             attempt.flagManualReview("AMOUNT_MISMATCH")
@@ -166,13 +151,43 @@ class ApplyChargeResultHandler(
                 plan.policyVersion,
             ),
         )
+        announceApproved(root, cycle, attempt, period)
+    }
+
+    private fun withholdReason(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeApproved,
+        period: BillingPeriod,
+    ): String? {
+        val renewal = cycle.kind == CycleKind.RENEWAL
+        return when {
+            result.amountKrw != attempt.amountKrw -> "amount_mismatch"
+
+            !renewal && result.canceled -> "canceled_at_pg"
+
+            root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
+
+            cycle.status != CycleStatus.OPEN -> "cycle_closed"
+
+            renewal && !continuesInto(root, period) -> "period_moved"
+
+            !renewal && root.status != SubscriptionStatus.FREE && root.status != SubscriptionStatus.ENDED ->
+                "already_active"
+
+            else -> null
+        }
+    }
+
+    private fun announceApproved(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, period: BillingPeriod) {
         val payerUserId = methods.findById(attempt.paymentMethodId)?.payerUserId
         log.info(
             "결제 승인 반영 완료: workspaceId={}, userId={}, attemptId={}, cycleId={}, kind={}, amountKrw={}, periodEnd={}",
             root.workspaceId,
             payerUserId,
             attempt.id,
-            cycleId,
+            cycle.id,
             cycle.kind,
             attempt.amountKrw,
             period.end,

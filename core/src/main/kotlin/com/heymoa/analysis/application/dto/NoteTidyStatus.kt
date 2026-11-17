@@ -15,8 +15,20 @@ data class NoteTidyStatus(
     )
 
     companion object {
-        fun noReview(unnamedSpeakerCount: Int) = NoteTidyStatus(unnamedSpeakerCount, false, false, 0, emptyList())
+        fun noReview(unnamedSpeakerCount: Int) = NoteTidyStatus(
+            unnamedSpeakerCount,
+            hasReview = false,
+            confirmed = false,
+            remainingItemCount = 0,
+            incompleteItems = emptyList(),
+        )
 
-        fun confirmed(unnamedSpeakerCount: Int) = NoteTidyStatus(unnamedSpeakerCount, true, true, 0, emptyList())
+        fun confirmed(unnamedSpeakerCount: Int) = NoteTidyStatus(
+            unnamedSpeakerCount,
+            hasReview = true,
+            confirmed = true,
+            remainingItemCount = 0,
+            incompleteItems = emptyList(),
+        )
     }
 }

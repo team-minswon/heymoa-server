@@ -111,6 +111,6 @@ class BillingKeyDeletionHandler(
                     false
                 }
             }
-        } ?: false
+        }
     }
 }

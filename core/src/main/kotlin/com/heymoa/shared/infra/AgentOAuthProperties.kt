@@ -12,7 +12,6 @@ data class AgentOAuthProperties(
     val allowedRedirectHosts: Set<String> = setOf("claude.ai", "claude.com", "chatgpt.com"),
     val registration: Registration = Registration(),
     val unusedClientTtl: Duration = Duration.ofHours(24),
-    val cleanupInterval: Duration = Duration.ofHours(1),
     val accessTokenTtl: Duration = Duration.ofHours(1),
     val refreshTokenTtl: Duration = Duration.ofDays(90),
     val refreshReuseGrace: Duration = Duration.ofSeconds(10),

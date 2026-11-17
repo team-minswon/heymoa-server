@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.aop.framework.ProxyFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.TransactionManager
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource
 import org.springframework.transaction.interceptor.TransactionInterceptor
 import org.springframework.transaction.support.TransactionSynchronizationManager
@@ -466,7 +467,8 @@ class SettleAgentChatTurnHandlerIT(
         )
         val proxied = ProxyFactory(target).apply {
             isProxyTargetClass = true
-            addAdvice(TransactionInterceptor(transactionManager, AnnotationTransactionAttributeSource()))
+            val manager: TransactionManager = transactionManager
+            addAdvice(TransactionInterceptor(manager, AnnotationTransactionAttributeSource()))
         }.proxy as SettleAgentChatTurnHandler
 
         assertThat(proxied.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()

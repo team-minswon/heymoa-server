@@ -30,6 +30,18 @@ data class NoteDeletionReconnectionInput(
     )
     data class Evidence(val sequence: Long, val text: String)
     data class Agenda(val agendaId: String, val ordinal: Int, val title: String, val proposalIds: List<String>)
+
+    fun coversProposal(scopes: List<Scope>, noteId: String?, proposalId: String?): Boolean = scopes.any { scope ->
+        scope.noteId == noteId && (
+            proposalId in scope.proposalIds ||
+                meetings.lastOrNull { it.noteId == noteId }?.agendas.orEmpty().any {
+                    it.agendaId in scope.agendaIds && proposalId in it.proposalIds
+                }
+            )
+    }
+
+    fun coversAgenda(scopes: List<Scope>, noteId: String, agendaId: String): Boolean =
+        scopes.any { it.noteId == noteId && agendaId in it.agendaIds }
 }
 
 data class NoteDeletionReconnectionResult(
