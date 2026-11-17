@@ -11,7 +11,6 @@ com/heymoa/diarization/application/MergedAudioAssembler.kt 2 외부
 com/heymoa/diarization/application/MergedAudioEncoder.kt 1 계약
 com/heymoa/diarization/application/MergedAudioStore.kt 1 계약
 com/heymoa/diarization/application/RecoverStaleDiarizationJobsService.kt 1 외부
-com/heymoa/diarization/application/UnassignSegmentSpeakerService.kt 1 외부
 com/heymoa/diarization/application/dto/DiarizationProviderDto.kt 3 외부
 com/heymoa/diarization/domain/DiarizationJob.kt 2 외부
 com/heymoa/diarization/domain/MergePlan.kt 1 외부

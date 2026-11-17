@@ -10,8 +10,7 @@ class UnassignSegmentSpeakerService(
     private val lockDiarizedSegment: LockDiarizedSegmentHandler,
     private val assignmentRepository: SegmentSpeakerAssignmentRepository,
 ) {
-    // 로그 scope_name 을 지정 쪽과 같게 둡니다. 대시보드가 로거 이름으로 읽습니다.
-    private val log = LoggerFactory.getLogger(AssignSegmentSpeakerService::class.java)
+    private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
     operator fun invoke(userId: String, noteId: String, segmentId: String): SegmentSpeaker {
