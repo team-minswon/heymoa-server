@@ -12,7 +12,7 @@ import org.springframework.boot.convert.DurationStyle
 import org.springframework.scheduling.annotation.Scheduled
 import java.time.Duration
 
-/** 조립은 회의 종료 뒤 대기를 줄이려 짧게, 복구는 업체 조회라 길게 둔다 (APP-734). */
+/** 조립은 회의 종료 뒤 대기를 줄이려 짧게, 복구는 업체 조회라 길게 둔다. */
 class DiarizationSchedulerTest :
     DescribeSpec({
         val common = documents().single { it["spring.config.activate.on-profile"] == null }
@@ -30,7 +30,7 @@ class DiarizationSchedulerTest :
             }
 
             // 조립을 스케줄러 스레드에서 돌리지 않는다 — 긴 회의는 조립 하나가 30초쯤 걸려
-            // 공용 풀의 다른 주기 작업을 붙잡는다 (APP-749).
+            // 공용 풀의 다른 주기 작업을 붙잡는다.
             it("조립을 직접 하지 않고 조립 실행기를 깨우기만 한다") {
                 val executor = ManualExecutor()
                 val scheduler = DiarizationScheduler(

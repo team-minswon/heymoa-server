@@ -15,9 +15,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * APP-975. 화자 분리 잡의 임대와 잠금 건너뛰기를 SQL 에서 직접 고정한다. 서비스·핸들러 시험은
+ *. 화자 분리 잡의 임대와 잠금 건너뛰기를 SQL 에서 직접 고정한다. 서비스·핸들러 시험은
  * 같은 동작을 우연히 지나가지만, 조건 하나를 지우면 여기서 빨개진다.
- * 동작별로 어느 시험이 지키는지는 `docs/issues/APP-975-persistence-behavior-tests/plan.md` 의 표에 있다.
+ * 동작별로 어느 시험이 지키는지는 `docs/issues/-persistence-behavior-tests/plan.md` 의 표에 있다.
  */
 class DiarizationJobPersistenceBehaviorIT(
     private val repository: DiarizationJobRepository,

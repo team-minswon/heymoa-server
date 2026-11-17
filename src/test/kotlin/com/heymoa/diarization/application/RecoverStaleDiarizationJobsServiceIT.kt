@@ -142,7 +142,7 @@ class RecoverStaleDiarizationJobsServiceIT(
         assertThat(noRequestArrived()).isTrue()
     }
 
-    /** 업체 호출 도중 작업자가 죽어 제출 중인 채 lease 가 만료됐다. 받았는지 모르므로 다시 내지 않고 실패로 마감한다(APP-1390). */
+    /** 업체 호출 도중 작업자가 죽어 제출 중인 채 lease 가 만료됐다. 받았는지 모르므로 다시 내지 않고 실패로 마감한다. */
     @Test
     fun `제출 중인 채 lease 가 만료된 잡은 업체에 묻지 않고 실패로 마감한다`() {
         val job = jobRepository.save(

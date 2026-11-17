@@ -4,7 +4,7 @@ pluginManagement {
 
 rootProject.name = "heymoa-server"
 
-// 루트 프로젝트가 조립 모듈이다(APP-996). 소스 전체를 새 폴더로 옮기지 않고 jar·계약 산출물(`build/…`)을 계속 루트가 만든다.
+// 루트 프로젝트가 조립 모듈이다. 소스 전체를 새 폴더로 옮기지 않고 jar·계약 산출물(`build/…`)을 계속 루트가 만든다.
 // 모듈을 더할 때의 규칙:
 //   1. 모듈은 루트 아래 하위 폴더로 두고 여기서 `include("<폴더>")` 로 선언한다 — 폴더 이름이 곧 프로젝트 이름이다
 //   2. 루트 `build.gradle.kts` 의 `dependencies {}` 가 모듈을 의존한다 — `api`·`realtime` 은 `runtimeOnly`, 나머지는 `implementation`

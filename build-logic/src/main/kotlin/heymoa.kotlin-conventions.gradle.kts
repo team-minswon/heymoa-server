@@ -37,7 +37,7 @@ kotlin {
         allWarningsAsErrors.set(true)
         // `-Xemit-jvm-type-annotations` 가 없으면 `List<@Valid T>` 의 `@Valid` 가 바이트코드에 안 실려
         // Hibernate Validator 가 원소 검증을 **조용히** 건너뛴다. `AppendRelationEventsRequestTest` 가
-        // 이 플래그를 지킨다 (APP-681).
+        // 이 플래그를 지킨다.
         freeCompilerArgs.addAll(
             "-Xjsr305=strict",
             "-Xannotation-default-target=param-property",
@@ -88,7 +88,7 @@ kover {
             excludes {
                 classes("com.heymoa.Application", "com.heymoa.ApplicationKt")
                 annotatedBy("com.querydsl.core.annotations.Generated")
-                // 모듈의 testFixtures(`support/…` 지원 코드)가 집계에 섞이지 않게 한다(APP-955). 기준선 리포트에 이 패키지 클래스는 없었다
+                // 모듈의 testFixtures(`support/…` 지원 코드)가 집계에 섞이지 않게 한다. 기준선 리포트에 이 패키지 클래스는 없었다
                 classes("com.heymoa.support.**")
             }
         }

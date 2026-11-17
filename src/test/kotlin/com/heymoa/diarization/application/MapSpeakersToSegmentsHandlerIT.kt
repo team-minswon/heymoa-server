@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
 
 /**
- * turn 을 발화에 붙인다 (APP-420).
+ * turn 을 발화에 붙인다.
  *
  * 겹침 규칙과 끝 늘리기 규칙 자체는 `SpeakerOverlapTest` 가 순수하게 본다. **여기서 보는 것은 그 규칙이
  * 실제 행에 닿는가** — 조회 순서, 저장, 그리고 겹치는 것이 없을 때 안 붙는가다.
@@ -114,7 +114,7 @@ class MapSpeakersToSegmentsHandlerIT(
     @Test
     fun `프레임 하나로 무너진 발화는 끝을 늘려서 본다`() {
         // 공급자가 프레임 하나만 정렬해 준 발화다. 폭이 60ms 인데 실제 발성은 훨씬 길다 —
-        // 그 창 그대로 보면 5ms 차이로 turn 을 놓친다 (APP-478)
+        // 그 창 그대로 보면 5ms 차이로 turn 을 놓친다
         prepare()
         val collapsed = segment(1, 401_100, 401_160)
         turn("D", 401_165, 401_645)

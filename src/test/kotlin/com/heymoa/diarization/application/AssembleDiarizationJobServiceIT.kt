@@ -231,7 +231,7 @@ class AssembleDiarizationJobServiceIT(
         return noteId
     }
 
-    /** 소리를 하나도 안 남긴 회의. PRO-31 이전 회의가 전부 여기다. */
+    /** 소리를 하나도 안 남긴 회의. 이전 회의가 전부 여기다. */
     private fun noteWithoutAudio(): String {
         val noteId = requireNotNull(fixtures.noteOnly().id)
         jobId = requireNotNull(jobRepository.save(DiarizationJob.create(noteId)).id)
@@ -350,7 +350,7 @@ class AssembleDiarizationJobServiceIT(
         assertThat(submittedBody()).contains(""""maxSpeakers":2""")
     }
 
-    // 종료 확인창이 참여자를 직접 확인받으므로 한 명이면 말한 사람이 한 명이라는 답이다 (APP-1104)
+    // 종료 확인창이 참여자를 직접 확인받으므로 한 명이면 말한 사람이 한 명이라는 답이다
     @Test
     fun `참여자가 한 명이면 화자 상한 1 을 싣는다`() {
         noteWithAudio(participantCount = 1)
@@ -528,7 +528,7 @@ class AssembleDiarizationJobServiceIT(
         ).hasSize(2)
     }
 
-    /** 합본 기록 뒤 서명하는 사이 실제 삭제 서비스가 노트를 지웠다. 삭제된 회의 녹음이 업체로 나가면 안 된다(APP-1390). */
+    /** 합본 기록 뒤 서명하는 사이 실제 삭제 서비스가 노트를 지웠다. 삭제된 회의 녹음이 업체로 나가면 안 된다. */
     @Test
     fun `합본 기록 뒤 제출 전에 노트가 지워지면 합본을 지우고 업체에 제출하지 않는다`() {
         val f = fixtures.memberWithNote(WorkspaceMemberRole.ADMIN)
@@ -548,7 +548,7 @@ class AssembleDiarizationJobServiceIT(
         assertThat(noRequestArrived()).isTrue()
     }
 
-    /** 확인 뒤 업체 호출 도중 지워진 창. 업체는 받았지만 정상 삭제라 ERROR 가 아니고 합본은 지운다(APP-1390). */
+    /** 확인 뒤 업체 호출 도중 지워진 창. 업체는 받았지만 정상 삭제라 ERROR 가 아니고 합본은 지운다. */
     @Test
     fun `업체 제출 도중 노트가 지워지면 ERROR 없이 합본을 지운다`() {
         val noteId = noteWithAudio()

@@ -16,7 +16,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.support.TransactionTemplate
 
 /**
- * 회의가 끝나면 화자 분리 잡이 생긴다 (APP-419).
+ * 회의가 끝나면 화자 분리 잡이 생긴다.
  *
  * **가드 넷이 다 「안 만드는 쪽」이다.** 소리가 없는 회의에 잡을 만들면 스케줄러가 매 주기
  * 집었다 놓기를 반복하고, 중복으로 만들면 같은 회의를 두 번 조립해 **과금이 두 배**가 된다.
@@ -50,7 +50,7 @@ class CreateDiarizationJobOnMeetingEndIT(
         assertThat(job.outcome).isNull()
     }
 
-    // 잡을 만드는 순간의 수를 박는다. 제출이 다시 집혀도 이 값을 쓴다 (APP-720)
+    // 잡을 만드는 순간의 수를 박는다. 제출이 다시 집혀도 이 값을 쓴다
     @Test
     fun `잡에 만드는 순간의 참여자 수를 남긴다`() {
         val noteId = noteWithAudio()
@@ -65,7 +65,7 @@ class CreateDiarizationJobOnMeetingEndIT(
         assertThat(jobRepository.findByNoteId(noteId)?.participantCount).isEqualTo(3)
     }
 
-    /** PRO-31 이전 회의가 전부 여기다 — 전사는 있는데 소리가 없다. */
+    /** 이전 회의가 전부 여기다 — 전사는 있는데 소리가 없다. */
     @Test
     fun `소리를 안 남긴 회의에는 잡을 안 만든다`() {
         val noteId = requireNotNull(fixtures.noteOnly().id)

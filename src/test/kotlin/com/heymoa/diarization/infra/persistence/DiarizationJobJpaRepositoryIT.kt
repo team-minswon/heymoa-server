@@ -19,7 +19,7 @@ import java.time.Instant
 
 /**
  * 잡 행에는 업체 원문(`raw_result`, 최대 2MB)이 있어 매핑과 JOIN 하면 원문이 매핑 줄 수만큼 복제된다.
- * 운영에서 매핑 2,574줄짜리 회의 하나가 이 한 문장으로 17초·CPU 100%·JVM 정지를 냈다 (APP-744).
+ * 운영에서 매핑 2,574줄짜리 회의 하나가 이 한 문장으로 17초·CPU 100%·JVM 정지를 냈다.
  */
 class DiarizationJobJpaRepositoryIT(
     private val jobs: DiarizationJobRepository,

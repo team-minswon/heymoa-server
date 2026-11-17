@@ -11,18 +11,18 @@ version = "0.0.1-SNAPSHOT"
 description = "heymoa"
 
 dependencies {
-    // ── 모듈(APP-1000). 하위 모듈을 의존하는 것은 이 조립 모듈뿐이다 ────────────────────
+    // ── 모듈. 하위 모듈을 의존하는 것은 이 조립 모듈뿐이다 ────────────────────
     implementation(project(":core"))
     implementation(project(":persistence"))
     implementation(project(":infra"))
-    // 조립 main 은 api 를 import 하지 않는다(APP-1003) — 컴파일에는 보이지 않고 test 소스만 본다
+    // 조립 main 은 api 를 import 하지 않는다 — 컴파일에는 보이지 않고 test 소스만 본다
     runtimeOnly(project(":api"))
     testImplementation(project(":api"))
-    // 컴파일에는 보이지 않는다 — 조립 main 소스가 realtime 을 import 하지 못하게 하는 것이 api↔realtime 컴파일 차단의 1차 기준이다(APP-1001).
+    // 컴파일에는 보이지 않는다 — 조립 main 소스가 realtime 을 import 하지 못하게 하는 것이 api↔realtime 컴파일 차단의 1차 기준이다.
     // 조립 test 소스가 쓰는 realtime 클래스(STOMP 시험 등)는 아래 `testImplementation` 으로만 본다
     runtimeOnly(project(":realtime"))
     testImplementation(project(":realtime"))
-    // 커버리지 집계에 하위 모듈의 클래스를 넣는다 — 안 넣으면 소스가 모듈로 가는 순간 리포트(`build/reports/kover/report.xml`)에서 조용히 빠진다(APP-973)
+    // 커버리지 집계에 하위 모듈의 클래스를 넣는다 — 안 넣으면 소스가 모듈로 가는 순간 리포트(`build/reports/kover/report.xml`)에서 조용히 빠진다
     kover(project(":core"))
     kover(project(":persistence"))
     kover(project(":infra"))
@@ -75,7 +75,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
 
-    // ── 테스트: 모듈이 나눠 갖는 지원 코드(APP-955). 서버 전체 컨텍스트 기반 클래스·`@Import`·확장 목록은 이 조립 모듈 테스트에 그대로 있다 ──
+    // ── 테스트: 모듈이 나눠 갖는 지원 코드. 서버 전체 컨텍스트 기반 클래스·`@Import`·확장 목록은 이 조립 모듈 테스트에 그대로 있다 ──
     testImplementation(testFixtures(project(":core")))
     testImplementation(testFixtures(project(":api")))
     testImplementation(testFixtures(project(":persistence")))
@@ -85,12 +85,12 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.mockwebserver)
     testImplementation(libs.rest.assured)
-    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest, APP-1311). 버전은 Boot BOM
+    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest,). 버전은 Boot BOM
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
 }
 
 // ── REST 계약 (`./gradlew clean openapi3`) ───────────────────────────────────────
-// 스니펫(문서화 테스트)·생성·정규화는 api 모듈이 한다(APP-965). 여기서는 그 산출물을 기존 위치 `build/api-spec/openapi3.yml`
+// 스니펫(문서화 테스트)·생성·정규화는 api 모듈이 한다. 여기서는 그 산출물을 기존 위치 `build/api-spec/openapi3.yml`
 // (AGENTS.md 가 가리키는 경로)로 복사한다. `clean` 이 루트와 api 의 `build/` 를 함께 지워 삭제된 경로가 되살아나지 않는다.
 tasks.register<Copy>("openapi3") {
     group = "documentation"

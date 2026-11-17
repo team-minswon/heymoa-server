@@ -2,9 +2,9 @@
 // 영속·외부 어댑터 모듈(`persistence`·`infra`)도 의존하지 않는다 — 구현은 조립 모듈이 모은다.
 plugins {
     id("heymoa.kotlin-conventions")
-    // 조립 모듈 테스트가 쓰는 api 소속 지원 코드(`LargeJsonController`)를 둔다(APP-965)
+    // 조립 모듈 테스트가 쓰는 api 소속 지원 코드(`LargeJsonController`)를 둔다
     `java-test-fixtures`
-    // REST 계약 생성: 이 모듈의 문서화 테스트가 스니펫을 만들고 `openapi3` 가 `build/api-spec/openapi3.yml` 로 모은다(APP-965). 루트가 그 산출물을 루트 `build/` 로 복사한다
+    // REST 계약 생성: 이 모듈의 문서화 테스트가 스니펫을 만들고 `openapi3` 가 `build/api-spec/openapi3.yml` 로 모은다. 루트가 그 산출물을 루트 `build/` 로 복사한다
     id("heymoa.contract-conventions")
 }
 
@@ -13,7 +13,7 @@ dependencies {
     // AgentOAuthStorageConfig(JdbcTemplate). 예전엔 공용 계층의 data-jpa 가 끌어왔다
     implementation("org.springframework:spring-jdbc")
     implementation(libs.hypersistence.tsid) // TSID(TsidValidator)
-    // 옮겨 온 api 소속 어댑터(APP-990)가 쓴다. 전부 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
+    // 옮겨 온 api 소속 어댑터가 쓴다. 전부 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation("org.springframework.boot:spring-boot-starter-restclient") // ai 클라이언트·연동 토큰 클라이언트(RestClient)
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf") // 초대 메일 본문 템플릿
@@ -21,7 +21,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis") // 에이전트 채팅 스트림, 데스크톱 로그인 허용 제어
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-authorization-server")
-    // 보안 체인·OAuth2 로그인·쿠키 토큰 해석(APP-982). 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
+    // 보안 체인·OAuth2 로그인·쿠키 토큰 해석. 루트가 이미 같은 버전으로 선언하는 것이라 새 의존성이 아니다
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
     implementation("org.springframework.boot:spring-boot-starter-webmvc") // 컨트롤러·예외 핸들러·필터
@@ -34,11 +34,11 @@ dependencies {
     implementation("software.amazon.awssdk:sesv2")
     implementation(platform(libs.spring.cloud.aws.bom))
     implementation("io.awspring.cloud:spring-cloud-aws-starter-sqs")
-    // 수신거부 경로의 서버 스팬에서 토큰 쿼리를 지운다(APP-1311). 버전은 Boot BOM, 실행 중 구현은 OTel 자바 에이전트가 잇는다
+    // 수신거부 경로의 서버 스팬에서 토큰 쿼리를 지운다. 버전은 Boot BOM, 실행 중 구현은 OTel 자바 에이전트가 잇는다
     implementation("io.opentelemetry:opentelemetry-api")
 }
 
-// ── 테스트: 문서화·MVC 슬라이스 (APP-965). 서버 전체 컨텍스트가 아니라 `@WebMvcTest` 한 벌이라 DB·컨테이너가 필요 없다 ──
+// ── 테스트: 문서화·MVC 슬라이스. 서버 전체 컨텍스트가 아니라 `@WebMvcTest` 한 벌이라 DB·컨테이너가 필요 없다 ──
 dependencies {
     // Boot 4 모듈 분할: @WebMvcTest 가 spring-boot-test-autoconfigure 에서 빠졌다. `spring-boot-starter-test` 는 이것이 물고 온다
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -53,7 +53,7 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
     testImplementation(libs.mockwebserver)
-    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest, APP-1311). 버전은 Boot BOM
+    // 수신거부 경로의 스팬에서 토큰 쿼리를 지우는지 본다(UnsubscribeTokenTraceFilterTest,). 버전은 Boot BOM
     testImplementation("io.opentelemetry:opentelemetry-sdk-testing")
     testImplementation(testFixtures(project(":core")))
     testImplementation("org.springframework.restdocs:spring-restdocs-mockmvc")

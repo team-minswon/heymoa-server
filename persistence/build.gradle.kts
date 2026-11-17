@@ -2,7 +2,7 @@
 // 엔티티를 가지므로 영속 규약을 붙인다 — Q 타입은 이 모듈의 KSP 가 만든다.
 plugins {
     id("heymoa.kotlin-conventions")
-    // 여러 모듈의 테스트가 함께 쓰는 지원 코드(APP-955). 조립 모듈 테스트가 testFixtures 를 testImplementation 으로 본다
+    // 여러 모듈의 테스트가 함께 쓰는 지원 코드. 조립 모듈 테스트가 testFixtures 를 testImplementation 으로 본다
     `java-test-fixtures`
     id("heymoa.persistence-conventions")
 }
