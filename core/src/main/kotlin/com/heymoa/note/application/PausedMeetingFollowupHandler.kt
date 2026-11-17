@@ -94,6 +94,8 @@ class PausedMeetingFollowupHandler(
     fun sessionState(locked: Locked): PausedMeetingSessionState =
         followups.sessionState(locked.row.noteId, locked.row.pauseSessionId)
 
+    fun update(row: PausedMeetingFollowup, now: Instant) = followups.update(row, now)
+
     fun close(locked: Locked, reason: String, now: Instant) {
         followups.update(locked.row.close(reason, now), now)
         afterCommit {

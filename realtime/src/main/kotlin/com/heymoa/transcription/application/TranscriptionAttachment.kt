@@ -8,7 +8,6 @@ import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import java.time.Clock
@@ -23,7 +22,7 @@ internal class AttachmentContext(
     val waits: TranscriptionWaits,
     val clock: Clock,
     val metrics: TranscriptionMetrics,
-    val sonioxClient: SonioxRealtimeTranscriptionClient,
+    val sonioxClient: RealtimeTranscriptionPort,
     val transcriptionContext: TranscriptionContextPort,
     val audioIngestHandler: AudioIngestHandler,
     val lifecycleHandler: TranscriptionSessionLifecycleHandler,

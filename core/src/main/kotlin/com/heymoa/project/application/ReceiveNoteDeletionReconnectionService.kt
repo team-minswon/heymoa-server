@@ -1,6 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.MeetingAnalysisWriteHandler
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictException
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
@@ -14,6 +15,7 @@ import java.time.Clock
 @Service
 class ReceiveNoteDeletionReconnectionService(
     private val requests: MeetingAnalysisRequestRepository,
+    private val analysisWriter: MeetingAnalysisWriteHandler,
     private val notes: NoteRepository,
     private val inputs: NoteDeletionReconnectionInputsHandler,
     private val codec: NoteDeletionReconnectionCodec,
@@ -21,7 +23,7 @@ class ReceiveNoteDeletionReconnectionService(
 ) {
     @Transactional
     operator fun invoke(requestId: String, result: NoteDeletionReconnectionResult) {
-        if (!requests.lockSourceForUpdate(requestId)) throw MeetingAnalysisRequestNotFoundException()
+        if (!analysisWriter.lockRequestSource(requestId)) throw MeetingAnalysisRequestNotFoundException()
         val request = requests.findByIdForUpdate(requestId) ?: throw MeetingAnalysisRequestNotFoundException()
         if (request.kind != MeetingAnalysisRequestKind.NOTE_DELETION_RECONNECTION) {
             throw MeetingAnalysisRequestNotFoundException()
@@ -45,7 +47,7 @@ class ReceiveNoteDeletionReconnectionService(
         }
         NoteDeletionReconnectionValidation.validate(input, result)
         request.storeCallback(codec.writeResult(result), clock.instant())
-        requests.save(request)
+        analysisWriter.saveRequest(request)
     }
 
     private fun conflict(): Nothing =

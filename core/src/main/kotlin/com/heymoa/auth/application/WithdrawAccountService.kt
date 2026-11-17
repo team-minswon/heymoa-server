@@ -9,17 +9,16 @@ import com.heymoa.shared.application.ProductEvents
 import com.heymoa.shared.application.afterCommit
 import com.heymoa.shared.application.exception.RecordingInProgressException
 import com.heymoa.shared.domain.SERVICE_ZONE
-import com.heymoa.user.application.AccountDeletionReasonRepository
 import com.heymoa.user.application.UserRepository
+import com.heymoa.user.application.UserWriteHandler
 import com.heymoa.user.application.exception.UserNotFoundException
 import com.heymoa.user.domain.AccountDeletionReasonCode
 import com.heymoa.user.domain.UserOutboxEvent
 import com.heymoa.workspace.application.AccountDeletionPlanHandler
 import com.heymoa.workspace.application.WithdrawFromWorkspaceHandler
 import com.heymoa.workspace.application.WorkspaceDeletionStorePort
-import com.heymoa.workspace.application.WorkspaceInvitationRepository
 import com.heymoa.workspace.application.WorkspaceMemberChangeHandler
-import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.application.WorkspaceWriteHandler
 import com.heymoa.workspace.application.dto.AccountDeletionAction
 import com.heymoa.workspace.application.dto.WorkspaceWithdrawalDecision
 import com.heymoa.workspace.application.exception.DeletionPlanChangedException
@@ -34,16 +33,15 @@ import java.time.temporal.ChronoUnit
 @Service
 class WithdrawAccountService(
     private val users: UserRepository,
+    private val userWriter: UserWriteHandler,
     private val plans: AccountDeletionPlanHandler,
     private val memberChange: WorkspaceMemberChangeHandler,
-    private val members: WorkspaceMemberRepository,
+    private val workspaceWriter: WorkspaceWriteHandler,
     private val withdraw: WithdrawFromWorkspaceHandler,
     private val store: WorkspaceDeletionStorePort,
-    private val invitations: WorkspaceInvitationRepository,
     private val sessions: SessionRepository,
     private val desktopFlows: DesktopAuthFlowRepository,
     private val accounts: AccountRepository,
-    private val reasons: AccountDeletionReasonRepository,
     private val outbox: OutboxEventRepository,
     private val revocation: UserAccessRevocationPort,
     private val productEvents: ProductEvents,
@@ -62,14 +60,14 @@ class WithdrawAccountService(
         if (store.hasOpenRecordingBy(userId)) throw RecordingInProgressException()
 
         val now = clock.instant()
-        if (!users.markDeleted(userId, now)) {
+        if (!userWriter.markDeleted(userId, now)) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
             return
         }
         revokeAccess(userId, user.email, now)
         val days = accountAgeDays(user.createdAt, now)
         val reason = command.reasonCode
-        reasons.record(
+        userWriter.recordDeletionReason(
             reason,
             command.reasonDetail?.trim()?.takeIf { it.isNotEmpty() },
             now.atZone(SERVICE_ZONE).toLocalDate(),
@@ -126,12 +124,12 @@ class WithdrawAccountService(
                 decision?.successorUserId,
             )
         }
-        members.flush()
+        workspaceWriter.flushMembers()
         return outcomes
     }
 
     private fun revokeAccess(userId: String, email: String, now: Instant) {
-        invitations.expireAndForgetInvitee(userId, email, now)
+        workspaceWriter.expireAndForgetInvitee(userId, email, now)
         sessions.revokeAllByUserId(userId, now)
         desktopFlows.deleteByUserId(userId)
         accounts.deleteByUserId(userId)

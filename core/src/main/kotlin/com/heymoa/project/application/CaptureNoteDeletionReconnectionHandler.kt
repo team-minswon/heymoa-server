@@ -1,7 +1,7 @@
 package com.heymoa.project.application
 
 import com.heymoa.analysis.application.EndedMeetingQueryDao
-import com.heymoa.analysis.application.MeetingAnalysisRequestRepository
+import com.heymoa.analysis.application.MeetingAnalysisWriteHandler
 import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisRequestKind
 import com.heymoa.note.application.NoteDeletionReconnectionPort
@@ -19,7 +19,7 @@ class CaptureNoteDeletionReconnectionHandler(
     private val links: ProjectMeetingLinksHandler,
     private val inputs: NoteDeletionReconnectionInputsHandler,
     private val codec: NoteDeletionReconnectionCodec,
-    private val requests: MeetingAnalysisRequestRepository,
+    private val analysisWriter: MeetingAnalysisWriteHandler,
     private val outbox: OutboxEventRepository,
     private val clock: Clock,
     private val notes: NoteRepository,
@@ -44,7 +44,7 @@ class CaptureNoteDeletionReconnectionHandler(
         val requestId = TSID.Factory.getTsid().toString()
         val input = checkNotNull(inputs.build(requestId, projectId, groups))
         val anchor = groups.flatMap { it.successors }.map { it.noteId }.min()
-        requests.save(
+        analysisWriter.saveRequest(
             MeetingAnalysisRequest.create(
                 requestId,
                 anchor,

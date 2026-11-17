@@ -2,6 +2,7 @@ package com.heymoa.transcription.application
 
 import com.heymoa.billing.application.RecordingUsagePort
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.event.NoteAudioSealedAfterMeetingEndEvent
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.RecordingSeal
@@ -17,6 +18,7 @@ import java.time.Instant
 @Component
 class SettleTimedOutMeetingAudioHandler(
     private val notes: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val sessions: TranscriptionSessionRepository,
     private val audioObjects: AudioObjectRepository,
     private val events: ApplicationEventPublisher,
@@ -49,7 +51,7 @@ class SettleTimedOutMeetingAudioHandler(
         val lost = AudioObject.missingSamples(objects, session.captureOriginSamples, transcribedSpan)
         metrics.sessionSealed(SealCause.SETTLE_TIMEOUT, MeetingAxis.msOf(lost), metrics.trafficOf(note.projectId))
         if (audioObjects.existsByNoteId(noteId)) note.markAudioRetained()
-        notes.save(note)
+        noteWriter.save(note)
         events.publishEvent(NoteAudioSealedAfterMeetingEndEvent(noteId))
     }
 }

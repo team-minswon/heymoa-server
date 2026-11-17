@@ -94,7 +94,7 @@ class AutoEndPausedMeetingService(
         }
         val graceUntil = handler.sessionState(locked).latestSessionCreatedAt?.plus(properties.autoEndGrace)
         if (row.autoEndGraceAt == null && graceUntil != null && graceUntil.isAfter(now)) {
-            followups.update(row.graced(graceUntil), now)
+            handler.update(row.graced(graceUntil), now)
             afterCommit {
                 log.info("회의 자동 종료 미룸: noteId={}, followupId={}, reason=recent_session", row.noteId, row.id)
             }
@@ -104,7 +104,7 @@ class AutoEndPausedMeetingService(
             ?: return skip(locked, PausedMeetingFollowup.NO_ANALYSIS_REQUESTER, now)
 
         endMeetingHandler.end(locked.note)
-        followups.update(row.autoEnded(now, now), now)
+        handler.update(row.autoEnded(now, now), now)
         afterCommit {
             metrics.autoEnded()
             log.info("회의 자동 종료 완료: noteId={}, followupId={}", row.noteId, row.id)
@@ -124,7 +124,7 @@ class AutoEndPausedMeetingService(
     }
 
     private fun skip(locked: Locked, reason: String, now: Instant): Boolean {
-        followups.update(locked.row.autoEndSkipped(reason), now)
+        handler.update(locked.row.autoEndSkipped(reason), now)
         handler.autoEndSkipped(locked.row, reason)
         return false
     }

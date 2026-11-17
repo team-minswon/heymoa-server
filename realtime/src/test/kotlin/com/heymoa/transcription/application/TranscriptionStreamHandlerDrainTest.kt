@@ -3,12 +3,11 @@ package com.heymoa.transcription.application
 import ch.qos.logback.classic.Level
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
@@ -147,7 +146,7 @@ internal class TranscriptionStreamHandlerDrainTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -179,7 +178,7 @@ internal class TranscriptionStreamHandlerDrainTest :
         }
 
         describe("드레인은 발화 끝에서 넘긴다") {
-            val endpointTokens = SonioxRealtimeTranscriptionEvent.Tokens(
+            val endpointTokens = RealtimeTranscriptionEvent.Tokens(
                 listOf(
                     TranscriptToken("안녕", 0, 400, true, null, null),
                     TranscriptToken("<end>", 400, 400, true, null, null),
@@ -191,7 +190,7 @@ internal class TranscriptionStreamHandlerDrainTest :
                 drainEndpoint = Duration.ofSeconds(10),
             )
 
-            fun endpointUntil(provider: (SonioxRealtimeTranscriptionEvent) -> Unit, done: () -> Boolean) =
+            fun endpointUntil(provider: (RealtimeTranscriptionEvent) -> Unit, done: () -> Boolean) =
                 eventually { provider(endpointTokens).let { done() } }
 
             it("`<end>` 가 오면 그때 reattach 를 보낸다") {
@@ -269,7 +268,7 @@ internal class TranscriptionStreamHandlerDrainTest :
 
                 val draining = Thread.ofVirtual().start { fixture.handler.drainAll(drainWithin) }
                 verify(timeout = 1_000) { fixture.handover.openHandover(sessionId, 1) }
-                val partial = SonioxRealtimeTranscriptionEvent.Tokens(
+                val partial = RealtimeTranscriptionEvent.Tokens(
                     listOf(TranscriptToken("안녕", 0, 400, false, null, null)),
                 )
                 eventually {
@@ -300,12 +299,12 @@ internal class TranscriptionStreamHandlerDrainTest :
             it("부착마다 따로 기다려 한 부착의 `<end>` 가 다른 부착을 기다리지 않는다") {
                 val otherSession = TSID.fast().toString()
                 val fixture = fixture(waits = endpointWaits)
-                val providers = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                val providers = CopyOnWriteArrayList<(RealtimeTranscriptionEvent) -> Unit>()
                 every { fixture.client.connect(any(), any(), any(), any()) } answers {
-                    val onEvent = arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
+                    val onEvent = arg<(RealtimeTranscriptionEvent) -> Unit>(3)
                     providers += onEvent
-                    mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
-                        every { finish() } answers { onEvent(SonioxRealtimeTranscriptionEvent.Finished) }
+                    mockk<RealtimeTranscriptionConnection>(relaxed = true) {
+                        every { finish() } answers { onEvent(RealtimeTranscriptionEvent.Finished) }
                     }
                 }
                 every { fixture.lifecycle.attach(userId, otherSession, any()) } returns

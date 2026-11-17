@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra.soniox
 
+import com.heymoa.transcription.application.RealtimeTranscriptionConnection
 import java.net.http.WebSocket
 import java.nio.ByteBuffer
 import java.time.Duration
@@ -13,20 +14,20 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
     private val webSocket: WebSocket,
     private val sendTimeout: Duration,
     private val ledger: AudioLedger,
-) : AutoCloseable {
-    fun sendAudio(audio: ByteArray) {
+) : RealtimeTranscriptionConnection {
+    override fun sendAudio(audio: ByteArray) {
         send { webSocket.sendBinary(ByteBuffer.wrap(audio), true) }
         ledger.sent(audio.size.toLong())
     }
 
-    fun unansweredAudioBytes(): Long = ledger.unanswered.get()
+    override fun unansweredAudioBytes(): Long = ledger.unanswered.get()
 
-    fun sentAudioBytes(): Long = ledger.sent.get()
+    override fun sentAudioBytes(): Long = ledger.sent.get()
 
-    fun answeredAudioBytes(): Long = ledger.answered.get()
+    override fun answeredAudioBytes(): Long = ledger.answered.get()
 
     /** 업체는 오디오도 keepalive 도 20초 넘게 안 오면 연결을 닫습니다. https://soniox.com/docs/stt/rt/connection-keepalive */
-    fun keepalive() {
+    override fun keepalive() {
         send { webSocket.sendText(KEEPALIVE_MESSAGE, true) }
     }
 
@@ -34,7 +35,7 @@ class SonioxRealtimeTranscriptionConnection internal constructor(
      * 빈 frame 이 종료 신호입니다. `{"type":"finalize"}` 는 확정만 하고 스트림을 열어 둬 `finished` 가 안 옵니다.
      * https://soniox.com/docs/stt/api-reference/websocket-api
      */
-    fun finish() {
+    override fun finish() {
         send { webSocket.sendText("", true) }
     }
 

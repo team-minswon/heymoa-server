@@ -51,7 +51,7 @@ application 이 `<도메인>.infra` 의 클래스(ai 호출·Redis 스트림·py
 - 포트 시그니처에 나오는 요청·응답 DTO(`TokenResponse`·`AgentChatMessageApiRequest`·`DiarizeApiRequest` 등)는 구현 쪽이 아니라 소유 도메인의 `application/dto` 에 둡니다. 디폴트 인자는 포트에 선언하고 구현의 `override` 는 다시 쓰지 않습니다
 - Spring Data 저장소·HTTP 인터페이스 프록시(`PyannoteApi`)는 포트를 **상속**합니다. 어노테이션(`@Query`·`@PostExchange`)은 구현의 `override` 에 그대로 둡니다
 - 외부 호출 경계 로그(`OutboundHttpLoggingInterceptor` 의 시작·응답 줄)와 예외·재시도·`@CircuitBreaker` 동작은 구현이 갖습니다. 포트로 옮기지 않습니다
-- 전사 런타임(음성 인식·ECS 클라이언트를 쓰는 `TranscriptionStreamHandler`·`SonioxBranch`·`TranscriptionAttachment`)은 `realtime` 으로 함께 이동하므로 이 규칙 밖입니다
+- `realtime` 안에서도 같습니다. 전사 런타임은 음성 인식을 `RealtimeTranscriptionPort`(연결 `RealtimeTranscriptionConnection`, 이벤트 `application/dto` 의 `RealtimeTranscriptionEvent`), 태스크 메타데이터를 `TaskMetadataPort` 로 받고 구현은 `infra/soniox`·`infra/ecs` 입니다
 
 ## 의존은 한 방향으로 흐릅니다
 
@@ -74,7 +74,8 @@ import, 도메인 순환, **영속 모듈 밖**의 허용 목록 밖 새 엔티�
 `ModuleBoundaryRuleTest`가 **같은 모듈 안 계층**을 지킵니다 — 컴파일이 모듈 사이만 막기 때문입니다. `domain`·`application`이
 `presentation`을 import 하면 실패하고(허용 목록 없음), `presentation`이 `infra`를 import 하는 것은 허용 목록
 (`presentation-infra-imports.txt`)에 있는 것뿐이며 그 줄은 모두 `같은-모듈-내(api|realtime)` 표시가 있어야 합니다(모듈 경계를 넘는 것은 포트나 `shared` 로 끊어 줄을 지웠고, realtime 표시는 realtime 모듈 안의 파일이어야 합니다), `core` 모듈의 `domain`·`application`이 `infra`를 import 하는 것은 허용 목록 없이 막습니다. 현재 위반은 파일·import
-단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** 위반을 해소했으면 그 줄을
+단위 허용 목록(`src/test/resources/boundary/`)에 있고 **줄이기만 합니다.** `CrossDomainRepositoryWriteRuleTest`는 `application`이
+다른 도메인의 `*Repository`로 쓰기를 부르는 것을 막습니다 — 쓰기는 소유 도메인 `application`의 Handler를 거칩니다(outbox 제외). 위반을 해소했으면 그 줄을
 지워야 테스트가 통과합니다. hook은 경로가 아니라 코드 구조라 판정이 안 되고, ArchUnit·Konsist
 같은 강제 도구도 도입하지 않았습니다. 이 둘이 안 보는 것(같은 도메인 안의 계층 방향, import 없이
 생기는 의존)은 여전히 리뷰의 몫입니다.

@@ -3,6 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteQueryDao
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.dto.NoteTimingSnapshot
 import com.heymoa.note.application.event.NoteRecordingStartedEvent
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
@@ -49,7 +50,7 @@ class TranscriptionSessionLifecycleHandlerTest :
         val segmentRepository = mockk<TranscriptSegmentRepository> { every { maxEndedAtMs(any()) } returns null }
         val interruptHandler = InterruptOpenTranscriptionSessionHandler(
             repository,
-            noteRepository,
+            NoteWriteHandler(noteRepository),
             audioObjectRepository,
             eventPublisher,
             segmentRepository,
@@ -66,6 +67,7 @@ class TranscriptionSessionLifecycleHandlerTest :
             Clock.fixed(now, ZoneOffset.UTC),
             eventPublisher,
             noteRepository,
+            NoteWriteHandler(noteRepository),
             audioObjectRepository,
             segmentRepository,
             TranscriptionMetrics(),
@@ -494,6 +496,7 @@ class TranscriptionSessionLifecycleHandlerTest :
                 Clock.fixed(now, ZoneOffset.UTC),
                 eventPublisher,
                 noteRepository,
+                NoteWriteHandler(noteRepository),
                 audioObjectRepository,
                 segmentRepository,
                 TranscriptionMetrics(TestTraffic(setOf("W-TEST")), projects),

@@ -24,9 +24,6 @@ import com.heymoa.transcription.domain.HandoverSplice
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.UtteranceAccumulator
-import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
@@ -45,14 +42,14 @@ class TranscriptionStreamHandler(
     private val lifecycleHandler: TranscriptionSessionLifecycleHandler,
     private val handoverHandler: TranscriptionHandoverHandler,
     private val persistTranscriptSegmentHandler: PersistTranscriptSegmentHandler,
-    private val sonioxClient: SonioxRealtimeTranscriptionClient,
+    private val sonioxClient: RealtimeTranscriptionPort,
     private val transcriptionContext: TranscriptionContextPort,
     private val properties: TranscriptionProperties,
     private val metrics: TranscriptionMetrics,
     private val eventPublisher: ApplicationEventPublisher,
     private val audioIngestHandler: AudioIngestHandler,
     private val clock: Clock,
-    private val taskMetadata: EcsTaskMetadataClient,
+    private val taskMetadata: TaskMetadataPort,
     private val gapRepository: TranscriptGapRepository,
     private val waits: TranscriptionWaits = TranscriptionWaits(),
 ) {

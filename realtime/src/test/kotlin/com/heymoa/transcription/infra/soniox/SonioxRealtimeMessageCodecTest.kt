@@ -3,6 +3,7 @@ package com.heymoa.transcription.infra.soniox
 import ch.qos.logback.classic.Level
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.log.LogCapture
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -91,8 +92,8 @@ class SonioxRealtimeMessageCodecTest :
                 )
 
                 events.size shouldBe 2
-                (events[0] as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single().text shouldBe "끝"
-                events[1] shouldBe SonioxRealtimeTranscriptionEvent.Finished
+                (events[0] as RealtimeTranscriptionEvent.Tokens).tokens.single().text shouldBe "끝"
+                events[1] shouldBe RealtimeTranscriptionEvent.Finished
             }
 
             it("확정 토큰과 비확정 토큰을 갈라 읽는다") {
@@ -105,7 +106,7 @@ class SonioxRealtimeMessageCodecTest :
                     """.trimIndent(),
                 )
 
-                val tokens = (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens
+                val tokens = (event as RealtimeTranscriptionEvent.Tokens).tokens
                 tokens.map { it.isFinal } shouldBe listOf(true, false)
                 tokens[0].endMs shouldBe 400
                 tokens[0].confidence shouldBe 0.98
@@ -117,7 +118,7 @@ class SonioxRealtimeMessageCodecTest :
                     """{"tokens":[{"text":"안녕","start_ms":0,"end_ms":400,"is_final":true,"speaker":"2","translation_status":"none"}]}""",
                 )
 
-                val token = (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single()
+                val token = (event as RealtimeTranscriptionEvent.Tokens).tokens.single()
                 token.extra shouldBe mapOf("speaker" to "2", "translation_status" to "none")
                 token.text shouldBe "안녕"
             }
@@ -128,7 +129,7 @@ class SonioxRealtimeMessageCodecTest :
                     """{"tokens":[{"text":"안녕","start_ms":0,"end_ms":400,"is_final":true,"startMs":9,"isFinal":false,"speaker":"2","nested":{"a":1},"list":[1],"long":"$long","score":0.5,"flag":true}]}""",
                 )
 
-                val token = (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single()
+                val token = (event as RealtimeTranscriptionEvent.Tokens).tokens.single()
                 token.extra shouldBe mapOf("speaker" to "2", "score" to 0.5, "flag" to true)
                 token.startMs shouldBe 0
             }
@@ -138,7 +139,7 @@ class SonioxRealtimeMessageCodecTest :
                     """{"tokens":[{"text":"<end>","start_ms":900,"end_ms":900,"is_final":true}]}""",
                 )
 
-                val token = (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single()
+                val token = (event as RealtimeTranscriptionEvent.Tokens).tokens.single()
                 token.isEndMarker shouldBe true
                 token.isFinalizeMarker shouldBe false
                 token.isFinal shouldBe true
@@ -147,20 +148,20 @@ class SonioxRealtimeMessageCodecTest :
             it("finalize 표시도 토큰으로 온다") {
                 val event = codec.single("""{"tokens":[{"text":"<fin>","start_ms":0,"end_ms":0,"is_final":true}]}""")
 
-                (event as SonioxRealtimeTranscriptionEvent.Tokens).tokens.single().isFinalizeMarker shouldBe true
+                (event as RealtimeTranscriptionEvent.Tokens).tokens.single().isFinalizeMarker shouldBe true
             }
 
             // 업체는 종료 응답에 `tokens` 를 같이 싣습니다. tokens 를 먼저 보고 끊으면 finished 에 닿지 못합니다
             it("종료 응답을 읽는다") {
                 codec.single(
                     """{"tokens":[],"final_audio_proc_ms":1560,"total_audio_proc_ms":1680,"finished":true}""",
-                ) shouldBe SonioxRealtimeTranscriptionEvent.Finished
+                ) shouldBe RealtimeTranscriptionEvent.Finished
             }
 
             it("오류를 코드와 함께 읽는다") {
                 val event = codec.single("""{"error_code":401,"error_message":"invalid api key"}""")
 
-                val error = event as SonioxRealtimeTranscriptionEvent.Error
+                val error = event as RealtimeTranscriptionEvent.Error
                 error.code shouldBe "401"
                 error.message shouldContain "invalid api key"
             }

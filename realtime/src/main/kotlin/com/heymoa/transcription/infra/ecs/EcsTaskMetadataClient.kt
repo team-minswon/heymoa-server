@@ -1,5 +1,6 @@
 package com.heymoa.transcription.infra.ecs
 
+import com.heymoa.transcription.application.TaskMetadataPort
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
@@ -26,7 +27,7 @@ class EcsTaskMetadataClient(
     private val targetGroupArn: String,
     private val ecsFor: (Region) -> EcsClient,
     private val elbFor: (Region) -> ElasticLoadBalancingV2Client,
-) {
+) : TaskMetadataPort {
     @Autowired
     constructor(
         objectMapper: ObjectMapper,
@@ -51,17 +52,17 @@ class EcsTaskMetadataClient(
     private val ecs by lazy { ecsFor(region) }
     private val elb by lazy { elbFor(region) }
 
-    val taskId: String? by lazy {
+    override val taskId: String? by lazy {
         runCatching { self()?.taskArn?.substringAfterLast('/') }.getOrNull() ?: System.getenv("HOSTNAME")
     }
 
-    fun isStopping(): Boolean {
+    override fun isStopping(): Boolean {
         val me = self() ?: return false
         val task = ecs.describeTasks { it.cluster(me.cluster).tasks(me.taskArn) }.tasks().singleOrNull() ?: return false
         return task.desiredStatus() == "STOPPED"
     }
 
-    fun isOutOfLoadBalancer(): Boolean {
+    override fun isOutOfLoadBalancer(): Boolean {
         if (targetGroupArn.isBlank()) return true
         val me = self() ?: return true
         val ip = requireNotNull(me.ip) { "태스크 메타데이터에 IPv4 주소가 없습니다" }

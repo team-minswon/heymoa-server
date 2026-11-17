@@ -1,6 +1,6 @@
 package com.heymoa.analysis.application
 
-import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.AnalysisProperties
@@ -16,7 +16,7 @@ class RecoverUnrequestedMeetingAnalysisHandler(
     private val watch: MeetingAnalysisInputWatchRepository,
     private val input: CheckMeetingAnalysisInputHandler,
     private val autoRequest: RequestMeetingAnalysisHandler,
-    private val notes: NoteRepository,
+    private val notes: NoteWriteHandler,
     private val requests: MeetingAnalysisRequestRepository,
     private val legacy: AnalysisJobQueryDao,
     private val properties: AnalysisProperties,

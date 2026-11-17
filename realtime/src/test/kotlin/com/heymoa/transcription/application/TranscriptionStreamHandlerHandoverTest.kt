@@ -5,11 +5,11 @@ import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.HandoverCut
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeInRange
@@ -41,7 +41,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
             val end = tok("<end>", 0, 0)
 
             fun Fixture.tokens(vararg tokens: TranscriptToken) =
-                onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(tokens.toList()))
+                onProvider.captured(RealtimeTranscriptionEvent.Tokens(tokens.toList()))
 
             fun Fixture.saved(): MutableList<String> {
                 val texts = CopyOnWriteArrayList<String>()
@@ -286,7 +286,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                     val before = alive.get()
                     eventually { alive.get() - before > 1 }
                     duringFinish.set(alive.get() - before)
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
                 }
                 fixture.attach()
                 fixture.sendAll(0..4)
@@ -323,8 +323,8 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 every { fixture.lifecycle.renewLease(sessionId, 1) } returns LeaseState.SUPERSEDED
                 every { fixture.handover.handoverHeard(sessionId, 1) } returns Long.MAX_VALUE
                 every { fixture.connection.finish() } answers {
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Tokens(listOf(tok("안녕", 760, 960))))
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Tokens(listOf(tok("안녕", 760, 960))))
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
                 }
                 fixture.attach()
                 fixture.sendAll(0..9)
@@ -540,7 +540,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 eventually { heard.isNotEmpty() }
                 heard.last() shouldBe 400L
 
-                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
+                fixture.onProvider.captured(RealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
                 (10..14).forEach { fixture.frame(it) }
                 verify(timeout = 3_000, exactly = 2) { fixture.client.connect(any(), any(), any(), any()) }
                 verify(timeout = 3_000, exactly = 15) { fixture.connection.sendAudio(any()) }
@@ -560,7 +560,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 fixture.attach()
                 fixture.sendAll(0..9)
 
-                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
+                fixture.onProvider.captured(RealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
 
                 eventually { fixture.handler.renewLeases().let { fixture.gaps.isNotEmpty() } }
                 fixture.gaps.map { Triple(it.kind, it.startedAtMs, it.endedAtMs) } shouldContainExactly
@@ -632,7 +632,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 fixture.sendAll(0..19)
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_600, 1_660), tok("0", 1_660, 1_700), tok("번", 1_700, 1_720))
-                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
+                fixture.onProvider.captured(RealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
                 verify(timeout = 1_000) { fixture.connection.close() }
 
                 fixture.handler.stop(sessionId, "socket-1", 19)
@@ -650,7 +650,7 @@ internal class TranscriptionStreamHandlerHandoverTest :
                 fixture.sendAll(0..19)
                 fixture.tokens(tok(" 보", 300, 360), tok("입", 360, 400), tok("니", 400, 440), tok("다.", 460, 470))
                 fixture.tokens(tok(" 1", 1_800, 1_860), tok("0", 1_860, 1_900), tok("번", 1_900, 1_920))
-                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
+                fixture.onProvider.captured(RealtimeTranscriptionEvent.Error("408", "timeout", "request_timeout"))
                 verify(timeout = 1_000) { fixture.connection.close() }
 
                 cut.set(HandoverCut(250, "기다린 탓으로 보입니다.", atEnd = true))

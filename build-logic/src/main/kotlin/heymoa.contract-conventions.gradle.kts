@@ -1,5 +1,4 @@
-// 계약 산출물(REST openapi3.yml)을 만드는 모듈(api)에 붙는 규약: 스니펫 → 생성 → 정규화. 루트가 산출물을 루트 `build/` 로 복사한다.
-// 경로와 이름은 바꾸지 않는다 — 모듈의 `build/api-spec/openapi3.yml`, 스니펫은 `build/generated-snippets`.
+// 모듈의 build/api-spec/openapi3.yml 과 build/generated-snippets 경로를 루트 복사가 읽으니 바꾸지 않는다.
 plugins {
     id("heymoa.kotlin-conventions")
     id("com.epages.restdocs-api-spec")

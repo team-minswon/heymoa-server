@@ -4,12 +4,16 @@ import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerOverlap
 import com.heymoa.transcription.application.TranscriptSegmentRepository
+import com.heymoa.transcription.application.TranscriptSegmentWriteHandler
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 
 @Component
-class MapSpeakersToSegmentsHandler(private val segmentRepository: TranscriptSegmentRepository) {
+class MapSpeakersToSegmentsHandler(
+    private val segmentRepository: TranscriptSegmentRepository,
+    private val segmentWriter: TranscriptSegmentWriteHandler,
+) {
     private val log = LoggerFactory.getLogger(javaClass)
 
     @Transactional
@@ -30,7 +34,7 @@ class MapSpeakersToSegmentsHandler(private val segmentRepository: TranscriptSegm
             results += DiarizationSegmentMapping(requireNotNull(segment.id), label)
             if (label == null) continue
             segment.assignSpeaker(label)
-            segmentRepository.save(segment)
+            segmentWriter.save(segment)
             mapped++
             if (SpeakerOverlap.contested(segment.startedAtMs, end, turns)) contested++
         }

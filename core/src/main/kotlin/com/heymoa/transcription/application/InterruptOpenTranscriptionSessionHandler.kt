@@ -1,7 +1,7 @@
 package com.heymoa.transcription.application
 
 import com.heymoa.note.application.NoteQueryDao
-import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.note.application.event.NoteRecordingStoppedEvent
 import com.heymoa.note.domain.Note
@@ -23,7 +23,7 @@ import java.time.Instant
 @Component
 class InterruptOpenTranscriptionSessionHandler(
     private val sessionRepository: TranscriptionSessionRepository,
-    private val noteRepository: NoteRepository,
+    private val noteWriter: NoteWriteHandler,
     private val audioObjectRepository: AudioObjectRepository,
     private val eventPublisher: ApplicationEventPublisher,
     private val segmentRepository: TranscriptSegmentRepository,
@@ -63,7 +63,7 @@ class InterruptOpenTranscriptionSessionHandler(
             )
             if (audioObjectRepository.existsByNoteId(noteId)) note.markAudioRetained()
         }
-        noteRepository.save(note)
+        noteWriter.save(note)
         if (wasActive) {
             eventPublisher.publishEvent(
                 NoteRecordingStoppedEvent(

@@ -1,6 +1,8 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.RealtimeTranscriptionPort
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -17,17 +19,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 class SonioxRealtimeTranscriptionClient(
     private val objectMapper: ObjectMapper,
     private val properties: TranscriptionProperties,
-) {
+) : RealtimeTranscriptionPort {
     private val log = LoggerFactory.getLogger(javaClass)
     private val httpClient = HttpClient.newBuilder()
         .connectTimeout(properties.soniox.connectTimeout)
         .build()
 
-    fun connect(
+    override fun connect(
         sampleRate: Int,
         channelCount: Int,
-        meeting: TranscriptionContext = TranscriptionContext.EMPTY,
-        onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit,
+        meeting: TranscriptionContext,
+        onEvent: (RealtimeTranscriptionEvent) -> Unit,
     ): SonioxRealtimeTranscriptionConnection {
         val soniox = properties.soniox
         if (soniox.apiKey.isBlank()) {
@@ -76,7 +78,7 @@ class SonioxRealtimeTranscriptionClient(
         private val codec: SonioxRealtimeMessageCodec,
         private val ready: CompletableFuture<Unit>,
         private val ledger: AudioLedger,
-        private val onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit,
+        private val onEvent: (RealtimeTranscriptionEvent) -> Unit,
     ) : WebSocket.Listener {
         private val fragments = StringBuilder()
         private val terminal = AtomicBoolean()
@@ -93,7 +95,7 @@ class SonioxRealtimeTranscriptionClient(
                 fragments.setLength(0)
                 try {
                     val events = codec.decode(payload)
-                    if (events.none { it is SonioxRealtimeTranscriptionEvent.Error }) ledger.heard()
+                    if (events.none { it is RealtimeTranscriptionEvent.Error }) ledger.heard()
                     events.forEach(onEvent)
                 } catch (exception: SonioxRealtimeTranscriptionException.Protocol) {
                     protocolFailure(webSocket, exception)
@@ -113,7 +115,7 @@ class SonioxRealtimeTranscriptionClient(
 
         override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? {
             if (terminal.compareAndSet(false, true)) {
-                onEvent(SonioxRealtimeTranscriptionEvent.Closed(statusCode, reason))
+                onEvent(RealtimeTranscriptionEvent.Closed(statusCode, reason))
             }
             return null
         }
@@ -122,14 +124,14 @@ class SonioxRealtimeTranscriptionClient(
             val wasReady = ready.isDone && !ready.isCompletedExceptionally
             if (!wasReady) ready.completeExceptionally(error)
             if (terminal.compareAndSet(false, true)) {
-                onEvent(SonioxRealtimeTranscriptionEvent.Error(CONNECTION_ERROR_CODE, error.message ?: "연결 오류"))
+                onEvent(RealtimeTranscriptionEvent.Error(CONNECTION_ERROR_CODE, error.message ?: "연결 오류"))
             }
         }
 
         private fun protocolFailure(webSocket: WebSocket, exception: SonioxRealtimeTranscriptionException.Protocol) {
             if (terminal.compareAndSet(false, true)) {
                 onEvent(
-                    SonioxRealtimeTranscriptionEvent.Error(
+                    RealtimeTranscriptionEvent.Error(
                         PROTOCOL_ERROR_CODE,
                         exception.message ?: "Soniox protocol 오류가 발생했습니다.",
                     ),

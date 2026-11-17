@@ -5,11 +5,10 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
@@ -90,7 +89,7 @@ internal class TranscriptionStreamHandlerReattachTest :
                 every { probe.fixture.connection.finish() } answers {
                     finishing.countDown()
                     release.await(5, TimeUnit.SECONDS)
-                    probe.fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    probe.fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
                 }
                 probe.fixture.attach()
                 probe.fixture.frame(0)
@@ -276,15 +275,15 @@ internal class TranscriptionStreamHandlerReattachTest :
         describe("같은 서버에 다시 붙으면") {
             class Streams(val fixture: Fixture) {
                 val old = fixture.connection
-                val new = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
-                val callbacks = CopyOnWriteArrayList<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+                val new = mockk<RealtimeTranscriptionConnection>(relaxed = true)
+                val callbacks = CopyOnWriteArrayList<(RealtimeTranscriptionEvent) -> Unit>()
 
                 init {
                     every { fixture.client.connect(any(), any(), any(), any()) } answers {
-                        callbacks += arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
+                        callbacks += arg<(RealtimeTranscriptionEvent) -> Unit>(3)
                         if (callbacks.size == 1) old else new
                     }
-                    every { new.finish() } answers { callbacks[1](SonioxRealtimeTranscriptionEvent.Finished) }
+                    every { new.finish() } answers { callbacks[1](RealtimeTranscriptionEvent.Finished) }
                 }
 
                 fun reattach(): RecordingSink {
@@ -298,7 +297,7 @@ internal class TranscriptionStreamHandlerReattachTest :
                 val fixture = fixture()
                 val streams = Streams(fixture)
                 every { streams.old.finish() } answers
-                    { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
+                    { streams.callbacks[0](RealtimeTranscriptionEvent.Finished) }
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
                 verify(timeout = 1_000, exactly = 5) { streams.old.unansweredAudioBytes() }
@@ -327,7 +326,7 @@ internal class TranscriptionStreamHandlerReattachTest :
                     }
                 }
                 every { streams.old.finish() } answers
-                    { streams.callbacks[0](SonioxRealtimeTranscriptionEvent.Finished) }
+                    { streams.callbacks[0](RealtimeTranscriptionEvent.Finished) }
                 fixture.attach()
                 (0..4).forEach { fixture.frame(it) }
                 sending.await(3, TimeUnit.SECONDS) shouldBe true
@@ -372,14 +371,14 @@ internal class TranscriptionStreamHandlerReattachTest :
                     Thread.ofVirtual().start {
                         answer.await(5, TimeUnit.SECONDS)
                         onProvider.captured(
-                            SonioxRealtimeTranscriptionEvent.Tokens(
+                            RealtimeTranscriptionEvent.Tokens(
                                 listOf(
                                     TranscriptToken(text, 0, 400, true, null, null),
                                     TranscriptToken("<end>", 400, 400, true, null, null),
                                 ),
                             ),
                         )
-                        onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                        onProvider.captured(RealtimeTranscriptionEvent.Finished)
                     }
                 }
             }

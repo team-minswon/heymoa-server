@@ -6,12 +6,10 @@ import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.log.StackLogCapture
 import com.heymoa.support.metrics.MeterCapture
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldContainExactly
@@ -54,11 +52,11 @@ class SonioxBranchTest :
         )
 
         class FakeProvider {
-            inner class Stream(val onEvent: (SonioxRealtimeTranscriptionEvent) -> Unit) {
+            inner class Stream(val onEvent: (RealtimeTranscriptionEvent) -> Unit) {
                 val sent = AtomicLong()
                 val unanswered = AtomicLong()
                 val answered = AtomicLong()
-                val connection = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
+                val connection = mockk<RealtimeTranscriptionConnection>(relaxed = true).also { connection ->
                     every { connection.sendAudio(any()) } answers {
                         sent.addAndGet(firstArg<ByteArray>().size.toLong())
                         unanswered.addAndGet(firstArg<ByteArray>().size.toLong())
@@ -69,15 +67,15 @@ class SonioxBranchTest :
                     every { connection.finish() } answers {
                         finishAnswerAfter?.let { delay ->
                             scheduler.schedule({
-                                answer(SonioxRealtimeTranscriptionEvent.Finished)
+                                answer(RealtimeTranscriptionEvent.Finished)
                             }, delay.toMillis(), TimeUnit.MILLISECONDS)
                         }
                     }
                 }
 
-                fun answer(event: SonioxRealtimeTranscriptionEvent? = null) {
+                fun answer(event: RealtimeTranscriptionEvent? = null) {
                     unanswered.set(0)
-                    if (event !is SonioxRealtimeTranscriptionEvent.Error) answered.set(sent.get())
+                    if (event !is RealtimeTranscriptionEvent.Error) answered.set(sent.get())
                     event?.let(onEvent)
                 }
             }
@@ -88,11 +86,11 @@ class SonioxBranchTest :
             var failConnects = 0
 
             @Volatile
-            var errorBeforeConnectReturns: SonioxRealtimeTranscriptionEvent.Error? = null
+            var errorBeforeConnectReturns: RealtimeTranscriptionEvent.Error? = null
             var finishAnswerAfter: Duration? = Duration.ZERO
             val scheduler = Executors.newSingleThreadScheduledExecutor()
 
-            val client = mockk<SonioxRealtimeTranscriptionClient>().also { client ->
+            val client = mockk<RealtimeTranscriptionPort>().also { client ->
                 every { client.connect(any(), any(), any(), any()) } answers {
                     if (failConnects > 0) {
                         failConnects--
@@ -145,7 +143,7 @@ class SonioxBranchTest :
         describe("회의 맥락은") {
             val meeting = TranscriptionContext(general = listOf("project" to "주간"), terms = listOf("핀볼"))
 
-            val badRequest = SonioxRealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request")
+            val badRequest = RealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request")
 
             fun contextBranch(
                 provider: FakeProvider,
@@ -224,7 +222,7 @@ class SonioxBranchTest :
                     branch.frame(0)
                     eventually { provider.streams.size == 1 }
                     provider.streams[0].answer(badRequest)
-                    provider.streams[0].onEvent(SonioxRealtimeTranscriptionEvent.Closed(1000, "bye"))
+                    provider.streams[0].onEvent(RealtimeTranscriptionEvent.Closed(1000, "bye"))
                     provider.streams[0].onEvent(badRequest)
                     branch.frame(1)
                     eventually { provider.streams.size == 2 }
@@ -277,7 +275,7 @@ class SonioxBranchTest :
             it("답한 뒤의 400 이나 400 이 아닌 오류는 맥락을 버리지 않고 기존 실패 경로로 간다") {
                 listOf(
                     "answered" to badRequest,
-                    "other" to SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
+                    "other" to RealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
                 )
                     .forEach { (case, error) ->
                         val provider = FakeProvider()
@@ -289,7 +287,7 @@ class SonioxBranchTest :
                             eventually { provider.streams.size == 1 }
                             if (case == "answered") {
                                 provider.streams[0].answer(
-                                    SonioxRealtimeTranscriptionEvent.Tokens(
+                                    RealtimeTranscriptionEvent.Tokens(
                                         listOf(TranscriptToken("a", 0, 100, true, null, null, emptyMap())),
                                     ),
                                 )
@@ -484,7 +482,7 @@ class SonioxBranchTest :
                         branch.frame(0)
                         eventually { provider.streams.size == 1 }
                         provider.streams[0].answer(
-                            SonioxRealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request"),
+                            RealtimeTranscriptionEvent.Error("400", "context too long", "invalid_request"),
                         )
 
                         logs.mdcOf("전사 맥락 때문에 연결 거절") shouldBe
@@ -596,14 +594,14 @@ class SonioxBranchTest :
                     branch.start()
                     branch.frame(0)
                     eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
-                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token, token)))
-                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
+                    provider.streams[0].answer(RealtimeTranscriptionEvent.Tokens(listOf(token, token)))
+                    provider.streams[0].answer(RealtimeTranscriptionEvent.Tokens(listOf(token)))
                     provider.streams[0].answer(
-                        SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
+                        RealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"),
                     )
                     (1..5).forEach { branch.frame(it) }
                     eventually { provider.streams.size == 2 && provider.streams[1].sent.get() > 0 }
-                    provider.streams[1].answer(SonioxRealtimeTranscriptionEvent.Tokens(listOf(token)))
+                    provider.streams[1].answer(RealtimeTranscriptionEvent.Tokens(listOf(token)))
                     eventually { streamIds.size == 4 }
 
                     val first = streamIds.take(3).toSet().single()
@@ -629,7 +627,7 @@ class SonioxBranchTest :
                 (10..29).forEach { branch.frame(it) }
                 eventually { provider.streams[0].sent.get() == 30L * frameBytes }
 
-                provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"))
+                provider.streams[0].answer(RealtimeTranscriptionEvent.Error("503", "down", "service_unavailable"))
 
                 eventually { listener.gaps.isNotEmpty() }
                 listener.gaps shouldContainExactly listOf(Triple(TranscriptGap.Kind.UNANSWERED, 1_000L, 3_000L))
@@ -697,7 +695,7 @@ class SonioxBranchTest :
                     eventually { provider.streams.size == 1 && provider.streams[0].sent.get() > 0 }
                     provider.failConnects = Int.MAX_VALUE
 
-                    provider.streams[0].answer(SonioxRealtimeTranscriptionEvent.Closed(1011, "gone"))
+                    provider.streams[0].answer(RealtimeTranscriptionEvent.Closed(1011, "gone"))
                     branch.frame(1)
 
                     eventually { meters.gauge(name) == before }

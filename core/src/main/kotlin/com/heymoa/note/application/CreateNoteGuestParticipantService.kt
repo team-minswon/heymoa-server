@@ -6,7 +6,7 @@ import com.heymoa.note.application.dto.NoteParticipantInfo
 import com.heymoa.note.domain.NoteParticipant
 import com.heymoa.shared.application.UserEventHints
 import com.heymoa.shared.domain.UserEventHint
-import com.heymoa.workspace.application.WorkspaceGuestRepository
+import com.heymoa.workspace.application.WorkspaceWriteHandler
 import com.heymoa.workspace.domain.WorkspaceGuest
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -17,7 +17,7 @@ class CreateNoteGuestParticipantService(
     private val noteAccessHandler: NoteAccessHandler,
     private val noteParticipantHandler: NoteParticipantHandler,
     private val noteParticipantRepository: NoteParticipantRepository,
-    private val workspaceGuestRepository: WorkspaceGuestRepository,
+    private val workspaceWriter: WorkspaceWriteHandler,
     private val hints: UserEventHints,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -26,7 +26,7 @@ class CreateNoteGuestParticipantService(
     operator fun invoke(command: CreateNoteGuestParticipantCommand): CreatedNoteGuestParticipant {
         val project = noteAccessHandler.requireNoteProjectForUpdate(command.userId, command.noteId)
 
-        val guest = workspaceGuestRepository.save(
+        val guest = workspaceWriter.addGuest(
             WorkspaceGuest.create(workspaceId = project.workspaceId, displayName = command.displayName),
         )
         val guestId = requireNotNull(guest.id) { "저장된 임시 참여자 ID가 없습니다." }

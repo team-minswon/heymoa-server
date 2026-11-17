@@ -17,6 +17,7 @@ import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.note.application.AgendaRepository
 import com.heymoa.note.application.NoteAgendasHandler
 import com.heymoa.note.application.NoteRepository
+import com.heymoa.note.application.NoteWriteHandler
 import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.application.ProjectMeetingLinksHandler
@@ -337,6 +338,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
             responses,
             changed,
             notes,
+            NoteWriteHandler(notes),
             agendaHandler,
             events,
             Clock.fixed(instant, ZoneOffset.UTC),
