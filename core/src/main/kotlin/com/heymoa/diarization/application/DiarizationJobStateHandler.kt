@@ -1,14 +1,9 @@
 package com.heymoa.diarization.application
 
-import com.heymoa.diarization.application.event.DiarizationFailedEvent
 import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationStage
-import com.heymoa.note.application.RecordNoteProductEventHandler
-import com.heymoa.shared.application.ProductEventName
 import com.heymoa.shared.infra.DiarizationProperties
 import org.slf4j.LoggerFactory
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -31,9 +26,7 @@ class DiarizationJobStateHandler(
     private val jobRepository: DiarizationJobRepository,
     private val properties: DiarizationProperties,
     private val clock: Clock,
-    private val productEvent: RecordNoteProductEventHandler,
-    private val events: ApplicationEventPublisher,
-    private val recordingPurge: RecordingPurgeHandler,
+    private val concludeJob: ConcludeDiarizationJobHandler,
     private val metrics: DiarizationMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -80,10 +73,10 @@ class DiarizationJobStateHandler(
     fun settleInterruptedAssembly(jobId: String, owner: String, reason: String): DiarizationJob.Interruption? {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return null
         val result = job.interrupt(owner, reason)
-        if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
-        if (result == DiarizationJob.Interruption.FAILED) {
-            recordingPurge.concluded(job)
-            events.publishEvent(DiarizationFailedEvent(job.noteId))
+        when (result) {
+            DiarizationJob.Interruption.RELEASED -> jobRepository.save(job)
+            DiarizationJob.Interruption.FAILED -> concludeJob.recordInterruptedFailureWithoutProductEvent(job)
+            DiarizationJob.Interruption.NOT_OWNER -> Unit
         }
         return result
     }
@@ -128,7 +121,7 @@ class DiarizationJobStateHandler(
         val job = jobRepository.findByIdForUpdate(jobId) ?: return false
         val expiresAt = job.leaseExpiresAt
         if (job.stage != DiarizationStage.SUBMITTING || expiresAt == null || !expiresAt.isBefore(now)) return false
-        concludeFailed(job, STALE_SUBMITTING_REASON, failureCode = "submit_lost")
+        concludeJob.fail(job, STALE_SUBMITTING_REASON, productEventReason = "submit_lost")
         return true
     }
 
@@ -146,17 +139,8 @@ class DiarizationJobStateHandler(
     fun failUnsubmitted(jobId: String): Boolean {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return false
         if (job.stage != DiarizationStage.READY && job.stage != DiarizationStage.ASSEMBLING) return false
-        concludeFailed(job, UNSUBMITTED_EXPIRED_REASON, failureCode = "assembly_expired")
+        concludeJob.fail(job, UNSUBMITTED_EXPIRED_REASON, productEventReason = "assembly_expired")
         return true
-    }
-
-    /** 잠근 잡을 실패로 확인 대기에 보낸다. 녹음 삭제 의도·실패 이벤트·제품 사건을 같은 트랜잭션에서 남긴다. */
-    private fun concludeFailed(job: DiarizationJob, reason: String?, failureCode: String) {
-        job.conclude(DiarizationOutcome.FAILED, reason)
-        jobRepository.save(job)
-        recordingPurge.concluded(job)
-        events.publishEvent(DiarizationFailedEvent(job.noteId))
-        productEvent(ProductEventName.DIARIZATION_FAILED, job.noteId, properties = mapOf("reason" to failureCode))
     }
 
     /**
@@ -174,31 +158,29 @@ class DiarizationJobStateHandler(
      *
      * @param owner 조립 작업자가 부를 때 준다. **lease 를 잃은 작업자의 늦은 결말이 남이 다시 집은 잡을
      *   덮지 못하게** 현재 주인과 다르면 아무것도 안 한다. 수신·복구처럼 lease 밖에서 부르는 자리는 안 준다.
-     * @param failureCode 실패로 끝낼 때 제품 사건에 싣는 사유 코드. [reason] 은 한국어 자유문이라 바깥으로 보내지 않는다(APP-1071)
+     * @param failureCode 제품 사건에 싣는 사유 코드. [reason] 은 한국어 자유문이라 바깥으로 보내지 않는다(APP-1071)
      */
     @Transactional
-    fun finish(
-        jobId: String,
-        outcome: DiarizationOutcome,
-        reason: String? = null,
-        owner: String? = null,
-        failureCode: String = "assembly_failed",
-    ) {
-        val job = jobRepository.findByIdForUpdate(jobId) ?: return
+    fun concludeFailed(jobId: String, reason: String?, failureCode: String, owner: String? = null) {
+        val job = lockUnconcluded(jobId, owner) ?: return
+        concludeJob.fail(job, reason, productEventReason = failureCode)
+    }
+
+    @Transactional
+    fun concludeWithoutAudio(jobId: String, owner: String) {
+        val job = lockUnconcluded(jobId, owner) ?: return
+        concludeJob.concludeWithoutAudio(job)
+    }
+
+    private fun lockUnconcluded(jobId: String, owner: String?): DiarizationJob? {
+        val job = jobRepository.findByIdForUpdate(jobId) ?: return null
         if (owner != null && job.leaseOwner != owner) {
             log.warn("화자 분리 잡 마감 건너뜀: jobId={}, owner={}, reason=lease_lost", jobId, owner)
-            return
+            return null
         }
         // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.
-        if (job.isConcluded()) return
-        if (outcome == DiarizationOutcome.FAILED) {
-            concludeFailed(job, reason, failureCode)
-            return
-        }
-        // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
-        job.conclude(outcome, reason)
-        jobRepository.save(job)
-        recordingPurge.concluded(job)
+        if (job.isConcluded()) return null
+        return job
     }
 
     private companion object {

@@ -70,7 +70,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe false
 
                 verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 // 종료 신호를 삼키면 드레이너가 멈추지 않는다
                 Thread.interrupted() shouldBe true
             }
@@ -82,7 +82,7 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe false
 
                 verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -111,7 +111,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 verify(exactly = 1) { api.diarize(any()) }
                 verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 verify(exactly = 0) { state.requeue(any(), any()) }
                 Thread.interrupted() shouldBe true
             }
@@ -127,7 +127,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe true
 
-                verify { state.finish("job-1", DiarizationOutcome.FAILED, "읽기 실패", "owner-1") }
+                verify { state.concludeFailed("job-1", "읽기 실패", "assembly_failed", "owner-1") }
                 verify(exactly = 0) { state.settleInterruptedAssembly(any(), any(), any()) }
                 Thread.interrupted() shouldBe false
             }
@@ -141,7 +141,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -153,7 +153,7 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe true
 
-                verify { state.finish("job-1", DiarizationOutcome.FAILED, "boom", "owner-1") }
+                verify { state.concludeFailed("job-1", "boom", "assembly_failed", "owner-1") }
                 verify(exactly = 0) { state.settleInterruptedAssembly(any(), any(), any()) }
             }
 

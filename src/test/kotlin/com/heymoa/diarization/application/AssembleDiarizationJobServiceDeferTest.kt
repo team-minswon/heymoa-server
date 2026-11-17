@@ -53,7 +53,7 @@ class AssembleDiarizationJobServiceDeferTest :
                 service() shouldBe false
 
                 verify { state.requeue("job-1", "owner-1") }
-                verify(exactly = 0) { state.finish(any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
             }
         }
     })

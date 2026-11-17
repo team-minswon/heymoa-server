@@ -1,20 +1,13 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizationApiResult
-import com.heymoa.diarization.application.event.DiarizationCompletedEvent
-import com.heymoa.diarization.application.event.DiarizationFailedEvent
-import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.note.application.NoteRepository
-import com.heymoa.note.application.RecordNoteProductEventHandler
 import com.heymoa.shared.application.LogContext
-import com.heymoa.shared.application.ProductEventName
 import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.slf4j.MDC
-import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -35,10 +28,8 @@ class ReceiveDiarizationResultHandler(
     private val turnRepository: DiarizationTurnRepository,
     private val planFactory: MergePlanFactory,
     private val mapSpeakers: MapSpeakersToSegmentsHandler,
-    private val events: ApplicationEventPublisher,
     private val clock: Clock,
-    private val productEvent: RecordNoteProductEventHandler,
-    private val recordingPurge: RecordingPurgeHandler,
+    private val concludeJob: ConcludeDiarizationJobHandler,
     private val metrics: DiarizationMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -76,39 +67,21 @@ class ReceiveDiarizationResultHandler(
 
         if (!result.succeeded()) {
             // **화자가 없어도 확인 대기까지 간다.** 안 그러면 그 회의가 영영 멈춘다
-            job.conclude(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
-            conclude(job)
-            events.publishEvent(DiarizationFailedEvent(job.noteId))
+            concludeJob.fail(job, "업체가 ${result.status} 로 끝냈습니다.", productEventReason = "vendor_failed")
             log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
-            productEvent(
-                ProductEventName.DIARIZATION_FAILED,
-                job.noteId,
-                properties = mapOf("reason" to "vendor_failed"),
-            )
             return true
         }
 
         if (turns.isNullOrEmpty()) {
             val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
-            job.completeMapping(mapped.segments, clock.instant())
-            // 모델은 영속 컨텍스트에 붙어 있지 않다. 이벤트 앞에 저장한다(리스너는 커밋 뒤 이 행을 읽는다)
-            conclude(job)
-            events.publishEvent(DiarizationCompletedEvent(job.noteId))
+            concludeJob.complete(job, mapped.segments, clock.instant())
             log.info("화자 분리 완료: jobId={}, turnCount=0", job.id)
-            productEvent(ProductEventName.DIARIZATION_COMPLETED, job.noteId)
             return true
         }
 
         val plan = planFactory.of(job.noteId) ?: run {
-            job.conclude(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
-            conclude(job)
-            events.publishEvent(DiarizationFailedEvent(job.noteId))
+            concludeJob.fail(job, "합본 계획을 다시 만들 수 없습니다.", productEventReason = "no_audio_plan")
             log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
-            productEvent(
-                ProductEventName.DIARIZATION_FAILED,
-                job.noteId,
-                properties = mapOf("reason" to "no_audio_plan"),
-            )
             return true
         }
 
@@ -133,9 +106,7 @@ class ReceiveDiarizationResultHandler(
         if (ignoredTurns > 0) log.warn("합본 밖을 가리키는 turn 무시: jobId={}, count={}", job.id, ignoredTurns)
         // **저장한 다음에 붙인다.** 매핑이 turn 을 다시 읽으므로 순서가 뒤바뀌면 0건이 나온다
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId)
-        job.completeMapping(mapped.segments, clock.instant())
-        conclude(job)
-        events.publishEvent(DiarizationCompletedEvent(job.noteId))
+        concludeJob.complete(job, mapped.segments, clock.instant())
         log.info(
             "화자 분리 완료: jobId={}, savedTurnCount={}, turnCount={}, mappedCount={}",
             job.id,
@@ -143,14 +114,7 @@ class ReceiveDiarizationResultHandler(
             turns.size,
             mapped.mappedCount,
         )
-        productEvent(ProductEventName.DIARIZATION_COMPLETED, job.noteId)
         return true
-    }
-
-    /** 종결한 잡을 저장하고 같은 트랜잭션에 녹음 삭제 의도를 쓴다(APP-1374). 결과를 받은 회의의 녹음은 더 쓸 데가 없다. */
-    private fun conclude(job: DiarizationJob) {
-        jobRepository.save(job)
-        recordingPurge.concluded(job)
     }
 
     /** 업체는 초 단위 실수로 준다. */

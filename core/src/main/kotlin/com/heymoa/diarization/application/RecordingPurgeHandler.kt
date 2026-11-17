@@ -27,7 +27,6 @@ class RecordingPurgeHandler(
     private val outboxEvents: OutboxEventRepository,
     private val properties: DiarizationProperties,
     private val clock: Clock,
-    private val metrics: DiarizationMetrics,
 ) {
     /**
      * 종결 전이 직후 부른다. 행을 둘 쓴다 — 지금 하나, lease 만료 뒤 하나.
@@ -36,24 +35,15 @@ class RecordingPurgeHandler(
      * 합본 기록에서 lease 를 잃었음을 알고 제출하지 않지만, 합본을 지우지는 않는다(남이 그 키로 업체에 냈을 수 있다). 노트 삭제와 같은 방식이다.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    fun concluded(job: DiarizationJob) {
-        // 종결 전이가 모두 여기를 지납니다. 잡 결과를 세는 자리도 이 한 곳입니다 (APP-1538)
-        metrics.concluded(job)
-        outboxEvents.save(event(job, Cause.CONCLUDED))
-        outboxEvents.save(
-            event(job, Cause.CONCLUDED).also {
-                it.deferUntil(clock.instant().plus(properties.leaseDuration).plus(LATE_UPLOAD_MARGIN))
-            },
-        )
-    }
-
-    /**
-     * 잡이 이미 종결된 회의에 소리가 늦게 봉인됐다(종료 뒤 스트림 꼬리·S3 대조로 되살린 행). 이 소리는 화자 분리에 다시 안 쓰이므로
-     * 30일 만료를 기다리지 않고 바로 지운다. 봉인 트랜잭션은 노트를 잠그고 있고, 그 소리는 행이 남기 전에 이미 S3 에 있다.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    fun lateAudio(job: DiarizationJob) {
-        outboxEvents.save(event(job, Cause.LATE_AUDIO))
+    fun requestPurge(job: DiarizationJob, cause: Cause) {
+        outboxEvents.save(event(job, cause))
+        if (cause == Cause.CONCLUDED) {
+            outboxEvents.save(
+                event(job, cause).also {
+                    it.deferUntil(clock.instant().plus(properties.leaseDuration).plus(LATE_UPLOAD_MARGIN))
+                },
+            )
+        }
     }
 
     private fun event(job: DiarizationJob, cause: Cause): OutboxEvent {

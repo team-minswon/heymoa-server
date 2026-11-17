@@ -285,14 +285,14 @@ class DiarizationJobStateHandlerIT(
         expireLease(first.jobId)
         val second = requireNotNull(handler.claim())
 
-        handler.finish(first.jobId, DiarizationOutcome.FAILED, "늦은 실패", first.owner)
+        handler.concludeFailed(first.jobId, "늦은 실패", "assembly_failed", first.owner)
 
         val kept = requireNotNull(jobRepository.findById(first.jobId))
         assertThat(kept.stage).isEqualTo(DiarizationStage.ASSEMBLING)
         assertThat(kept.leaseOwner).isEqualTo(second.owner)
         assertThat(kept.outcome).isNull()
 
-        handler.finish(first.jobId, DiarizationOutcome.FAILED, "현재 주인의 실패", second.owner)
+        handler.concludeFailed(first.jobId, "현재 주인의 실패", "assembly_failed", second.owner)
 
         val finished = requireNotNull(jobRepository.findById(first.jobId))
         assertThat(finished.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
@@ -304,7 +304,7 @@ class DiarizationJobStateHandlerIT(
         readyJob()
         val claimed = requireNotNull(handler.claim())
 
-        handler.finish(claimed.jobId, DiarizationOutcome.SUCCEEDED)
+        handler.concludeWithoutAudio(claimed.jobId, claimed.owner)
 
         val reloaded = requireNotNull(jobRepository.findById(claimed.jobId))
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.AWAITING_REVIEW)
@@ -337,7 +337,7 @@ class DiarizationJobStateHandlerIT(
             assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue()
             val failure = pool.submit {
                 failureStarted.countDown()
-                handler.finish(jobId, DiarizationOutcome.FAILED, "늦은 실패")
+                handler.concludeFailed(jobId, "늦은 실패", "assembly_failed")
             }
             assertThat(failureStarted.await(10, TimeUnit.SECONDS)).isTrue()
             assertThatThrownBy { failure.get(250, TimeUnit.MILLISECONDS) }.isInstanceOf(TimeoutException::class.java)

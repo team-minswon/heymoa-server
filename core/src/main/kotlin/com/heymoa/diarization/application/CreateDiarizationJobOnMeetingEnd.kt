@@ -55,7 +55,7 @@ class CreateDiarizationJobOnMeetingEnd(
         jobRepository.findByNoteId(noteId)?.let { job ->
             // 결과를 받은 뒤 봉인된 소리는 화자 분리에 다시 안 쓰인다. 30일 만료를 기다리지 않고 지운다(APP-1374)
             if (job.isConcluded()) {
-                recordingPurge.lateAudio(job)
+                recordingPurge.requestPurge(job, RecordingPurgeHandler.Cause.LATE_AUDIO)
                 log.info("늦게 봉인된 회의 녹음 정리 요청 완료: noteId={}, jobId={}", noteId, job.id)
             }
             return

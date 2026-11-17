@@ -2,7 +2,6 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizationApiResult
 import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.DiarizationProperties
@@ -60,7 +59,7 @@ class RecoverStaleDiarizationJobsService(
                     jobId,
                     providerJobId,
                 )
-                state.finish(jobId, DiarizationOutcome.FAILED, "업체 결과 보존 기간(24시간)을 넘겼습니다.", failureCode = "stale")
+                state.concludeFailed(jobId, "업체 결과 보존 기간(24시간)을 넘겼습니다.", failureCode = "stale")
                 return@forEach
             }
 

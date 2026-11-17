@@ -2,7 +2,6 @@ package com.heymoa.diarization.application
 
 import com.heymoa.diarization.application.dto.DiarizeApiRequest
 import com.heymoa.diarization.domain.DiarizationJob
-import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.DiarizationProperties
@@ -106,11 +105,11 @@ class AssembleDiarizationJobService(
                 logAssemblyFailure(claimed.jobId, failure)
                 // **실패해도 확인 대기까지 보낸다.** 안 그러면 그 회의가 영영 멈춘다. lease 주인일 때만 --
                 // 남이 다시 집은 뒤 늦게 실패한 작업자가 새 작업자의 잡을 덮지 못하게 한다
-                state.finish(
+                state.concludeFailed(
                     claimed.jobId,
-                    DiarizationOutcome.FAILED,
                     failure.message ?: failure::class.simpleName,
-                    claimed.owner,
+                    failureCode = "assembly_failed",
+                    owner = claimed.owner,
                 )
             }
         return !deferred
@@ -151,7 +150,7 @@ class AssembleDiarizationJobService(
         if (plan == null) {
             // 소리가 없다. **실패가 아니라** 「조립할 것이 없다」이고, 확인 대기로 보낸다
             log.info("화자 분리 조립 건너뜀: jobId={}, reason=no_audio", claimed.jobId)
-            state.finish(claimed.jobId, DiarizationOutcome.SUCCEEDED, owner = claimed.owner)
+            state.concludeWithoutAudio(claimed.jobId, claimed.owner)
             return
         }
 

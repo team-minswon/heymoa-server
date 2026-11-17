@@ -204,12 +204,12 @@ class RecordingPurgeIT(
     fun `조립이 실패로 마감되거나 소리가 없어 성공으로 마감돼도 녹음을 지운다`() {
         val failed = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val first = requireNotNull(state.claim())
-        state.finish(first.jobId, DiarizationOutcome.FAILED, "조립 실패", first.owner)
+        state.concludeFailed(first.jobId, "조립 실패", "assembly_failed", first.owner)
         assertConcludedOnce(failed)
 
         val silent = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val second = requireNotNull(state.claim())
-        state.finish(second.jobId, DiarizationOutcome.SUCCEEDED, owner = second.owner)
+        state.concludeWithoutAudio(second.jobId, second.owner)
         assertConcludedOnce(silent)
     }
 
@@ -218,7 +218,7 @@ class RecordingPurgeIT(
         val job = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val claimed = requireNotNull(state.claim())
 
-        state.finish(claimed.jobId, DiarizationOutcome.FAILED, "늦은 실패", "assembler-other")
+        state.concludeFailed(claimed.jobId, "늦은 실패", "assembly_failed", "assembler-other")
 
         assertThat(purges(job.noteId)).isEmpty()
     }
@@ -242,7 +242,7 @@ class RecordingPurgeIT(
 
         runConcurrently(
             { receive.receive(succeeded("p-race"), "{}", DiarizationJob.ORIGIN_WEBHOOK) },
-            { state.finish(requireNotNull(job.id), DiarizationOutcome.FAILED, "늦은 실패") },
+            { state.concludeFailed(requireNotNull(job.id), "늦은 실패", "assembly_failed") },
         ).forEach { it.getOrThrow() }
 
         assertConcludedOnce(job)
