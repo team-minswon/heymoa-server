@@ -47,6 +47,7 @@ class TranscriptionDrainScheduler(
     fun run() {
         val stopping = runCatching { metadata.isStopping() }
             .onSuccess { lastFailure = null }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("ECS 태스크 종료 조회 실패: exception={}", type)
@@ -68,6 +69,7 @@ class TranscriptionDrainScheduler(
     private fun leftLoadBalancer(): AlbExit? {
         val since = stoppingSince ?: clock.instant().also { stoppingSince = it }
         val out = runCatching { metadata.isOutOfLoadBalancer() }.getOrElse {
+            if (it is Error) throw it
             warnAlbOnce("ALB 이탈 조회 실패: exception={}", it.javaClass.simpleName)
             return AlbExit.UNKNOWN
         }
