@@ -20,21 +20,6 @@ object NoteDeletionReconnectionValidation {
         val meetings = input.meetings.associateBy { it.noteId }
         result.groups.forEach { answer ->
             val group = input.groups.single { it.groupId == answer.groupId }
-            fun covers(
-                scopes: List<NoteDeletionReconnectionInput.Scope>,
-                noteId: String,
-                id: String,
-                agenda: Boolean,
-            ): Boolean = scopes.any { scope ->
-                if (scope.noteId != noteId) {
-                    false
-                } else if (agenda) {
-                    id in scope.agendaIds
-                } else {
-                    id in scope.proposalIds || meetings[noteId]?.agendas.orEmpty()
-                        .any { it.agendaId in scope.agendaIds && id in it.proposalIds }
-                }
-            }
             fun earlier(source: String, target: String): Boolean {
                 val from = meetings[source] ?: return false
                 val to = meetings[target] ?: return false
@@ -49,8 +34,8 @@ object NoteDeletionReconnectionValidation {
                     ?.singleOrNull { it.proposalId == link.target.proposalId && it.revision == link.target.revision }
                 requireValid(
                     from != null && to != null && earlier(link.source.noteId, link.target.noteId) &&
-                        covers(group.successors, link.source.noteId, link.source.proposalId, false) &&
-                        covers(group.predecessors, link.target.noteId, link.target.proposalId, false) &&
+                        input.coversProposal(group.successors, link.source.noteId, link.source.proposalId) &&
+                        input.coversProposal(group.predecessors, link.target.noteId, link.target.proposalId) &&
                         link.kind.isNotBlank() && link.reason.isNotBlank() &&
                         link.evidenceSequences.isNotEmpty() &&
                         from.evidence.map { it.sequence }.containsAll(link.evidenceSequences),
@@ -60,8 +45,8 @@ object NoteDeletionReconnectionValidation {
             answer.agendaLinks.forEach { link ->
                 requireValid(
                     earlier(link.source.noteId, link.target.noteId) &&
-                        covers(group.successors, link.source.noteId, link.source.agendaId, true) &&
-                        covers(group.predecessors, link.target.noteId, link.target.agendaId, true),
+                        input.coversAgenda(group.successors, link.source.noteId, link.source.agendaId) &&
+                        input.coversAgenda(group.predecessors, link.target.noteId, link.target.agendaId),
                 )
             }
         }

@@ -48,12 +48,11 @@ class ProjectMeetingLinksHandler(
         val relationSources = sources.associate {
             it.noteId to ReadMeetingAgendaLinksHandler.Source(it.requestId, it.links.agendaLinks)
         }
-        val agendas = agendaLinks.read(ended, relationSources, sourceNoteIds?.toSet()).map {
-            ProjectMeetingLinks.AgendaLink(
-                ProjectMeetingLinks.AgendaEnd(it.source.noteId, it.source.agendaId),
-                ProjectMeetingLinks.AgendaEnd(it.target.noteId, it.target.agendaId),
-            )
-        }
+        val agendas = agendaLinks.read(
+            ended,
+            relationSources,
+            sourceNoteIds?.toSet(),
+        ).map(ProjectMeetingLinks.AgendaLink::of)
         val all = ProjectMeetingLinkAssembly.assemble(ended, sources, approved, revisions, agendas)
         return reconnections?.apply(projectId, all, ended) ?: all
     }

@@ -1,5 +1,6 @@
 package com.heymoa.project.application.dto
 
+import com.heymoa.analysis.application.ReadMeetingAgendaLinksHandler
 import com.heymoa.shared.domain.ProposalKind
 import java.time.Instant
 
@@ -31,7 +32,14 @@ data class ProjectMeetingLinks(
         val itemId: String? = null,
     )
 
-    data class AgendaLink(val source: AgendaEnd, val target: AgendaEnd)
+    data class AgendaLink(val source: AgendaEnd, val target: AgendaEnd) {
+        companion object {
+            fun of(link: ReadMeetingAgendaLinksHandler.Link) = AgendaLink(
+                AgendaEnd(link.source.noteId, link.source.agendaId),
+                AgendaEnd(link.target.noteId, link.target.agendaId),
+            )
+        }
+    }
 
     data class AgendaEnd(val noteId: String, val agendaId: String)
 }

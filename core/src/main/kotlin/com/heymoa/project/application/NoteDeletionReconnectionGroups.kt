@@ -5,6 +5,7 @@ import com.heymoa.project.application.dto.NoteDeletionReconnectionInput.Group
 import com.heymoa.project.application.dto.NoteDeletionReconnectionInput.Scope
 import com.heymoa.project.application.dto.ProjectMeetingLinks
 import io.hypersistence.tsid.TSID
+import java.time.Instant
 
 object NoteDeletionReconnectionGroups {
     fun collect(deleted: EndedMeeting, meetings: List<EndedMeeting>, links: ProjectMeetingLinks): List<Group> {
@@ -26,27 +27,37 @@ object NoteDeletionReconnectionGroups {
         val before = mutableListOf<End>()
         val after = mutableListOf<End>()
         val byId = meetings.associateBy { it.noteId }
-        fun add(key: String, noteId: String?, proposalId: String?, agendaId: String?, preceding: Boolean) {
+        fun add(
+            ends: MutableList<End>,
+            key: String,
+            noteId: String?,
+            proposalId: String?,
+            agendaId: String?,
+            inOrder: (Instant) -> Boolean,
+        ) {
             if (noteId == null || noteId == deleted.noteId) return
             val meeting = byId[noteId] ?: return
-            if (preceding && !meeting.startedAt.isBefore(deleted.startedAt)) return
-            if (!preceding && !meeting.startedAt.isAfter(deleted.startedAt)) return
-            (if (preceding) before else after).add(End(root(key), noteId, proposalId, agendaId))
+            if (!inOrder(meeting.startedAt)) return
+            ends.add(End(root(key), noteId, proposalId, agendaId))
         }
+        fun addPredecessor(key: String, noteId: String?, proposalId: String?, agendaId: String?) =
+            add(before, key, noteId, proposalId, agendaId) { it.isBefore(deleted.startedAt) }
+        fun addSuccessor(key: String, noteId: String?, proposalId: String?, agendaId: String?) =
+            add(after, key, noteId, proposalId, agendaId) { it.isAfter(deleted.startedAt) }
         (links.meetingLinks + links.conflicts).forEach { link ->
             if (link.source.noteId == deleted.noteId) {
-                add("p:" + link.source.proposalId, link.target.noteId, link.target.proposalId, null, true)
+                addPredecessor("p:" + link.source.proposalId, link.target.noteId, link.target.proposalId, null)
             }
             if (link.target.noteId == deleted.noteId) {
-                add("p:" + link.target.proposalId, link.source.noteId, link.source.proposalId, null, false)
+                addSuccessor("p:" + link.target.proposalId, link.source.noteId, link.source.proposalId, null)
             }
         }
         links.agendaLinks.forEach { link ->
             if (link.source.noteId == deleted.noteId) {
-                add("a:" + link.source.agendaId, link.target.noteId, null, link.target.agendaId, true)
+                addPredecessor("a:" + link.source.agendaId, link.target.noteId, null, link.target.agendaId)
             }
             if (link.target.noteId == deleted.noteId) {
-                add("a:" + link.target.agendaId, link.source.noteId, null, link.source.agendaId, false)
+                addSuccessor("a:" + link.target.agendaId, link.source.noteId, null, link.source.agendaId)
             }
         }
         val owner = mutableMapOf<String, String>()
