@@ -1,7 +1,3 @@
-<!--/*
-  중지 회의 메일 두 종(리마인더·자동 종료 안내)과 회의록 공유·문의 답변 안내가 함께 쓰는 정보 표 한 줄. 날짜·시각은 nowrap 으로 묶고 회의 제목처럼 길이를
-  모르는 값은 묶지 않는다(좁은 폭에서 표를 밀어낸다). 값은 th:text 가 이스케이프한다.
-*/-->
 <table xmlns:th="http://www.thymeleaf.org">
   <tr th:fragment="row(label, value, nowrap)">
     <td class="mail-line mail-muted" width="88" style="width:88px;white-space:nowrap;padding:10px 12px 10px 0;border-bottom:1px solid #e7e5e4;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:13px;line-height:1.5;color:#6b6560;vertical-align:top" th:text="${label}">항목</td>

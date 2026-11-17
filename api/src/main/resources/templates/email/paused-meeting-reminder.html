@@ -4,7 +4,6 @@
   <title th:text="${t.reminderTitle}">HeyMoa 일시정지된 회의</title>
 </head>
 <body>
-<!--/* 중지 회의 리마인더(PRO-67 I17). 기존 회의의 중지 상태 통지·실제 예정 시각·상태 확인(버튼)만 담는다. 권유·효익 문구를 두지 않는다 */-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09"
       th:text="${heading}">회의가 1일째 일시정지 상태입니다</h1>

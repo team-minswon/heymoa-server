@@ -4,7 +4,6 @@
   <title th:text="${t.title}">HeyMoa 워크스페이스 초대</title>
 </head>
 <body>
-<!--/* 문구는 메일 언어마다 InvitationEmailContent.Text 가 넘긴다(APP-1509). 이름이 든 문장도 th:text 가 통째로 이스케이프한다 */-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09"
       th:text="${heading}">제품팀에 초대합니다</h1>

@@ -4,7 +4,6 @@
   <title th:text="${t.title}">HeyMoa 갱신 결제 미승인</title>
 </head>
 <body>
-<!--/* 갱신 미승인 안내(APP-1623). 문구는 BillingMailText 가 갖는다. 본문 세 문장(등록 기한이 든다)을 차례로 그린다 */-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.heading}">구독 결제가 승인되지 않았습니다</h1>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">

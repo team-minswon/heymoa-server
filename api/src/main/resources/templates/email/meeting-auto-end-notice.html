@@ -4,7 +4,6 @@
   <title th:text="${t.noticeTitle}">HeyMoa 회의 자동 종료</title>
 </head>
 <body>
-<!--/* 자동 종료 안내(PRO-67 I30). 이미 일어난 종료의 통지와 상태 확인(버튼)만 담는다. 취소·되돌리기 링크는 없다 */-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.noticeHeading}">회의를 자동으로 종료했습니다</h1>
   <p class="mail-text" style="margin:12px 0 0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:15px;line-height:1.75;color:#44403c"

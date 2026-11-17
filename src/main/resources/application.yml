@@ -1,87 +1,56 @@
-# 한 파일 네 문서입니다. 맨 위가 공통이고 `---` 아래 셋이 프로필별입니다.
-# 프로필이 정하는 것은 **무엇을 전제하는가**입니다.
-#
-#   local  이 기계에 DB 와 web 이 있다
-#   dev    랩(heymoa-lab). DB·주소·바깥이 전부 컨테이너다
-#   prod   ECS
-#
-# `spring.profiles.active` 는 이 첫 문서에만 둘 수 있습니다 -- `on-profile` 이 붙은 문서
-# 안에 쓰면 Boot 가 기동을 거부합니다. 환경변수 `SPRING_PROFILES_ACTIVE` 가 이 값을 이깁니다.
+# `spring.profiles.active` 는 이 첫 문서에만 둘 수 있다 — `on-profile` 문서 안에 쓰면 Boot 가 기동을 거부한다
 spring:
   profiles:
     active: local
-  # 외부 에이전트 OAuth 인가 서버(APP-885)의 Boot 자동 구성을 뺀다. 서명 키·저장소는 `AgentOAuthStorageConfig` 가 직접 올린다
   autoconfigure:
     exclude:
       - org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerAutoConfiguration
       - org.springframework.boot.security.oauth2.server.authorization.autoconfigure.servlet.OAuth2AuthorizationServerJwtAutoConfiguration
-  # `spring-cloud-aws-starter-sqs` 는 core · sqs · autoconfigure · starter 넷만 끌고 온다.
-  # S3·SES 자동설정은 autoconfigure jar 안에 있지만 각자 모듈(`-s3` · `-ses`)의 클래스를
-  # 조건으로 걸어서 안 뜬다 -- 그 모듈을 넣기 전까지는 막을 것이 없다
   cloud:
     aws:
       region:
         static: ${AWS_REGION:ap-northeast-2}
       sqs:
-        # **기본값은 `CREATE` 다.** 없는 큐를 조용히 만들어 버려서, 이름을 오타 내면 아무도
-        # 안 읽는 빈 큐가 생기고 메시지가 거기로 사라진다. 큐는 사람이 만든다
+        # 기본값 CREATE 는 없는 큐를 조용히 만들어, 이름을 틀리면 메시지가 아무도 안 읽는 큐로 사라진다
         queue-not-found-strategy: FAIL
   http:
     # Boot 4 에서 `spring.http.client`(단수)가 deprecated 됐다 — `spring.http.clients`(복수)다.
     clients:
       connect-timeout: 3s
       read-timeout: 10s
-      # 3xx 를 안 따라간다. 요청 URL 은 전부 설정에서 오지만 **응답의 리다이렉트는 상대가 다음
-      # 호스트를 정한다** -- heymoa-ai 가 평문이라 침해되면 내부 주소로 끌려갈 수 있다. 세 상대
-      # 어디도 리다이렉트를 쓰지 않는다. 주입 빌더 밖의 `AgentChatAiClient` 에는 안 닿는다
       redirects: dont-follow
       imperative:
-        # **JDK 클라이언트로 못박는다.** Boot 는 HttpComponents → Jetty → Reactor → JDK 순으로
-        # 탐지하는데, AWS SDK 2.54.3 이 `apache5-client` 를 끌고 오면서 **탐지 1순위가 충족된다** —
-        # 즉 아무것도 안 적으면 나가는 HTTP 스택이 JDK 에서 Apache HttpClient 5 로 **조용히 바뀐다**.
-        #
-        # 커넥션 풀링·keep-alive·타임아웃 해석이 전부 다른 구현이라, 버전 마이그레이션에서
-        # 같이 움직일 변수가 아니다. **Apache 로 갈지는 따로 재고 정한다** (그쪽이 HTTP/1.1
-        # 고정이라 APP-217 계열에는 오히려 유리할 수 있다).
+        # AWS SDK 가 apache5-client 를 끌고 와 Boot 의 탐지 1순위(HttpComponents)가 충족된다 — 안 적으면 JDK 에서 조용히 바뀐다
         factory: jdk
-  # 회의록 공유 메일의 PDF 를 받는 multipart 상한. 기본(1MB)이면 PDF 대부분이 413 으로 튕긴다.
-  # 파일 상한의 원본은 `NoteShareMail.MAX_FILE_BYTES`(10MB)이고, 여기는 그보다 넉넉해야 넘는 파일이 413 이 아니라
-  # `SHARE_MAIL_FILE_TOO_LARGE` 로 거절된다. 이 값을 넘으면 그때는 Spring 이 413 `PAYLOAD_TOO_LARGE` 로 끊는다
+  # Spring 기본 1MB 면 PDF 대부분이 413 이다. `NoteShareMail.MAX_FILE_BYTES` 보다 커야 `SHARE_MAIL_FILE_TOO_LARGE` 로 거절된다
   servlet:
     multipart:
       max-file-size: 20MB
       max-request-size: 21MB
-  # 노트 토픽 팬아웃이 여기를 지난다 (APP-533). 평문이고, prod 문서가 TLS 와 AUTH 를 켠다.
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      # Lettuce 기본 60초. 팬아웃 발행이 DB 트랜잭션 안에서 나가므로 그동안 커넥션을 쥔다
       timeout: 2s
-      # Redis 저장소를 안 쓴다. 켜 두면 JPA 저장소마다 「store assignment」 INFO 를 한 줄씩 찍는다
+      # 켜 두면 Spring Data 가 JPA 저장소마다 「store assignment」 INFO 를 한 줄씩 찍는다
       repositories:
         enabled: false
-  # 풀 크기는 기본 10 그대로다 -- RDS max_connections 를 재기 전엔 못 올린다
   datasource:
     hikari:
-      # 기본 30초. 풀이 비면 요청이 30초를 매달렸다 죽는데, 그 사이엔 아무 신호가 없다
       connection-timeout: 5000
-      # 트랜잭션 밖 HTTP 왕복이 커넥션을 쥔 채 새는 것을 로그로 드러낸다
       leak-detection-threshold: 60000
   flyway:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
-    # 번호가 시각이라 먼저 만든 브랜치가 나중에 머지되면 낮은 번호가 늦게 온다.
-    # 기본값은 그것을 거부한다 (harness/rules/data-migration.md).
+    # 번호가 시각이라 늦게 머지된 낮은 번호를 받아야 한다 (harness/rules/data-migration.md)
     out-of-order: true
   jpa:
     open-in-view: false
     properties:
       hibernate:
         default_batch_fetch_size: 100
-        # ID 가 TSID 라 INSERT 를 묶을 수 있다. IDENTITY(outbox_events · proposal_changes)는
-        # Hibernate 가 알아서 뺀다
+        # IDENTITY 키 엔티티(outbox_events · proposal_changes)는 Hibernate 가 INSERT 묶음에서 뺀다
         jdbc.batch_size: 50
         order_inserts: true
         order_updates: true
@@ -109,7 +78,6 @@ auth:
       secure: true
       http-only: true
   refresh-token:
-    # 로그인부터가 아니라 마지막 사용부터다
     ttl: 30d
     hash-secret: ${REFRESH_TOKEN_HASH_SECRET}
     cookie:
@@ -121,9 +89,6 @@ auth:
       http-only: true
   google:
     success-redirect-uri: ${app.web.base-url}
-    # web에 `/oauth2/failure` 라우트가 없어 동의 취소가 404로 떨어졌습니다. 라우트를 새로
-    # 만들지 않고 이미 있는 콜백 화면으로 보냅니다 — `app/auth/callback/page.tsx`가 `error`
-    # 쿼리를 읽어 「로그인 거부」를 그리는 분기를 갖고 있고, 그동안 도달 경로가 없었습니다 (APP-400).
     failure-redirect-uri: ${app.web.base-url}/auth/callback?error=access_denied
   cors:
     allowed-origins: ${app.web.base-url}
@@ -131,35 +96,25 @@ auth:
     allowed-headers: "*"
     allow-credentials: true
 
-# 서비스 운영자 계정(APP-1615). 로그인 사용자의 users.email 이 이 목록에 있으면 운영자다(대소문자·공백 무시, 쉼표로 여럿).
-# 비면 아무도 운영자가 아니다. 운영자 전용 경로(/v1/admin/**·/v1/billing/operator/**)는 운영자가 아니면 없는 경로와 같은 404 다
 operator:
   emails: ${OPERATOR_EMAILS:team.minswon@gmail.com}
 
-# 모든 메일(초대·회의 결과)의 발송 설정입니다. 환경변수 이름은 초대 메일 하나뿐이던 때의 것을 그대로 잇습니다
 email:
   enabled: ${INVITATION_EMAIL_ENABLED:false}
   from: no-reply@heymoa.app
   region: ap-northeast-2
-  # 수신거부 링크의 서명 키(APP-1311). JWT·OAuth state 와 나눈 새 비밀이다. 운영 값은 Secrets Manager 에 등록하고 태스크 정의에
-  # 이어야 한다(등록 + 태스크 정의 수정 + 새 태스크 정의 배포가 한 묶음). 비어 있으면 선택 메일의 링크를 만들지 못하고 모든 링크를
-  # 거절한다 — 선택 메일(APP-1315)을 켜기 전에 넣는다. 회전은 key-id 를 올리고 key 를 바꾼다(이전 링크는 모두 죽는다).
-  # 프로필 문서에는 email.* 를 두지 않는다(ApplicationYamlTest). 로컬에서 링크를 만들려면 환경변수로 키를 준다.
   unsubscribe:
     key-id: ${MAIL_UNSUBSCRIBE_KEY_ID:1}
     key: ${MAIL_UNSUBSCRIBE_SIGNING_KEY:}
     api-base-url: ${app.api.base-url}
 
 invitation:
-  # 초대 하나가 메일 한 통이다(APP-776). 같은 사람 → 같은 주소는 좁게, 주소 하나가 받는 전체는 넉넉하게 —
-  # 전체를 좁게 두면 남이 취소 몇 번으로 그 주소를 막는다. 막히는지는 WARN 「초대 발송 상한 초과」로 본다
   rate-limit:
     per-inviter: 30
     per-inviter-invitee: 3
     per-invitee: 10
     window: 1d
 
-# 에이전트 회의 결과 메일: 요청자당 하루 발송 횟수(한 번 발송 = 1회, 수신자 수와 무관). 넘으면 429
 note-result-mail:
   rate-limit:
     per-requester: 30
@@ -167,47 +122,25 @@ note-result-mail:
 
 outbox:
   publish:
-    # 아웃박스를 훑어 내보내는 주기. 커밋 직후 시도(OutboxCommitKick)가 놓친 행을 줍는 fallback 이라
-    # 죽은 뒤 복구까지의 지연이기도 하다. 밀린 행이 있으면 실제 지연은 이보다 길다.
     interval: PT10S
-    # 한 tick 에 내보내는 최대 건수. 한 건이 한 트랜잭션이라 이 값이 곧 tick 당 최대 왕복 수다.
     batch: 100
 
 transcript-analysis:
   apply:
-    # delta·판·인용에 붙는 metadata 하나의 상한. 서버는 안을 해석하지 않고 크기만 본다.
     metadata-max-size: 4KB
   snapshot:
-    # ai 가 한 번에 받아 가는 문맥 창의 상한. 모델 입력 예산과 같이 움직인다.
     max-context-segments: 40
     max-context-code-points: 20000
   publish:
-    # 노트 토픽 발행 스위퍼. apply 커밋 직후 한 번(kick)과 아래 주기(tick)로 돈다.
-    # kick 이 놓친 것(커밋 뒤 죽음, lock 경합)을 줍는 주기. 죽은 뒤 복구까지의 지연이기도 하다.
     interval: PT5S
-    # 한 번에 집는 미발행 run 수. 유입이 이 값을 계속 넘으면 발행 완료 로그의 published 가 batchSize 에 붙는다.
     batch-size: 100
 
 analysis:
-  # `ai.base-url` 과 `ai.callback-base-url` 은 여기 두지 않는다. 노트북 값을 공통에 두면
-  # 컨테이너에서 자기 자신을 가리키고도 조용히 뜬다 -- 프로필마다 준다. `AiProperties` 가
-  # non-null 이라 아무도 안 주면 바인딩에서 죽는다
-  #
-  # 분석 요청 뒤 콜백이 이만큼 안 오면 흐름 상태가 분석 실패다(APP-730). 요청은 큐로 가서(APP-752) ai 가 자리가
-  # 날 때 집으므로, 큐 대기 SLO 5분 + ai 한 판 기한 300초(APP-735) + 여유 2분이다. 둘 중 하나를 바꾸면 같이 바꾼다
   request-timeout: PT12M
-  # 판 2 요청 A 의 프로젝트 대비(RELATIONS)만 실패하면 RELATIONS 만 다시 요청하는 노트당 횟수. 0 이면 다시 요청하지 않는다.
-  # heymoa-ai 는 모델 호출 단위로만 재시도하므로 겹치지 않는다. 입력이 커서 실패한 것(INPUT_TOO_LARGE)은 다시 요청하지 않는다
   relations-retry-attempts: 2
-  # APP-604 AI 의 입력 스키마를 배포한 뒤 켭니다. 기존 AI 는 선택 필드가 null 이어도 거절합니다.
   final-summary-inputs: ${ANALYSIS_FINAL_SUMMARY_INPUTS:false}
-  # 회의 간 연결(APP-827)이 비교할 앞선 노트 수와 명제당 근거 발화 줄 수. 요청 본문에만 실리고 ai 는 모델 맥락을 자기 정책으로
-  # 자릅니다(앞선 노트가 많아도 후보 상위만 넣음). 본문 크기 상한은 없고, ai 입력 상한에 걸리면 ai 가 오래된 노트부터 덜어 냅니다.
-  # 0 이면 `inputs.priorNotes` 키를 싣지 않습니다. 옛 heymoa-ai 는 모르는 입력 칸이 있으면 요청 전체를 거절하므로, priorNotes 를
-  # 읽는 heymoa-ai 가 배포된 뒤에 30 으로 켭니다
   prior-notes: 0
   prior-evidence-lines: 3
-  # 프로젝트 회의 간 연결 조회가 읽는 끝난 노트 수(최근 순). 연결은 이 노트들 안에서 양 끝이 다 있는 것만 나갑니다
   meeting-link-notes: 30
 
 agent-query:
@@ -220,163 +153,116 @@ agent-query:
   max-relation-queries: ${AGENT_QUERY_MAX_RELATION_QUERIES:30}
   max-traversal-millis: ${AGENT_QUERY_MAX_TRAVERSAL_MILLIS:5000}
 
-# MCP `search` 가 ai 대상 검색 하나를 기다리는 시간(APP-1463). 대상들은 병렬이라 도구가 늦어지는 한도는 read-timeout 하나다
 agent-search:
   connect-timeout: ${AGENT_SEARCH_CONNECT_TIMEOUT:PT2S}
   read-timeout: ${AGENT_SEARCH_READ_TIMEOUT:PT10S}
 
 project-knowledge:
-  # 승인 관계 확장 조회의 예산. 홉 하나가 질의 하나라 지연이 홉 수에 비례한다.
   traversal:
     max-hops: 3
     max-frontier: 20
     max-relations: 100
 
 agent-chat:
-  # 승인 만료가 사라져(APP-487) approval-watchdog 이 통째로 갔다. 승인은 사람이 답할 때까지
-  # 살고, 답 없는 대기를 끝내는 것은 「중지」 하나다.
   turn-watchdog:
     interval: PT1S
-    # AI의 실행별 생존 key 지원이 전량 배포된 뒤에만 켭니다. 구 AI는 항상 기존 300초를 씁니다.
     heartbeat-enabled: ${AGENT_CHAT_TURN_HEARTBEAT_ENABLED:false}
     liveness-window: PT60S
-  # 에이전트 일괄 쓰기 한 번(승인 카드 한 장)의 항목 상한. 넘으면 400 이다
   batch-write:
     max-items: 50
 
 internal-transcript-sync:
   recently-ended-window: 30m
 
-# 중지 회의 후속 조치(PRO-67). 최상위 `email:` 과 다른 키다. 켜짐 값은 DB 표 followup_operational_flags 가 정본이고
-# 여기 값(MeetingFollowupProperties 기본값, 모두 꺼짐·시험 모드)은 표에 행이 없을 때만 쓰인다. 환경 변수는 끄기 수단이 아니다
 meeting-followup:
-  # 후보 스캔 주기. 중지에서 행이 생기기까지의 지연이다
   scan-interval: PT1M
-  # 메일 접수 틱 주기(리마인더·자동 종료 안내). 켜짐은 DB 운영 플래그가 정한다(행이 없으면 꺼짐)
   mail-interval: PT1M
-  # 자동 종료 틱 주기. 실행은 DB 운영 플래그(auto_end_execute)가 켜지고 dry-run 이 꺼졌을 때만이다
   auto-end-interval: PT1M
 
-# 첫 가입 안내 메일(PRO-73). 예약 행은 항상 만들고 보내는 것만 enabled 가 정한다 — 배포 뒤 운영자가 `onboarding_mail_schedules` 를 보고 보내지 않을 사용자를
-# CANCELLED 로 바꾼 다음 ONBOARDING_MAIL_ENABLED=true 로 켠다. 간격·발송 시각·기준 가입 시각의 기본값은 OnboardingMailProperties 가 정본이다
 onboarding-mail:
   enabled: ${ONBOARDING_MAIL_ENABLED:false}
   interval: PT1M
 
-# 결제(PRO-75). 가격·제공량·시한의 기본값은 BillingProperties, tick 간격의 기본값은 스케줄러의 자리표시자가 정본이고 여기서는 배포마다 바꿀
-# 것만 연다. fake PG 경로는
-# BILLING_FAKE_ENABLED=true 일 때만 열린다
 billing:
-  # 집행 목록 — 이 공간에서 결제·Free 한도를 새로 시작할 수 있는가. 세 상태: 빈 값 = 결제 기능 꺼짐(기본, worker SQL 0) / 공간 id(쉼표로 여럿)
-  # = 그 공간만 / `*` 하나 = 모든 공간(id 와 섞으면 기동 실패). 켜는 순서: 배포 직후 빈 값 → 시험 공간 id → 판매 개시 때 `*`.
-  # 결제 행이 생긴 뒤에는 빈 값으로 되돌리지 않는다(이미 보낸 승인의 복구·보상 환불·빌링키 삭제도 멈춘다)
+  # 결제 행이 생긴 뒤 빈 값으로 되돌리면 이미 보낸 승인의 복구·보상 환불·빌링키 삭제도 멈춘다
   enforced-workspace-ids: ${BILLING_ENFORCED_WORKSPACE_IDS:}
   default-provider: ${BILLING_DEFAULT_PROVIDER:FAKE}
   fake:
     enabled: ${BILLING_FAKE_ENABLED:false}
-    # 독립 프로세스 fake PG(docs/issues/PRO-75-billing/fake-pg) 접속값. enabled=true 일 때만 어댑터가 쓴다
     base-url: ${BILLING_FAKE_BASE_URL:http://localhost:18080}
-    # fake 어댑터가 선언하는 상점(merchantScope). 새 contract 의 scope 가 되고, 이와 다른 scope 의 요청은 보내지 않는다. 비우면 기동 실패
     merchant-id: ${BILLING_FAKE_MERCHANT_ID:heymoa-fake}
     secret-key: ${BILLING_FAKE_SECRET_KEY:test_sk_fake_a}
     connect-timeout: ${BILLING_FAKE_CONNECT_TIMEOUT:PT2S}
     read-timeout: ${BILLING_FAKE_READ_TIMEOUT:PT10S}
-  # 나이스페이(포스타트) 어댑터. client-key 가 비면 어댑터가 없다(기본). mode TEST 는 샌드박스 호스트, LIVE 는 운영 호스트를 부른다
   nicepay:
     client-key: ${BILLING_NICEPAY_CLIENT_KEY:}
     secret-key: ${BILLING_NICEPAY_SECRET_KEY:}
     mode: ${BILLING_NICEPAY_MODE:TEST}
-    # 거래 대사 수집용 거래 목록(`GET /v1/transactions`). 공식 문서에 없는 주소라 기본은 끈다(prod 문서만 켠다) — 끄면 수집이 나이스페이를 건너뛴다
+    # `GET /v1/transactions` 는 나이스페이 공식 문서에 없는 주소라 기본은 끈다
     transaction-list: ${BILLING_NICEPAY_TRANSACTION_LIST:false}
-  # 빌링키 암호화(AES-GCM). 비어 있으면 결제를 쓰는 순간 실패한다(집행 공간이 없으면 부르지 않는다)
   secret:
     key: ${BILLING_SECRET_KEY:}
     salt: ${BILLING_SECRET_SALT:}
 
-# 필수 동의 문서(개인정보처리방침·이용약관)의 현재 버전(APP-1276). 문서 본문은 web 에 있어 web 이 문서를 고쳐 배포할 때 같이 올린다.
-# 올리면 내 정보의 consentRequired 가 모두 true 가 되어 다시 동의를 받는다
 consent:
   privacy-version: ${CONSENT_PRIVACY_VERSION:2026-10-23}
   terms-version: ${CONSENT_TERMS_VERSION:2026-10-23}
 
-# 신규 워크스페이스 회의 시작 알림. 만든 지 window 안 된 워크스페이스에서 회의가 시작되면 로그 한 줄을 남기고 Grafana 가 읽는다
 alerts:
   new-workspace:
     enabled: ${ALERTS_NEW_WORKSPACE_ENABLED:true}
     window: ${ALERTS_NEW_WORKSPACE_WINDOW:7d}
-    # 팀·시험 계정의 사용자 TSID. 쉼표로 나눈다
     exclude-user-ids: ${ALERTS_NEW_WORKSPACE_EXCLUDE_USER_IDS:}
 
 transcription:
   ready-timeout: 1m
   utterance:
-    # 쉬지 않고 말하면 업체가 <end> 를 안 줘서 발화가 수 분까지 길어진다(실측 최장 579초, APP-1017). 확정이 이만큼 쌓이면
-    # 서버가 쉼이 가장 긴 자리에서 앞부분을 한 행으로 저장한다. 0 이면 끈다. 5초 아래는 기동에서 막는다
+    # 쉬지 않고 말하면 Soniox 가 <end> 를 안 줘 발화가 수 분까지 길어진다
     max-length: ${TRANSCRIPTION_UTTERANCE_MAX_LENGTH:25s}
   soniox:
-    # 비어 있으면 연결이 거절된다. 사람이 넣는다
     api-key: ${SONIOX_API_KEY:}
     endpoint: wss://stt-rt.soniox.com/transcribe-websocket
-    # 시작 설정 메시지 필드 (https://soniox.com/docs/api-reference/stt/websocket-api). 비운 값은 안 보낸다
-    # 모델을 v5 밖으로 내리면 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
+    # https://soniox.com/docs/api-reference/stt/websocket-api
+    # v5 밖 모델은 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
     model: ${SONIOX_MODEL:stt-rt-v5}
-    # 한영 혼용은 둘 다 넣는다. 쉼표로 나눈다
     language-hints: ${SONIOX_LANGUAGE_HINTS:ko}
-    # true 면 힌트 밖 언어로 옮기지 않는다
     language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
     enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}
-    # 실시간 화자 분리. 서버는 토큰의 speaker 를 안 읽는다 — 화자는 회의 뒤 pyannote 가 채운다.
-    # APP-720 에서 확정을 당기려고 켰으나(쉼 없는 발화 p50 5.8초 → 2.1초) APP-1012 에서 껐다. 환경변수로 다시 켤 수 있다
     enable-speaker-diarization: ${SONIOX_ENABLE_SPEAKER_DIARIZATION:false}
-    # 인식 힌트. 회의 주제 문장과 고유명사(쉼표로 나눈다). 업체 상한 8000 토큰
     context:
       text: ${SONIOX_CONTEXT_TEXT:}
       terms: ${SONIOX_CONTEXT_TERMS:}
-      # 회의가 아는 값을 업체에 보낸다(APP-1186). 참석자 이름이 음성 밖으로 나가므로 처리방침 전송 항목을 맞춘 뒤에 켠다
       meeting-enabled: ${SONIOX_CONTEXT_MEETING_ENABLED:false}
-      # 맥락 전체(general·text·terms)의 글자 합계 상한. 업체는 8000 토큰을 넘으면 연결 시작을 거절한다
+      # Soniox 는 맥락이 8000 토큰을 넘으면 연결 시작을 거절한다
       max-chars: ${SONIOX_CONTEXT_MAX_CHARS:4000}
     connect-timeout: 5s
     final-drain-timeout: 10s
-    # 프레임 하나를 소켓에 넘기는 상한. 넘으면 재연결. 정상은 1ms 미만이고 connect-timeout 보다 짧아야 한다
     send-timeout: 2s
-    # 오디오를 이만큼 보냈는데 업체가 아무것도 안 보내면 재연결. 침묵 중 업체 응답 간격은 실측 전이다
     response-timeout: 15s
-    # 소리가 안 갈 때 연결을 붙잡는다 (APP-479). 업체 상한이 20초다. 전사 갈래가 1초마다 본다
+    # Soniox 의 무음 상한이 20초다
     keepalive:
       idle-after: 8s
-      # 넘으면 그만 보낸다(업체가 스트림 길이로 과금한다). 소리가 다시 오면 새로 연다
+      # Soniox 는 스트림 길이로 과금한다
       max-idle: 60s
-    # https://soniox.com/docs/stt/rt/endpoint-detection — 업체 예시는 2 · 0.3 · 1500ms. 1000ms 는 APP-720 이 쓰다가 APP-1012 가 1500ms 로 되돌렸고,
-    # APP-1018 이 화자 분리를 끈 채 같은 오디오로 재생 비교해 다시 1000ms 로 내렸다
+    # https://soniox.com/docs/stt/rt/endpoint-detection
     endpoint-detection:
-      # 끄면 <end> 가 안 와 발화가 finalize 전까지 안 끊긴다
       enabled: ${SONIOX_ENABLE_ENDPOINT_DETECTION:true}
-      # 0~3, v5 전용. 올릴수록 빨리·자주 끊는다 (업체 기본 0)
+      # 0~3, v5 전용
       latency-adjustment-level: ${SONIOX_ENDPOINT_LATENCY_ADJUSTMENT_LEVEL:2}
-      # -1.0~1.0, v5 전용. 올릴수록 끊을 확률이 오른다 (업체 기본 0.0)
+      # -1.0~1.0, v5 전용
       sensitivity: ${SONIOX_ENDPOINT_SENSITIVITY:0.3}
-      # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다 (업체 기본 2s).
-      # 업체 문서상 이 값은 말이 끝난 뒤 기다리는 상한이다. 재생 실측(APP-1018, 회의 3개 8분 구간, 화자 분리 끔)에서는 끝점이 멈춘 뒤 약 0.7초에
-      # 와서 평소엔 1000 과 1500 의 차이가 없었고, 쉬지 않고 말한 두 구간에서만 낮출수록 최장 발화(45초 → 23초)와 확정 지연 p50(4.2초 → 3.3초)이
-      # 줄었다. 표본이 작다. 5글자 이하 조각이 늘면 이 환경변수로 되돌린다
+      # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다
       max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1000ms}
   watchdog:
     interval: 30s
-    # 리스가 끝난 뒤 같은 세션으로 돌아올 수 있는 창(D-14). 브라우저는 끊김을 알아챈 뒤 30초에 포기한다.
-    # 그보다 늦게 닫되, 길면 다른 참가자의 새 녹음이 그만큼 409 로 막힌다
     abandon-after: 60s
   lease:
-    # 조각이 이만큼 안 오면 부착이 남아 있어도 리스를 안 민다(stop·드레인 중은 민다). 조각은 무음에도 약 100ms 마다 온다
     audio-idle-after: 5s
   audio:
-    # 비어 있으면 적재를 안 한다. 운영은 compose.yml 이 AUDIO_S3_BUCKET 을 넣는다
     bucket: ${AUDIO_S3_BUCKET:}
     region: ap-northeast-2
-    # ACK 지연이자 서버 크래시 때 브라우저가 다시 보내는 길이
     flush-interval: 5s
     flush-bytes: 1MB
-    # 못 올린 오브젝트 상한(부착당). 브라우저 버퍼와 같다
     buffer-limit: 10MB
   websocket:
     max-binary-message-size: 1MB
@@ -387,57 +273,36 @@ transcription:
 
 diarization:
   pyannote:
-    # 둘 다 비면 조립을 아예 시작하지 않는다. 조립까지 하고 제출에서 실패하면
-    # 디스크만 쓰고 아무것도 안 남는다
     api-key: ${PYANNOTE_API_KEY:}
     webhook-secret: ${PYANNOTE_WEBHOOK_SECRET:}
     base-url: https://api.pyannote.ai/v1
-    # 인프라에 등록하는 값이 아니라 제출 요청 본문의 webhook 필드다
+    # pyannote 에 등록하는 값이 아니라 제출 요청 본문의 webhook 필드다
     webhook-url: ${app.api.base-url}/v1/webhooks/pyannote
-    # POST /diarize 본문 옵션. 비운 값은 요청에 안 싣는다 (https://docs.pyannote.ai/api-reference/diarize)
-    # 업체가 거절할 조합은 기동에서 실패한다: vad·crosstalk 민감도와 *Probability 는 precision-3 전용,
-    # confidence 는 precision-3 이 거절, numSpeakers 는 min/max 와 같이 못 쓴다, 민감도는 -5..5
+    # https://docs.pyannote.ai/api-reference/diarize — vad·crosstalk 민감도와 *Probability 는 precision-3 전용, confidence 는 precision-3 이 거절,
+    # numSpeakers 는 min/max 와 같이 못 쓴다, 민감도는 -5..5
     options:
-      # precision-2 · community-1 · precision-3
       model: ${PYANNOTE_MODEL:precision-3}
-      # 화자 수 힌트. 비어 있으면 회의 참여자 수(1명 이상, APP-1104)를 maxSpeakers 로 싣고, 셋 중 하나라도 있으면
-      # 회의별 값은 안 싣는다 (APP-720). 여기 넣은 값은 모든 회의에 똑같이 간다
       num-speakers: ${PYANNOTE_NUM_SPEAKERS:}
       min-speakers: ${PYANNOTE_MIN_SPEAKERS:}
       max-speakers: ${PYANNOTE_MAX_SPEAKERS:}
-      # 둘 다 출력만 늘린다 (exclusiveDiarization 키, turn 별 신뢰도). 매핑은 여전히 diarization 만 쓴다
       exclusive: ${PYANNOTE_EXCLUSIVE:true}
       turn-level-confidence: ${PYANNOTE_TURN_LEVEL_CONFIDENCE:true}
-      # 프레임 단위 값이라 출력이 크게 는다. 원문 저장 상한(DiarizationJob.RAW_RESULT_MAX_BYTES)을 넘기면 원문이 안 남는다
       confidence: ${PYANNOTE_CONFIDENCE:}
       vad-sensitivity: ${PYANNOTE_VAD_SENSITIVITY:}
       crosstalk-sensitivity: ${PYANNOTE_CROSSTALK_SENSITIVITY:}
       speech-probability: ${PYANNOTE_SPEECH_PROBABILITY:}
       crosstalk-probability: ${PYANNOTE_CROSSTALK_PROBABILITY:}
       speaker-probability: ${PYANNOTE_SPEAKER_PROBABILITY:}
-    # 오래된 요청을 재생 공격으로 거른다.
-    # **업체 시계가 우리보다 299초 앞선 것을 실측했다** (2026-08-19). 5분이면 1초 남는데,
-    # 그만큼 더 벌어지면 정상 webhook 이 전부 401 이 되고 워치독이 그것을 덮어 안 보인다
+    # pyannote 시계가 우리보다 299초 앞선 것을 실측했다(2026-08-19). 5분이면 정상 webhook 이 401 이 된다
     signature-tolerance: 15m
-  # root overlay 를 쓰지 않는다 — 채우면 조립만이 아니라 API 도 같이 멈춘다
   tmp-dir: ${DIARIZATION_TMP_DIR:/var/tmp/diarization}
-  # 조립 최장 시간보다 넉넉해야 한다. 짧으면 멀쩡히 돌고 있는 조립을 둘이 한다
   lease-duration: 15m
-  # 회의 종료 뒤 잡을 집기까지의 대기 상한. 1분일 때 운영 대기가 10~49초였다 (APP-734).
-  # 집기는 idx_diarization_jobs_pickup 을 타는 SKIP LOCKED LIMIT 1 이라 인스턴스 둘 × 분당 6회도 가볍다
   assemble-interval: 10s
-  # 합본 조립이 미리 받는 조각 수(동시 GET). 시간이 바이트가 아니라 요청 수에 비례해서, 하나씩 받으면
-  # 5초 조각 791개에 50초였다 (APP-733). 받은 조각은 힙에 둔다 — 5초 조각이 약 164KB 라 16개면 약 3MB
   assemble-prefetch: 16
-  # 서버 한 대가 동시에 조립하는 잡 수. 몰려 끝난 회의를 쉬지 않고 이어서 조립한다 (APP-749).
-  # 조립은 ffmpeg 인코딩이라 server CPU 를 API 와 나눠 쓴다. 배포 뒤 조립 구간 CPU 를 보고 조정한다
   assemble-concurrency: 2
-  # 잡 생성 커밋 직후 조립을 바로 깨운다. 꺼도 위 주기가 줍는다. 검사는 배경 조립이 상태를 바꾸지 않게 끈다
   assemble-kick: true
   watchdog:
-    # 복구 주기. 잡마다 업체를 조회하므로 조립 주기를 따라 줄이지 않는다
     interval: 1m
-    # 제출하고 이만큼 지나도록 webhook 이 안 오면 조회로 주워 온다
     poll-after: 10m
     # 업체의 결과 보존 한도. 넘기면 복구가 불가능하다
     result-ttl: 24h
@@ -446,72 +311,39 @@ resilience4j:
   circuitbreaker:
     configs:
       default:
-        # 🔴 **켜면 안 된다.** 켜면 열린 회로가 `/actuator/health` 를 DOWN 으로 만들고 ALB 가
-        # 그것을 보고 태스크를 죽인다. 차단기는 「의존이 아프다」를 말하는 장치지 「나를
-        # 죽여라」가 아니다.
-        #
-        # 지금은 이중 안전장치다. 그 자동설정이 `management.health.circuitbreakers.enabled` 를
-        # `matchIfMissing` 없이 조건으로 걸어서, 그 키를 명시로 켜기 전에는 빈 자체가 안 생긴다
-        # (바이트코드 확인). 누군가 그 키를 켜는 날 이 줄이 일한다.
+        # 켜면 열린 회로가 `/actuator/health` 를 DOWN 으로 만들고 ALB 가 그것을 보고 태스크를 죽인다
         register-health-indicator: false
 
-        # **COUNT_BASED 다.** 사람이 부르는 유입이 초당 0.2건 미만이라 시간 창을 쓰면 창 안에
-        # 최소 호출 수를 못 채워 회로가 영원히 안 열린다. pyannote 재조회는 분당 한 번이다.
         sliding-window-type: COUNT_BASED
         sliding-window-size: 10
         minimum-number-of-calls: 5
         failure-rate-threshold: 50
 
-        # 열린 뒤 이만큼 지나면 다음 호출이 HALF_OPEN 으로 넘겨 본다. 자동 전이를 안 켠다 --
-        # 켜면 전이 전용 스레드가 돌고, 우리는 부르는 쪽이 있을 때만 확인하면 된다.
         wait-duration-in-open-state: 30s
         permitted-number-of-calls-in-half-open-state: 3
 
-        # 느린 호출은 **안 센다.** 상한은 이미 클라이언트 타임아웃이 쥐고 있고, 넘기면 예외가
-        # 되어 어차피 실패로 셉니다.
         slow-call-rate-threshold: 100
 
-        # **무엇을 실패로 세나 -- 여기가 이 블록의 핵심이다.**
-        #
-        # 4xx 는 안 센다. 상대가 아픈 것이 아니라 우리가 틀린 것이라 회로를 열어도 안 고쳐지고,
-        # 오히려 우리 버그를 「상대 장애」로 덮는다. APP-217 이 10시간 넘게 100% 4xx 였는데
-        # 그것을 드러내는 것은 차단기가 아니라 `outbound.calls` 의 `client_error` 비율이다.
-        #
-        # 다만 **429 는 4xx 여도 센다.** 그건 상대가 「지금은 그만」이라고 한 것이고, pyannote 가
-        # 한도 초과를 그렇게 알린다. `TooManyRequests` 가 `HttpClientErrorException` 의
-        # 하위 타입이라 이름으로 콕 집어야 한다.
-        #
-        # **목록에 없는 예외는 「안 세는」 것이 아니라 성공으로 센다**(r4j 기본. `ignore-exceptions`
-        # 라야 창에서 빠진다). 그래서 4xx 는 창을 성공으로 채워 실패율을 희석한다 -- 상대가 5xx 와
-        # 4xx 를 섞어 뱉으면 문턱에 늦게 닿는다. 그것을 알고도 record 를 고른 이유는, 4xx 가
-        # 섞여 온다는 것 자체가 「상대가 완전히 죽지는 않았다」는 신호이기 때문이다.
+        # 목록에 없는 예외는 r4j 가 성공으로 센다. 429 는 `HttpClientErrorException` 하위 타입이라 이름으로 집는다
         record-exceptions:
           - org.springframework.web.client.HttpServerErrorException
           - org.springframework.web.client.HttpClientErrorException$TooManyRequests
           - org.springframework.web.client.ResourceAccessException
 
     instances:
-      # 실패 판정을 예외 **타입**으로 못 한다. 이 클라이언트는 상태 코드를 자기 예외로 번역해서
-      # 던지므로 5xx 와 4xx 가 같은 타입으로 나온다 -- `AgentChatCircuitBreakerConfig` 가 술어로 가른다.
       heymoa-ai-chat:
         base-config: default
       pyannote:
         base-config: default
 
 note-topic:
-  # 팬아웃은 NoteTopicRelay 가 Redis pub/sub 으로 인스턴스 사이를 잇는다 (APP-533).
-  # `max-subscribers-per-note` 만 인스턴스 하나 기준이다.
   subscription-revalidation-interval: 30s
   max-subscribers-per-note: 100
   outbound:
-    # t4g.small 2 vCPU의 Spring 기본(2 × CPU)과 같은 4개 worker를 유한 queue와 함께 둡니다.
     core-pool-size: 4
     max-pool-size: 4
     queue-capacity: 1000
 
-# 사용자 단위 이벤트 스트림 GET /v1/events 와 힌트 발행 (APP-1331, PRO-67 트랙 C).
-# **기본은 꺼짐이다** -- 꺼져 있으면 경로가 404(web 은 폴링을 유지한다)이고 Valkey 구독도 힌트 발행도 하지 않는다.
-# 켤 때는 환경 변수 USER_EVENT_STREAM_ENABLED=true 로 덮는다. 상한·수명·주기는 부하 시험 전 제안값이다(미확인).
 user-event-stream:
   enabled: false
   heartbeat-interval: 15s
@@ -555,50 +387,29 @@ internal-api:
 
 logging:
   pattern:
-    # 요청 하나를 로그에서 이어 보기 위한 상관 ID. MdcRequestFilter가 심는다.
-    # 기본 패턴을 통째로 재정의하지 않고 level 자리만 늘려 console·file 양쪽에 함께 걸린다.
-    # IP·User-Agent는 MDC에 있지만 패턴에 안 넣는다 — 모든 줄에 붙이면 부피가 다시 늘고
-    # IP는 개인정보에 가깝다. 필요한 자리에서만 꺼내 쓴다.
     level: "%5p [%X{requestId:-}]"
 
 aws:
   sqs:
-    # 논리 이름 → 실제 큐 이름. 큐·DLQ·IAM 은 APP-589 가 만들어 두었다
     queues:
       outbound: ${SQS_QUEUE_OUTBOUND:heymoa-outbound}
       ai: ${SQS_QUEUE_AI:heymoa-ai}
       analysis: ${SQS_QUEUE_ANALYSIS:heymoa-meeting-analysis}
       ses-feedback: ${SQS_QUEUE_SES_FEEDBACK:heymoa-ses-feedback}
     ses-feedback:
-      # 전용 큐·권한을 먼저 만들고 운영에서만 켭니다(APP-1494).
       enabled: ${AWS_SQS_SES_FEEDBACK_ENABLED:false}
-    # 아웃박스 `SendMessage` 한 건의 시한 (APP-875, SqsSendTimeoutConfig). 전송이 DB 트랜잭션을 쥔 채 단일
-    # poller 에서 나가 한 건이 매달리면 뒤가 다 선다. call-timeout 은 outbox.publish.interval 보다 짧아야
-    # 뜬다. 잰 값이 아니다 -- outbox_send_duration 이 쌓이면 다시 본다
     send:
       call-timeout: ${AWS_SQS_SEND_CALL_TIMEOUT:5s}
       attempt-timeout: ${AWS_SQS_SEND_ATTEMPT_TIMEOUT:2s}
     listener:
-      # 끄면 리스너만 떼고 뜬다. SQS 가 안 닿을 때의 탈출구라 placeholder 를 안 건다 — 빈 문자열이
-      # 들어오면 조용히 꺼진다. 끌 때는 환경변수 AWS_SQS_LISTENER_ENABLED 로 덮는다
+      # placeholder 를 걸면 빈 환경변수가 들어올 때 조용히 꺼진다
       enabled: true
 
-# ────────────────────────────────────────────────────────────────────────────
 server:
-  # 프록시 뒤에서 **원래 요청을 복원한다.** 톰캣 `RemoteIpValve` 가 `X-Forwarded-*` 를 읽어
-  # `remoteAddr` 를 클라이언트 IP 로, `isSecure` 를 https 로 바꿔 놓는다 -- 운영은 ALB, 랩은
-  # Caddy 뒤다. 헤더를 믿는 것은 사설 대역(기본 `server.tomcat.remoteip.internal-proxies`)에서
-  # 온 요청뿐이라, 클라이언트가 붙인 위조 헤더는 오른쪽부터 프록시를 떼는 과정에서 버려진다.
-  # 그래서 앱은 헤더를 직접 안 읽고 `remoteAddr` 만 쓴다 (`clientIpOf`).
-  #
-  # **프로필과 무관하게 여기 두는 이유**가 둘이다. ①Boot 4.1 은 ECS 를 `CloudPlatform` 으로
-  # 알아보고(`AWS_EXECUTION_ENV`) 그때만 이 밸브를 켠다 -- 3.5 엔 없던 동작이고 비워 두면
-  # 값이 환경 감지에서 나와 그 변수가 빠지는 날 조용히 꺼진다. ②검사가 운영과 같은 밸브를
-  # 지난다 -- `AuthControllerApiTest` 가 위조 헤더를 보내 밸브가 고른 주소가 저장되는지 본다.
+  # Boot 4.1 은 ECS(`AWS_EXECUTION_ENV`)를 감지할 때만 이 밸브를 켠다 — 비워 두면 그 변수가 빠지는 날 조용히 꺼진다
   forward-headers-strategy: native
 
 ---
-# 여기의 `localhost` 는 이 기계입니다. 컨테이너 안에서 뜨면 자기 자신이라 아무 데도 안 닿습니다.
 spring:
   config:
     activate:
@@ -625,11 +436,6 @@ analysis:
     base-url: http://localhost:8000
     callback-base-url: http://localhost:8080
 
-#logging:
-#  level:
-#    com.heymoa: DEBUG
-#    org.hibernate.SQL: DEBUG
-#    org.hibernate.orm.jdbc.bind: TRACE
 
 auth:
   access-token:
@@ -663,55 +469,30 @@ billing:
     key: local-billing-secret-key
     salt: deadbeefcafebabe
 
-# ────────────────────────────────────────────────────────────────────────────
 ---
-# 주소·DB·시크릿을 **일부러 안 둡니다.** 환경이 안 주면 뜨다가 죽는 쪽이, 값이 있어서
-# 조용히 `localhost` 로 떨어지는 쪽보다 낫습니다 (APP-640).
-#
-# 이게 성립하려면 임베디드 DB 가 클래스패스에 없어야 합니다 -- h2 가 있으면 datasource 가
-# 비었을 때 Boot 가 안 죽고 `jdbc:h2:mem` 으로 떨어집니다. 그래서 h2 를 뺐습니다.
+# 임베디드 DB 가 클래스패스에 있으면 datasource 가 빌 때 Boot 가 죽지 않고 `jdbc:h2:mem` 으로 떨어진다
 spring:
   config:
     activate:
       on-profile: dev
 
 management:
-  # 🔴 **포트를 가른다고 인증이 풀리지 않는다.** 자식 컨텍스트가 부모의
-  #    `springSecurityFilterChain` 을 `DelegatingFilterProxy` 로 다시 등록하므로,
-  #    `SecurityConfig` 가 그대로 붙어 8081 의 `/actuator/env` 도 401 이다.
-  #    여는 것은 `SecurityConfig.devActuatorSecurityFilterChain` 이고, 포트를 떼는 것은
-  #    **그 구멍을 인터넷에서 떼어 놓기 위해서**다 -- 랩 Caddy 는 actuator 경로를 통째로
-  #    server 로 보낸다.
+  # 포트를 갈라도 자식 컨텍스트가 부모의 `springSecurityFilterChain` 을 다시 등록해 `SecurityConfig` 가 그대로 붙는다
   server:
     port: 8081
   endpoints:
     web:
       exposure:
-        # env·configprops 는 **이름이 죽은 환경변수**를 찾으려고 연다. `printenv` 로는
-        # 스프링이 그 키를 알아들었는지 알 수 없다. 값은 안 연다 -- `show-values` 를 켜지
-        # 않으면 기본이 `NEVER` 라 전부 `******` 이고, 우리가 보려는 것은 키가 어느
-        # PropertySource 에서 왔는가다.
-        #
-        # ⚠️ **「그러니 새도 된다」는 아니다.** 값은 안 나가도 환경변수 **이름** 전부와
-        #    PropertySource 목록, `@ConfigurationProperties` 구조가 나간다 -- 정찰거리다.
-        #    랩은 이 포트를 호스트에 published 로 내놓고 있고, 루프백 바인딩은 Docker
-        #    Desktop 에서 경계가 아니다(랩 결정사항 여든아홉). 실제 방어는 **여는 것을
-        #    `SecurityConfig` 가 이름으로 네 개만 적어 둔 것**이다.
+        # `show-values` 기본이 NEVER 라 값은 가려지지만 환경변수 이름·PropertySource 목록·`@ConfigurationProperties` 구조는 나간다
         include: health,info,env,configprops
 
-# ────────────────────────────────────────────────────────────────────────────
 ---
 spring:
   config:
     activate:
       on-profile: prod
   lifecycle:
-    # 종료 단계(실행 중인 @Scheduled 작업 → 웹 요청 graceful)마다 기다리는 상한. 나이스페이 호출 한 번(연결 5초 + 읽기 30초,
-    # NicepayProperties)과 결과 TX 를 덮도록 40초다(APP-1627). 넘기면 결제 tick 은 shutdownNow() 로 인터럽트되고 리스 2분 뒤
-    # 복구가 이어받는다. SSE는 최대 30분까지 열려 있으므로 전부 기다릴 수는 없다. 컨텍스트 종료 때 각 스트림이 먼저 닫고, 남은 세션은
-    # 조각이 끊긴 채로 남아 CloseStaleTranscriptionSessions 워치독이 정리한다.
-    # ECS stopTimeout(60초, deploy/ecs/taskdef.json)은 이 40초에 결과 기록과 여유를 더한 값이다. 결제 호출은 SIGTERM 전에 시작해 드레인 폴백(25초)과
-    # 같은 시간에 돌므로 합에 더하지 않는다. 결제와 무관하게 멈춘 작업은 60초에 SIGKILL 로 끊기고 리스 만료 뒤 복구가 이어받는다.
+    # ECS stopTimeout(deploy/ecs/taskdef.json, 60초)보다 짧아야 한다
     timeout-per-shutdown-phase: 40s
   datasource:
     driver-class-name: org.postgresql.Driver
@@ -719,10 +500,7 @@ spring:
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
-  # ElastiCache Valkey 9.1 (APP-527). **TLS 와 AUTH 가 필수다** — 끄면 붙지 않는다.
-  # `REDIS_PASSWORD` 는 ECS 태스크 정의가 시크릿 `heymoa/valkey/auth` 에서 읽어 넣는다.
-  #
-  # ⚠️ 장애 조치 때 primary DNS 가 바뀐다. `master.` 엔드포인트를 쓰고 DNS 를 다시 풀게 둔다.
+  # ElastiCache Valkey 는 TLS 와 AUTH 가 필수다. 장애 조치 때 primary DNS 가 바뀌니 `master.` 엔드포인트를 쓴다
   data:
     redis:
       host: ${REDIS_HOST}
@@ -737,15 +515,11 @@ app:
   api:
     base-url: https://api.heymoa.app
   metrics:
-    # 시험 워크스페이스(쉼표 구분). 운영검증 스크립트·수동 시험이 사용자 SLI 에 섞이지 않게 한다. 운영 값은 이
-    # 기본값이다 -- deploy/ecs/taskdef.json 에 METRICS_TEST_WORKSPACE_IDS 가 없다. 0R1Q3TMN6P4QY 검증 판,
-    # 0RSQB39CHT4ZV 시험 보조 (APP-875)
     test-workspace-ids: ${METRICS_TEST_WORKSPACE_IDS:0R1Q3TMN6P4QY,0RSQB39CHT4ZV}
 
 analytics:
   posthog:
-    # 서버 제품 사건(APP-1071). 운영에서만 채운다 -- 비면 꺼진다. web 이 브라우저에 싣는 공개 프로젝트 키라 시크릿이
-    # 아니다. 개인정보 처리방침 5·7조가 이 프로젝트(US Cloud · 보관 1년 · IP 버림)를 전제로 적혀 있다
+    # web 이 브라우저에 싣는 공개 프로젝트 키라 시크릿이 아니다
     api-key: phc_qDMePviF8ySaSsxZvXCPqdnEMBdtNgZZqRaCpRqiDYfj
 
 analysis:
@@ -753,16 +527,10 @@ analysis:
     base-url: ${ANALYSIS_AI_BASE_URL}
     callback-base-url: ${ANALYSIS_AI_CALLBACK_BASE_URL}
 
-# 결제(PRO-75). 운영에는 fake 어댑터가 뜰 수 없어(기동 실패) 기본 공급자를 나이스페이로 둔다. client-key 가 없으면 어댑터가 없어
-# 판매 불가(구매 403·사용량 enforced=false)로 닫힌다. 공통 문서의 BILLING_DEFAULT_PROVIDER 로는 여전히 덮을 수 있다
 billing:
   default-provider: ${BILLING_DEFAULT_PROVIDER:NICEPAY}
-  # 운영에서 나가는 이름. 상품명은 나이스페이 goodsName 으로 카드 영수증에 찍힌다. 첫 판매 뒤 policy-version 을 바꾸면 기존 구독이 다음
-  # 갱신일에 끝나므로(policy_changed) 판매 전에 정한 값이다. 기본값(BillingProperties)은 시험·fixture 가 박아 둔 시험 이름이라 여기서 덮는다
+  # order-name 은 나이스페이 goodsName 으로 카드 영수증에 찍힌다. 첫 판매 뒤 policy-version 을 바꾸면 기존 구독이 다음 갱신일에 끝난다
   agreement-version: BILLING_V1
-  # 거래 대사는 운영에서 켠 채 시작한다(APP-1561). 목록은 발견용이고 확정은 공식 문서에 있는 단건 조회로 하므로 목록이 틀려도 그것만으로
-  # 환불·권한 회수가 나지 않는다. 운영 주소가 안 되면 `거래 수집 덜 읽음` WARN, 사흘 창을 넘기면 `거래 수집 날짜 놓침` ERROR 가 나니 그때
-  # BILLING_NICEPAY_TRANSACTION_LIST=false 로 끈다. 결제 행이 없으면 수집이 돌지 않아 첫 수집은 첫 결제 다음 날 04:00(KST)이다
   nicepay:
     transaction-list: ${BILLING_NICEPAY_TRANSACTION_LIST:true}
   plan:
@@ -770,21 +538,10 @@ billing:
     order-name: HeyMoa Pro 월 구독
 
 server:
-  # 배포는 컨테이너를 교체한다. immediate이면 진행 중인 SSE·전사 세션이 그 자리에서 끊겨
-  # 정상 배포가 사용자에게 오류로 보인다. 새 요청만 막고 처리 중인 것은 마무리한다.
   shutdown: graceful
 
 logging:
-  # 콘솔 로그 줄에 trace_id를 붙여 Grafana의 트레이스와 대조할 수 있게 한다.
-  # OTel Java agent가 MDC를 채우므로 이 프로퍼티만 주면 된다 — Spring Boot의 기본
-  # FILE_LOG_PATTERN·CONSOLE_LOG_PATTERN이 LOG_CORRELATION_PATTERN을 이미 품고 있어서
-  # 커스텀 logback 설정이 필요 없다.
-  #
-  # application.yml의 `pattern.level`이 넣는 requestId와 **나란히** 찍힌다. 둘은 범위가
-  # 다르다 — requestId는 이 서버의 요청 하나, trace_id는 heymoa-ai까지 이어지는 흐름
-  # 전체다. 그래서 하나로 합치지 않는다.
-  #
-  # prod에만 두는 이유는 agent가 없는 환경에서 빈 대괄호만 늘어나기 때문이다.
+  # Boot 기본 FILE_LOG_PATTERN·CONSOLE_LOG_PATTERN 이 LOG_CORRELATION_PATTERN 을 이미 품는다
   pattern:
     correlation: "[%X{trace_id:-},%X{span_id:-}] "
   level:
@@ -792,17 +549,9 @@ logging:
     com.heymoa: INFO
     org.hibernate.SQL: INFO
     org.hibernate.orm.jdbc.bind: INFO
-    # `out-of-order: true` 는 마이그레이션 번호를 시각으로 매기는 규칙의 짝이라 의도한 설정이다. 그런데
-    # 기동마다 「outOfOrder mode is active」 WARN 이 찍혀 경고 로그가 소음이 된다(APP-1045).
-    # 마이그레이션 실패는 예외로 올라오니 이 패키지의 WARN 을 접어도 진단을 잃지 않는다.
+    # Flyway 는 out-of-order 가 켜져 있으면 기동마다 「outOfOrder mode is active」 WARN 을 찍는다
     org.flywaydb.core.internal.command: ERROR
-    # 실패한 SQL 을 찍는 `org.hibernate.orm.jdbc.error` 는 **끄지 않는다.** 제약 이름이 적힌
-    # 그 줄이 진단의 시작점이고, 끄면 prod 에서 영영 못 본다.
-    #
-    # APP-662 는 이것이 정상 409 까지 ERROR 로 올려 알람이 된다고 보고 껐다. **Hibernate 7 은
-    # WARN 으로 내린다** — 실제 DB 로 제약을 터뜨려 확인했다(`StartTranscriptionSessionServiceIT`).
-    # 알람은 ERROR 만 보므로 끌 이유가 없다. ERROR 로 올라오던 것은 Hibernate 6 시절이고
-    # Boot 4 로 올라가면서 사라졌다 (APP-673).
+    # `org.hibernate.orm.jdbc.error` 는 끄지 않는다 — Hibernate 7 은 제약 위반을 WARN 으로 찍는다
 
 management:
   server:
@@ -816,40 +565,15 @@ management:
       probes:
         enabled: true
       show-details: never
-      # 🔴 **두 검사가 서로 다른 질문을 해야 한다.** 컨테이너 헬스체크는 실패하면
-      #    **태스크를 죽이고**, ALB 타겟그룹은 실패하면 LB 에서 뗀 뒤 ECS 가 **교체한다.**
-      #
-      #    둘 다 집계(`/actuator/health`)를 보면 `db`·`redis` 가 거기 들어 있어서,
-      #    **DB 가 흔들릴 때 멀쩡한 태스크가 30초마다 재시작한다** -- 재시작으로 고쳐지는
-      #    문제가 아닌데 재시작한다 (APP-660).
-      #
-      #    `liveness` 는 손대지 않는다. 기본 구성원이 `livenessState` 하나뿐이라
-      #    의존성이 안 들어간다 -- 그게 우리가 원하는 성질이다.
-      #
-      #    `readiness` 에도 `db`·`redis` 를 **넣지 않는다.** ECS 서비스는 ALB 가 unhealthy 로
-      #    본 태스크를 **교체한다** -- ALB 쪽도 결국 태스크를 죽인다. DB·Redis 는 두 태스크가
-      #    같이 쓰므로 떼어도 옮겨 갈 곳이 없고, 넣으면 RDS 페일오버 90초가 두 태스크를 동시에
-      #    갈아 치워 진행 중인 녹음을 전부 끊는다 (09-25 운영, 158초 공백). 빼면 DB 가 없는 동안
-      #    REST 는 5xx 로 답하고(Hikari 5초), 녹음 경로는 DB 없이 버틴다.
-      #    `readinessState` 는 남긴다 -- graceful shutdown 이 이것을 내려 배포 드레인이 된다.
-      #    [HealthProbeGroupTest] 가 이 성질을 단언한다.
+      # readiness 에 db·redis 를 넣지 않는다 — ALB 가 unhealthy 로 본 태스크를 ECS 가 교체해 RDS 페일오버가 두 태스크를 함께 갈아 치운다
       group:
         readiness:
           include: readinessState
-  # 계열 수는 **인스턴스당 계열 × 만료 창 안의 세대 수**다. `service.instance.id` 가 프로세스마다
-  # 새 UUID 라 배포할 때마다 한 세대가 통째로 새로 생긴다. 세대 수는 못 줄이므로 인스턴스당
-  # 계열만 줄일 수 있다 -- 7일 일별 최고가 8,034 로 무료 한도 10,000 의 80% 였다 (APP-654).
-  #
-  # **접두사 범위로만 막힌다.** `transcription.*` 15개는 어느 접두사로도 시작하지 않아 안 걸린다 --
-  # APP-405 에서 브릿지를 통째로 껐다가 그 15개를 열흘 동안 죽인 적이 있어 범위를 좁게 잡는다.
   metrics:
     enable:
-      # OTel 자체의 `http.server.request.duration` 이 같은 것을 semconv 이름으로 이미 낸다.
-      # Micrometer 쪽 `http_server_requests_seconds` + `_max_seconds` 는 그 중복이다.
+      # OTel 의 `http.server.request.duration` 이 같은 것을 이미 낸다
       http: false
-      # 리포지토리 메서드별 타이머. 쿼리는 JDBC 스팬으로 보고 있고 쓰는 대시보드가 없다.
       spring.data.repository: false
-      # 스레드풀 7종 × 풀 개수. 대시보드도 알람도 안 쓴다.
       executor: false
 
 auth:
@@ -860,6 +584,5 @@ auth:
     cookie:
       domain: .heymoa.app
 
-# 데모 업무 날짜 지정은 명시한 워크스페이스에서만 허용합니다.
 demo-meetings:
   workspace-ids: ${DEMO_MEETING_WORKSPACE_IDS:}

@@ -4,12 +4,6 @@
   <title th:text="${t.title}">HeyMoa 문의 답변</title>
 </head>
 <body>
-<!--/*
-  문의 답변 안내(APP-1398·1404·1410). 「보내 주신 문의」 인용(왼쪽 선·흐린 글) 아래 「HeyMoa 답변」 전문을 싣는다. 회색 상자를 두지 않는다 —
-  카드 여백 안에 상자 여백이 겹쳐 글줄이 좁아졌다(APP-1410). 문단은 <p> 하나씩(간격 고정), 문단 안 줄은 <br> 로 잇는다.
-  모든 글은 조각마다 th:text 로 이스케이프한다. utext 를 쓰지 않는다. 링크 조각은 th:href 도 이스케이프한다.
-  긴 주소는 틀의 overflow-wrap:anywhere 가 접는다.
-*/-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.heading}">문의에 답변이 등록되었습니다</h1>
   <th:block th:unless="${question.isEmpty()}">

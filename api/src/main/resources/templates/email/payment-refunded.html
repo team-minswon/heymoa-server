@@ -4,7 +4,6 @@
   <title th:text="${t.title}">HeyMoa 환불 완료</title>
 </head>
 <body>
-<!--/* 환불 완료 안내(APP-1560). 문구는 BillingMailText 가 갖는다. 끝 문장(outcome)은 Pro 종료·자동 전액 취소 중 하나이거나 없다 */-->
 <div th:fragment="mailBody">
   <h1 class="mail-ink" style="margin:0;font-family:Inter,-apple-system,'Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif;font-size:24px;line-height:1.4;font-weight:400;color:#0c0a09" th:text="${t.heading}">환불이 완료되었습니다</h1>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
