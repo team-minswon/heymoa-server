@@ -467,7 +467,8 @@ class SettleAgentChatTurnHandlerIT(
         )
         val proxied = ProxyFactory(target).apply {
             isProxyTargetClass = true
-            addAdvice(TransactionInterceptor(transactionManager as TransactionManager, AnnotationTransactionAttributeSource()))
+            val manager: TransactionManager = transactionManager
+            addAdvice(TransactionInterceptor(manager, AnnotationTransactionAttributeSource()))
         }.proxy as SettleAgentChatTurnHandler
 
         assertThat(proxied.settle(t.chatId, t.turnId, Settler.PUMP)).isTrue()
