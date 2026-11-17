@@ -134,3 +134,6 @@ class MergePlanTest :
             }
         }
     })
+
+private fun MergePlan.offsetSamplesOf(transcriptionSessionId: String): Long =
+    parts.takeWhile { it.transcriptionSessionId != transcriptionSessionId }.sumOf { it.audioSamples }

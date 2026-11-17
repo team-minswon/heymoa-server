@@ -17,8 +17,6 @@ interface DiarizationJobJpaRepository : JpaRepository<DiarizationJobEntity, Stri
     /** 매핑을 JOIN 으로 싣지 않는다. 잡 행의 `raw_result`(최대 2MB)가 매핑 줄 수만큼 복제된다 (APP-744). */
     fun findByNoteId(noteId: String): DiarizationJobEntity?
 
-    fun existsByNoteId(noteId: String): Boolean
-
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select j from DiarizationJobEntity j where j.providerJobId = :providerJobId")
     fun findByProviderJobIdForUpdate(@Param("providerJobId") providerJobId: String): DiarizationJobEntity?

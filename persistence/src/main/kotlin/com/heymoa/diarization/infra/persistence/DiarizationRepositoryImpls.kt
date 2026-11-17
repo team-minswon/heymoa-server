@@ -29,8 +29,6 @@ class DiarizationJobRepositoryImpl(private val jpa: DiarizationJobJpaRepository)
 
     override fun findByNoteId(noteId: String): DiarizationJob? = jpa.findByNoteId(noteId)?.toDomain()
 
-    override fun existsByNoteId(noteId: String): Boolean = jpa.existsByNoteId(noteId)
-
     override fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob? =
         jpa.findByProviderJobIdForUpdate(providerJobId)?.toDomain()
 

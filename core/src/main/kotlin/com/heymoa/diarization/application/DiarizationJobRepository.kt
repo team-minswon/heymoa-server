@@ -17,8 +17,6 @@ interface DiarizationJobRepository {
     /** 매핑은 지연 로딩이다. [DiarizationJob.mappingResult] 는 트랜잭션 안에서만 읽는다. */
     fun findByNoteId(noteId: String): DiarizationJob?
 
-    fun existsByNoteId(noteId: String): Boolean
-
     fun findByProviderJobIdForUpdate(providerJobId: String): DiarizationJob?
 
     /** 잠그기 전에 노트 id 만 얻는다. 잠그는 순서가 회의 → 잡이라 잡을 먼저 실으면 안 된다. */

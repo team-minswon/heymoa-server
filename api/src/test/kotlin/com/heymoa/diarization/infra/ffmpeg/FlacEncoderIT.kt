@@ -6,6 +6,7 @@ import org.junit.jupiter.api.condition.EnabledIf
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.fileSize
 
 /**
@@ -68,6 +69,8 @@ class FlacEncoderIT {
 
     companion object {
         @JvmStatic
-        fun ffmpegAvailable(): Boolean = FlacEncoder.available()
+        fun ffmpegAvailable(): Boolean = runCatching {
+            ProcessBuilder("ffmpeg", "-version").start().waitFor(5, TimeUnit.SECONDS)
+        }.getOrDefault(false)
     }
 }

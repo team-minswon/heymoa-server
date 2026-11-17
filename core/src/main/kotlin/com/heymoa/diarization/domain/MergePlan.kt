@@ -27,18 +27,6 @@ class MergePlan private constructor(val parts: List<Part>) {
 
     private val totalSamples: Long = parts.sumOf { it.audioSamples }
 
-    private val offsets: Map<String, Long> = buildMap {
-        var acc = 0L
-        for (part in parts) {
-            put(part.transcriptionSessionId, acc)
-            acc += part.audioSamples
-        }
-    }
-
-    /** 합본에서 이 세션이 시작하는 샘플 위치. */
-    fun offsetSamplesOf(transcriptionSessionId: String): Long =
-        requireNotNull(offsets[transcriptionSessionId]) { "합본에 없는 세션입니다: $transcriptionSessionId" }
-
     /**
      * 합본의 샘플 위치가 **회의 축 몇 ms 였나.**
      *

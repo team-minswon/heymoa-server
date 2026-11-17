@@ -173,10 +173,6 @@ class DiarizationJob private constructor(
         clearLease()
     }
 
-    fun confirm() {
-        stage = DiarizationStage.CONFIRMED
-    }
-
     /**
      * lease 를 놓고 **단계를 [DiarizationStage.READY] 로 되돌린다.** 다음 주기에 누구든 집는다.
      *

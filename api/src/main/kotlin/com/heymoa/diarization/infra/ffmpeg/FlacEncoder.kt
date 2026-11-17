@@ -93,10 +93,5 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
         /** 캡처 계약값이다. 세션이 다른 값을 열었으면 부르는 쪽이 리샘플을 붙인다. */
         const val SAMPLE_RATE = 16_000
         private const val DRAIN_JOIN_MILLIS = 2_000L
-
-        /** ffmpeg 이 있나. 없는 환경의 테스트는 이것으로 건너뛴다. */
-        fun available(): Boolean = runCatching {
-            ProcessBuilder("ffmpeg", "-version").start().waitFor(5, TimeUnit.SECONDS)
-        }.getOrDefault(false)
     }
 }
