@@ -1,6 +1,7 @@
 package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.TranscriptToken
 import org.slf4j.LoggerFactory
@@ -76,7 +77,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
     }
 
     /** 종료 메시지가 `{"tokens":[…], "finished":true}` 한 통으로 와서 한 메시지가 이벤트 둘일 수 있습니다. */
-    fun decode(payload: String): List<SonioxRealtimeTranscriptionEvent> {
+    fun decode(payload: String): List<RealtimeTranscriptionEvent> {
         val root = try {
             objectMapper.readTree(payload)
         } catch (exception: Exception) {
@@ -84,7 +85,7 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
         }
         if (!root.path("error_code").isMissingNode) {
             return listOf(
-                SonioxRealtimeTranscriptionEvent.Error(
+                RealtimeTranscriptionEvent.Error(
                     code = root.path("error_code").asString(),
                     message = root.path("error_message").asString("알 수 없는 오류"),
                     // 업체가 릴리스 간 안정적이라고 보증한 필드라 이 값으로 분기합니다
@@ -93,13 +94,13 @@ class SonioxRealtimeMessageCodec(private val objectMapper: ObjectMapper) {
             )
         }
 
-        val events = mutableListOf<SonioxRealtimeTranscriptionEvent>()
+        val events = mutableListOf<RealtimeTranscriptionEvent>()
         val tokens = root.path("tokens")
         if (tokens.isArray && !tokens.isEmpty) {
-            events += SonioxRealtimeTranscriptionEvent.Tokens(tokens.values().map(::decodeToken))
+            events += RealtimeTranscriptionEvent.Tokens(tokens.values().map(::decodeToken))
         }
         if (root.path("finished").asBoolean(false)) {
-            events += SonioxRealtimeTranscriptionEvent.Finished
+            events += RealtimeTranscriptionEvent.Finished
         }
         if (events.isEmpty()) {
             // 업체가 필드를 늘려도 죽지 않게 모르는 메시지는 넘깁니다

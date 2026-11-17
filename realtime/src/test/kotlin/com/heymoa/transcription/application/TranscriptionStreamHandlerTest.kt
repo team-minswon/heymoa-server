@@ -9,6 +9,7 @@ import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.SealCause
@@ -18,8 +19,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
@@ -143,7 +142,7 @@ internal class TranscriptionStreamHandlerTest :
 
                 verify(timeout = 2_000, exactly = 5) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -206,7 +205,7 @@ internal class TranscriptionStreamHandlerTest :
 
                 verify(timeout = 2_000, exactly = 5) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -236,7 +235,7 @@ internal class TranscriptionStreamHandlerTest :
                 verify(timeout = 2_000, exactly = 30) { fixture.connection.sendAudio(any()) }
                 fixture.gaps shouldBe emptyList()
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -460,7 +459,7 @@ internal class TranscriptionStreamHandlerTest :
                 Thread.sleep(100)
                 verify(exactly = 3) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("이어서", 0, 300, true, null, null),
                             TranscriptToken("<end>", 300, 300, true, null, null),
@@ -760,7 +759,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("마지막", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -789,7 +788,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("마지막", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -948,7 +947,7 @@ internal class TranscriptionStreamHandlerTest :
             it("앞 오브젝트를 올리는 사이에 stop 이 와도 버퍼에 남은 꼬리를 올린다") {
                 val fixture = fixture(flushBytes = 1_000_000)
                 every { fixture.connection.finish() } answers {
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
                 }
                 val uploading = CountDownLatch(1)
                 val release = CountDownLatch(1)
@@ -993,12 +992,12 @@ internal class TranscriptionStreamHandlerTest :
                 val sink = fixture.attach()
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
-                val second = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true) {
+                val second = mockk<RealtimeTranscriptionConnection>(relaxed = true) {
                     every { answeredAudioBytes() } returns frameBytes.toLong()
                 }
                 every { fixture.client.connect(any(), any(), any(), capture(fixture.onProvider)) } returns second
 
-                fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Error("401", "bad key", "unauthenticated"))
+                fixture.onProvider.captured(RealtimeTranscriptionEvent.Error("401", "bad key", "unauthenticated"))
                 fixture.frame(1)
 
                 eventually(Duration.ofSeconds(4)) { sink.all<TranscriptionStreamEvent.CaptureState>().size == 2 }
@@ -1044,7 +1043,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(10)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -1065,7 +1064,7 @@ internal class TranscriptionStreamHandlerTest :
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
 
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -1090,7 +1089,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -1125,7 +1124,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -1160,7 +1159,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),
@@ -1211,7 +1210,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(TranscriptToken("안녕", 0, 400, true, null, null)),
                     ),
                 )
@@ -1238,7 +1237,7 @@ internal class TranscriptionStreamHandlerTest :
                 every { fixture.connection.finish() } answers {
                     finishing.countDown()
                     release.await(5, TimeUnit.SECONDS)
-                    fixture.onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished)
+                    fixture.onProvider.captured(RealtimeTranscriptionEvent.Finished)
                 }
                 val sink = fixture.attach()
                 fixture.frame(0)
@@ -1324,7 +1323,7 @@ internal class TranscriptionStreamHandlerTest :
                 fixture.frame(0)
                 verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
                 fixture.onProvider.captured(
-                    SonioxRealtimeTranscriptionEvent.Tokens(
+                    RealtimeTranscriptionEvent.Tokens(
                         listOf(
                             TranscriptToken("안녕", 0, 400, true, null, null),
                             TranscriptToken("<end>", 400, 400, true, null, null),

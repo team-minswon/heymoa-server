@@ -2,6 +2,7 @@ package com.heymoa.transcription.infra.soniox
 
 import com.heymoa.shared.infra.TranscriptionProperties
 import com.heymoa.support.soniox.MockSonioxRealtimeServer
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.AfterEach
@@ -55,12 +56,12 @@ class SonioxRealtimeTranscriptionClientIT {
 
     @Test
     fun `토큰과 종료 응답을 이벤트로 올린다`() {
-        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val events = LinkedBlockingQueue<RealtimeTranscriptionEvent>()
         val connection = client().connect(16_000, 1) { events.add(it) }
         server.takeConfig()
 
         server.emitTokens(mapOf("text" to "오늘", "start_ms" to 0, "end_ms" to 400, "is_final" to true))
-        val tokens = await(events) as SonioxRealtimeTranscriptionEvent.Tokens
+        val tokens = await(events) as RealtimeTranscriptionEvent.Tokens
         tokens.tokens.single().text shouldBe "오늘"
 
         // 업체의 종료 신호는 빈 frame 입니다. finalize 는 <fin> 만 오고 스트림이 안 끝납니다
@@ -68,12 +69,12 @@ class SonioxRealtimeTranscriptionClientIT {
         server.takeText() shouldBe ""
 
         server.emitFinished()
-        await(events) shouldBe SonioxRealtimeTranscriptionEvent.Finished
+        await(events) shouldBe RealtimeTranscriptionEvent.Finished
     }
 
     @Test
     fun `토큰 응답은 들은 곳을 보낸 곳까지 올리고 오류 응답은 살아 있다는 표시만 한다`() {
-        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val events = LinkedBlockingQueue<RealtimeTranscriptionEvent>()
         val connection = client().connect(16_000, 1) { events.add(it) }
         server.takeConfig()
         connection.sendAudio(ByteArray(3_200))
@@ -93,25 +94,25 @@ class SonioxRealtimeTranscriptionClientIT {
 
     @Test
     fun `업체 오류를 코드와 함께 올린다`() {
-        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val events = LinkedBlockingQueue<RealtimeTranscriptionEvent>()
         client().connect(16_000, 1) { events.add(it) }
         server.takeConfig()
 
         server.emitError(401, "invalid api key")
 
-        (await(events) as SonioxRealtimeTranscriptionEvent.Error).code shouldBe "401"
+        (await(events) as RealtimeTranscriptionEvent.Error).code shouldBe "401"
     }
 
     @Test
     fun `소켓이 닫히면 Closed 를 올린다`() {
-        val events = LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>()
+        val events = LinkedBlockingQueue<RealtimeTranscriptionEvent>()
         client().connect(16_000, 1) { events.add(it) }
         server.takeConfig()
 
         // 1006 은 예약 코드라 보낼 수 없습니다
         server.closeSocket(1011, "upstream")
 
-        (await(events) as SonioxRealtimeTranscriptionEvent.Closed).statusCode shouldBe 1011
+        (await(events) as RealtimeTranscriptionEvent.Closed).statusCode shouldBe 1011
     }
 
     @Test
@@ -127,7 +128,7 @@ class SonioxRealtimeTranscriptionClientIT {
         failure.shouldBeInstanceOf<SonioxRealtimeTranscriptionException.Connection>()
     }
 
-    private fun await(events: LinkedBlockingQueue<SonioxRealtimeTranscriptionEvent>) =
+    private fun await(events: LinkedBlockingQueue<RealtimeTranscriptionEvent>) =
         requireNotNull(events.poll(3, TimeUnit.SECONDS)) { "Soniox 이벤트를 받지 못했습니다." }
 
     private fun client(sendTimeout: Duration = Duration.ofSeconds(2)) =

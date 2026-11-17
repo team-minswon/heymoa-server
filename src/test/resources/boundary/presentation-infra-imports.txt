@@ -14,5 +14,3 @@ com/heymoa/auth/presentation/api/DesktopAuthController.kt com.heymoa.auth.infra.
 com/heymoa/diarization/presentation/api/PyannoteWebhookController.kt com.heymoa.diarization.infra.pyannote.PyannoteWebhookVerifier 같은-모듈-내(api)
 com/heymoa/outbox/presentation/scheduler/OutboxPublishScheduler.kt com.heymoa.outbox.infra.OutboxSchedulerConfig.Companion.OUTBOX_SCHEDULER 같은-모듈-내(api)
 com/heymoa/proposal/presentation/scheduler/TranscriptAnalysisPublishScheduler.kt com.heymoa.proposal.infra.TranscriptAnalysisPublishProperties 같은-모듈-내(api)
-com/heymoa/transcription/presentation/scheduler/TranscriptionDrainScheduler.kt com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient 같은-모듈-내(realtime)
-com/heymoa/transcription/presentation/scheduler/TranscriptionLeaseScheduler.kt com.heymoa.transcription.infra.TranscriptionLeaseSchedulerConfig.Companion.LEASE_SCHEDULER 같은-모듈-내(realtime)

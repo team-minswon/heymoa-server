@@ -5,8 +5,8 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
+import com.heymoa.transcription.application.TaskMetadataPort
 import com.heymoa.transcription.application.TranscriptionStreamHandler
-import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -24,7 +24,7 @@ import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicReference
 
 class TranscriptionDrainSchedulerTest {
-    private val metadata = mockk<EcsTaskMetadataClient>()
+    private val metadata = mockk<TaskMetadataPort>()
     private val handler = mockk<TranscriptionStreamHandler>(relaxed = true)
     private val clock = MovableClock()
     private val events = mockk<ApplicationEventPublisher>(relaxed = true)

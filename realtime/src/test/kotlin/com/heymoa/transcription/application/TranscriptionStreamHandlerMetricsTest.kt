@@ -2,11 +2,11 @@ package com.heymoa.transcription.application
 
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.ReconnectReason
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.kotest.matchers.shouldBe
 import io.mockk.verify
 
@@ -148,7 +148,7 @@ internal class TranscriptionStreamHandlerMetricsTest :
                     fixture.frame(1)
 
                     fun utterance(endMs: Long) = fixture.onProvider.captured(
-                        SonioxRealtimeTranscriptionEvent.Tokens(
+                        RealtimeTranscriptionEvent.Tokens(
                             listOf(
                                 TranscriptToken("안녕", endMs - 100, endMs, true, null, null),
                                 TranscriptToken("<end>", endMs, endMs, true, null, null),

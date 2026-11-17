@@ -336,6 +336,7 @@ com/heymoa/shared/domain/UserEventHint.kt 1 계약
 com/heymoa/shared/infra/AgentOAuthProperties.kt 4 외부
 com/heymoa/shared/infra/BillingProperties.kt 2 외부
 com/heymoa/shared/infra/DiarizationProperties.kt 7 외부
+com/heymoa/shared/infra/ExecutorNames.kt 1 외부
 com/heymoa/shared/infra/IntegrationProperties.kt 1 외부
 com/heymoa/shared/infra/MailMetrics.kt 2 외부
 com/heymoa/shared/infra/MailUnsubscribeProperties.kt 1 외부
@@ -375,7 +376,6 @@ com/heymoa/transcription/domain/StreamClock.kt 1 외부
 com/heymoa/transcription/domain/TranscriptToken.kt 2 외부
 com/heymoa/transcription/domain/TranscriptionSession.kt 2 외부
 com/heymoa/transcription/domain/UtteranceAccumulator.kt 1 외부
-com/heymoa/transcription/infra/TranscriptionLeaseSchedulerConfig.kt 1 외부
 com/heymoa/transcription/infra/ecs/EcsTaskMetadataClient.kt 5 외부
 com/heymoa/transcription/infra/persistence/AudioObjectEntity.kt 1 외부
 com/heymoa/transcription/infra/persistence/TranscriptGapJpaRepository.kt 1 외부
@@ -384,7 +384,6 @@ com/heymoa/transcription/infra/s3/S3AudioObjectStore.kt 2 외부
 com/heymoa/transcription/infra/soniox/SonioxRealtimeMessageCodec.kt 9 외부
 com/heymoa/transcription/infra/soniox/SonioxRealtimeTranscriptionClient.kt 2 외부
 com/heymoa/transcription/infra/soniox/SonioxRealtimeTranscriptionConnection.kt 6 외부
-com/heymoa/transcription/infra/soniox/SonioxRealtimeTranscriptionEvent.kt 2 외부
 com/heymoa/transcription/presentation/api/dto/StartTranscriptionSessionRequest.kt 1 계약
 com/heymoa/transcription/presentation/api/dto/TranscriptResponse.kt 9 계약
 com/heymoa/transcription/presentation/api/dto/TranscriptionSessionResponse.kt 1 계약

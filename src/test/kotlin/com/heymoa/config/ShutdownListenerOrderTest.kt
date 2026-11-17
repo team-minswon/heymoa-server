@@ -4,8 +4,8 @@ import com.heymoa.agentchat.application.AgentChatTurnRepository
 import com.heymoa.agentchat.application.SettleAgentChatTurnHandler
 import com.heymoa.agentchat.infra.redis.AgentChatStreamReader
 import com.heymoa.agentchat.presentation.api.AgentChatStreamPump
+import com.heymoa.transcription.application.TaskMetadataPort
 import com.heymoa.transcription.application.TranscriptionStreamHandler
-import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import com.heymoa.transcription.presentation.scheduler.TranscriptionDrainScheduler
 import io.mockk.every
 import io.mockk.mockk
@@ -36,7 +36,7 @@ class ShutdownListenerOrderTest {
                 TranscriptionDrainScheduler::class.java,
                 Supplier {
                     TranscriptionDrainScheduler(
-                        mockk<EcsTaskMetadataClient>(),
+                        mockk<TaskMetadataPort>(),
                         handler,
                         Clock.systemUTC(),
                         mockk<ApplicationEventPublisher>(),

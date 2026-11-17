@@ -3,15 +3,13 @@ package com.heymoa.transcription.application
 import com.heymoa.shared.application.LogContext
 import com.heymoa.shared.application.withLogContext
 import com.heymoa.shared.infra.TranscriptionProperties
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.TranscriptionContext
 import com.heymoa.transcription.domain.CaptureContract
 import com.heymoa.transcription.domain.MeetingAxis
 import com.heymoa.transcription.domain.StreamClock
 import com.heymoa.transcription.domain.TranscriptGap
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import org.slf4j.LoggerFactory
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
@@ -24,7 +22,7 @@ import kotlin.concurrent.withLock
 class SonioxBranch(
     private val sessionId: String,
     private val epoch: Int,
-    private val client: SonioxRealtimeTranscriptionClient,
+    private val client: RealtimeTranscriptionPort,
     private val properties: TranscriptionProperties.SonioxProperties,
     private val metrics: TranscriptionMetrics,
     private val listener: Listener,
@@ -74,7 +72,7 @@ class SonioxBranch(
     private var streamHasContext = false
     private var streamAnswered = false
 
-    private var connection: SonioxRealtimeTranscriptionConnection? = null
+    private var connection: RealtimeTranscriptionConnection? = null
 
     private var streamSeq = 0
     private var clock: StreamClock? = null
@@ -247,7 +245,7 @@ class SonioxBranch(
         lastSentAtNanos = nanoTime()
     }
 
-    private fun send(current: SonioxRealtimeTranscriptionConnection, frame: Frame) {
+    private fun send(current: RealtimeTranscriptionConnection, frame: Frame) {
         if (broken != null) {
             queue.addFirst(frame)
             return
@@ -268,7 +266,7 @@ class SonioxBranch(
         if (current.unansweredAudioBytes() > responseTimeoutBytes()) dropStream("noResponse")
     }
 
-    private fun keepaliveIfIdle(current: SonioxRealtimeTranscriptionConnection) {
+    private fun keepaliveIfIdle(current: RealtimeTranscriptionConnection) {
         val now = nanoTime()
         val idleAfter = properties.keepalive.idleAfter.toNanos()
         val idle = now - lastSentAtNanos
@@ -283,7 +281,7 @@ class SonioxBranch(
         }
     }
 
-    private fun finishStream(current: SonioxRealtimeTranscriptionConnection) {
+    private fun finishStream(current: RealtimeTranscriptionConnection) {
         runCatching { current.finish() }
             .onSuccess { finished.await(properties.finalDrainTimeout.toMillis(), TimeUnit.MILLISECONDS) }
     }
@@ -308,7 +306,7 @@ class SonioxBranch(
         degrade(reason, scheduleReconnect())
     }
 
-    private fun reportUnanswered(dropped: SonioxRealtimeTranscriptionConnection, clock: StreamClock) {
+    private fun reportUnanswered(dropped: RealtimeTranscriptionConnection, clock: StreamClock) {
         val sent = dropped.sentAudioBytes()
         val answered = dropped.answeredAudioBytes()
         if (sent <= answered) return
@@ -316,11 +314,11 @@ class SonioxBranch(
         listener.onGap(TranscriptGap.Kind.UNANSWERED, toMeetingMs(streamMsOf(answered)), toMeetingMs(streamMsOf(sent)))
     }
 
-    private fun onProviderEvent(seq: Int, streamId: String, event: SonioxRealtimeTranscriptionEvent) {
+    private fun onProviderEvent(seq: Int, streamId: String, event: RealtimeTranscriptionEvent) {
         lock.withLock {
             if (seq != streamSeq) return
             when (event) {
-                is SonioxRealtimeTranscriptionEvent.Tokens -> {
+                is RealtimeTranscriptionEvent.Tokens -> {
                     streamAnswered = true
                     backoff = MIN_BACKOFF
                     clock?.let {
@@ -328,9 +326,9 @@ class SonioxBranch(
                     }
                 }
 
-                SonioxRealtimeTranscriptionEvent.Finished -> finished.countDown()
+                RealtimeTranscriptionEvent.Finished -> finished.countDown()
 
-                is SonioxRealtimeTranscriptionEvent.Error -> if (finishing) {
+                is RealtimeTranscriptionEvent.Error -> if (finishing) {
                     finished.countDown()
                 } else if (rejectsContext(event)) {
                     contextRejected = true
@@ -346,7 +344,7 @@ class SonioxBranch(
                     broken = "providerError:${event.code}:${event.type}"
                 }
 
-                is SonioxRealtimeTranscriptionEvent.Closed -> if (finishing) {
+                is RealtimeTranscriptionEvent.Closed -> if (finishing) {
                     finished.countDown()
                 } else if (broken != CONTEXT_REJECTED_REASON) {
                     broken = "providerClosed:${event.statusCode}"
@@ -356,7 +354,7 @@ class SonioxBranch(
     }
 
     /** 업체가 400 의 원인을 따로 알리지 않아, 맥락을 실은 스트림이 답하기 전에 400 이면 회의 맥락 없이 한 번 다시 엽니다. [lock] 안에서 부릅니다. */
-    private fun rejectsContext(event: SonioxRealtimeTranscriptionEvent.Error): Boolean =
+    private fun rejectsContext(event: RealtimeTranscriptionEvent.Error): Boolean =
         !contextRejected && streamHasContext && !streamAnswered && event.code == BAD_REQUEST_CODE
 
     /** 업체는 몰아 보낸 소리를 약 1.2배속으로만 처리해 밀린 양의 약 5배 동안 자막이 늦으므로 마지막 3초만 남깁니다. */

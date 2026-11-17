@@ -1,8 +1,8 @@
 package com.heymoa.transcription.presentation.scheduler
 
 import com.heymoa.shared.application.event.LoadBalancerDrainingEvent
+import com.heymoa.transcription.application.TaskMetadataPort
 import com.heymoa.transcription.application.TranscriptionStreamHandler
-import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
 import org.slf4j.LoggerFactory
 import org.springframework.context.ApplicationEventPublisher
 import org.springframework.context.event.ContextClosedEvent
@@ -21,7 +21,7 @@ import java.time.Instant
  */
 @Component
 class TranscriptionDrainScheduler(
-    private val metadata: EcsTaskMetadataClient,
+    private val metadata: TaskMetadataPort,
     private val streamHandler: TranscriptionStreamHandler,
     private val clock: Clock,
     private val events: ApplicationEventPublisher,

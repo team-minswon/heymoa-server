@@ -51,7 +51,7 @@ application 이 `<도메인>.infra` 의 클래스(ai 호출·Redis 스트림·py
 - 포트 시그니처에 나오는 요청·응답 DTO(`TokenResponse`·`AgentChatMessageApiRequest`·`DiarizeApiRequest` 등)는 구현 쪽이 아니라 소유 도메인의 `application/dto` 에 둡니다. 디폴트 인자는 포트에 선언하고 구현의 `override` 는 다시 쓰지 않습니다
 - Spring Data 저장소·HTTP 인터페이스 프록시(`PyannoteApi`)는 포트를 **상속**합니다. 어노테이션(`@Query`·`@PostExchange`)은 구현의 `override` 에 그대로 둡니다
 - 외부 호출 경계 로그(`OutboundHttpLoggingInterceptor` 의 시작·응답 줄)와 예외·재시도·`@CircuitBreaker` 동작은 구현이 갖습니다. 포트로 옮기지 않습니다
-- 전사 런타임(음성 인식·ECS 클라이언트를 쓰는 `TranscriptionStreamHandler`·`SonioxBranch`·`TranscriptionAttachment`)은 `realtime` 으로 함께 이동하므로 이 규칙 밖입니다
+- `realtime` 안에서도 같습니다. 전사 런타임은 음성 인식을 `RealtimeTranscriptionPort`(연결 `RealtimeTranscriptionConnection`, 이벤트 `application/dto` 의 `RealtimeTranscriptionEvent`), 태스크 메타데이터를 `TaskMetadataPort` 로 받고 구현은 `infra/soniox`·`infra/ecs` 입니다
 
 ## 의존은 한 방향으로 흐릅니다
 

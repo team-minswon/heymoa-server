@@ -5,6 +5,7 @@ import com.heymoa.shared.domain.TranscriptionSessionEndReason
 import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.SealCause
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
@@ -12,8 +13,6 @@ import com.heymoa.transcription.domain.AudioObject
 import com.heymoa.transcription.domain.ChunkSeqCoverage
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptToken
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionException
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContain
@@ -197,11 +196,11 @@ internal class TranscriptionStreamHandlerMeetingAxisTest :
                     )
                 }
                 every { fixture.client.connect(any(), any(), any(), any()) } answers {
-                    val respond = arg<(SonioxRealtimeTranscriptionEvent) -> Unit>(3)
+                    val respond = arg<(RealtimeTranscriptionEvent) -> Unit>(3)
                     val log = CopyOnWriteArrayList<Int>()
                     probe.streams += log
                     var received = 0L
-                    mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true).also { connection ->
+                    mockk<RealtimeTranscriptionConnection>(relaxed = true).also { connection ->
                         every { connection.sendAudio(any()) } answers {
                             val audio = firstArg<ByteArray>()
                             val seq = seqOf(audio)
@@ -214,7 +213,7 @@ internal class TranscriptionStreamHandlerMeetingAxisTest :
                             received += audio.size
                             log += seq
                             respond(
-                                SonioxRealtimeTranscriptionEvent.Tokens(
+                                RealtimeTranscriptionEvent.Tokens(
                                     listOf(
                                         TranscriptToken("f$seq", ms, ms + 100, true, null, null),
                                         TranscriptToken(
@@ -229,7 +228,7 @@ internal class TranscriptionStreamHandlerMeetingAxisTest :
                                 ),
                             )
                         }
-                        every { connection.finish() } answers { respond(SonioxRealtimeTranscriptionEvent.Finished) }
+                        every { connection.finish() } answers { respond(RealtimeTranscriptionEvent.Finished) }
                     }
                 }
             }

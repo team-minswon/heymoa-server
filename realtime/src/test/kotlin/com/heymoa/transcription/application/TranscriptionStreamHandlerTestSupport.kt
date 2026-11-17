@@ -8,15 +8,12 @@ import com.heymoa.transcription.application.dto.AttachedTranscriptionSession
 import com.heymoa.transcription.application.dto.CompleteResult
 import com.heymoa.transcription.application.dto.LeaseState
 import com.heymoa.transcription.application.dto.PersistTranscriptSegmentCommand
+import com.heymoa.transcription.application.dto.RealtimeTranscriptionEvent
 import com.heymoa.transcription.application.dto.ReconnectReport
 import com.heymoa.transcription.application.dto.TranscriptSegmentResult
 import com.heymoa.transcription.application.dto.TranscriptionStreamEvent
 import com.heymoa.transcription.domain.SessionAudioBuffer
 import com.heymoa.transcription.domain.TranscriptGap
-import com.heymoa.transcription.infra.ecs.EcsTaskMetadataClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionClient
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionConnection
-import com.heymoa.transcription.infra.soniox.SonioxRealtimeTranscriptionEvent
 import io.hypersistence.tsid.TSID
 import io.kotest.core.spec.style.DescribeSpec
 import io.mockk.Runs
@@ -56,10 +53,10 @@ internal class Fixture(
     val lifecycle: TranscriptionSessionLifecycleHandler,
     val handover: TranscriptionHandoverHandler,
     val persistence: PersistTranscriptSegmentHandler,
-    val client: SonioxRealtimeTranscriptionClient,
-    val connection: SonioxRealtimeTranscriptionConnection,
+    val client: RealtimeTranscriptionPort,
+    val connection: RealtimeTranscriptionConnection,
     val ingest: AudioIngestHandler,
-    val onProvider: io.mockk.CapturingSlot<(SonioxRealtimeTranscriptionEvent) -> Unit>,
+    val onProvider: io.mockk.CapturingSlot<(RealtimeTranscriptionEvent) -> Unit>,
     val puts: MutableList<SessionAudioBuffer.PendingObject>,
     val gaps: MutableList<TranscriptGap>,
 )
@@ -172,10 +169,10 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         val lifecycle = mockk<TranscriptionSessionLifecycleHandler>()
         val handover = mockk<TranscriptionHandoverHandler>()
         val persistence = mockk<PersistTranscriptSegmentHandler>()
-        val client = mockk<SonioxRealtimeTranscriptionClient>()
-        val connection = mockk<SonioxRealtimeTranscriptionConnection>(relaxed = true)
+        val client = mockk<RealtimeTranscriptionPort>()
+        val connection = mockk<RealtimeTranscriptionConnection>(relaxed = true)
         val ingest = mockk<AudioIngestHandler>()
-        val onProvider = slot<(SonioxRealtimeTranscriptionEvent) -> Unit>()
+        val onProvider = slot<(RealtimeTranscriptionEvent) -> Unit>()
         val puts = CopyOnWriteArrayList<SessionAudioBuffer.PendingObject>()
         val props =
             properties(
@@ -224,7 +221,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             true
         }
         every { client.connect(any(), any(), any(), capture(onProvider)) } returns connection
-        every { connection.finish() } answers { onProvider.captured(SonioxRealtimeTranscriptionEvent.Finished) }
+        every { connection.finish() } answers { onProvider.captured(RealtimeTranscriptionEvent.Finished) }
         every { persistence(any()) } answers {
             val command = firstArg<PersistTranscriptSegmentCommand>()
             TranscriptSegmentResult(
@@ -247,7 +244,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
             mockk<ApplicationEventPublisher>(relaxed = true),
             ingest,
             clock,
-            mockk<EcsTaskMetadataClient> { every { taskId } returns "task-1" },
+            mockk<TaskMetadataPort> { every { taskId } returns "task-1" },
             gapRepository,
             waits,
         )
