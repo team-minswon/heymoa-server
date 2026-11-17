@@ -1,6 +1,7 @@
 package com.heymoa.analysis.application
 
 import com.heymoa.analysis.application.dto.MeetingAgendaSummaryResult
+import com.heymoa.analysis.application.dto.MeetingAnalysisInputScope
 import com.heymoa.analysis.application.dto.MeetingAnalysisRelationsFailedEvent
 import com.heymoa.analysis.application.dto.MeetingItemEnrichmentResult
 import com.heymoa.analysis.application.dto.MeetingRelationsResult
@@ -9,6 +10,7 @@ import com.heymoa.analysis.application.exception.MeetingAnalysisRequestConflictE
 import com.heymoa.analysis.application.exception.MeetingAnalysisRequestNotFoundException
 import com.heymoa.analysis.domain.MeetingAnalysisConflictReason
 import com.heymoa.analysis.domain.MeetingAnalysisRejectReason
+import com.heymoa.analysis.domain.MeetingAnalysisRequest
 import com.heymoa.analysis.domain.MeetingAnalysisRequestKind
 import com.heymoa.analysis.domain.MeetingAnalysisStatus
 import com.heymoa.analysis.domain.MeetingRegionStatus
@@ -63,6 +65,36 @@ class ReceiveMeetingAnalysisCallbackService(
         val scope = source.match(request, command.receipt)
         val relations = command.results[MeetingAnalysisRegion.RELATIONS] as? MeetingRelationsResult
         val enrichment = command.results[MeetingAnalysisRegion.ITEM_ENRICHMENT] as? MeetingItemEnrichmentResult
+        rejectOutOfScope(requestId, command, scope, relations, enrichment)
+        request.bindExecution(command.receipt.runId, command.receipt.inputVersion)
+        if (request.rejectedAt != null) {
+            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.REJECTED)
+        }
+        val terminal = command.receipt.status == MeetingAnalysisStatus.TERMINAL
+        if (!storeCallbackIfGrown(request, command.callbackBody, terminal)) {
+            requests.save(request)
+            return
+        }
+        if (terminal && request.recordLateCallback(properties.requestTimeout, clock.instant())) {
+            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) }
+            lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
+        }
+        requests.save(request)
+        val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
+        val summaryNote = summary?.let { notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException() }
+        if (isLatestOfCurrentCycle(request)) refreshReview(request, relations, enrichment)
+        if (summary != null) applySummary(requestId, checkNotNull(summaryNote), summary)
+        changed(request.noteId)
+        reportProgress(request, command, terminal)
+    }
+
+    private fun rejectOutOfScope(
+        requestId: String,
+        command: ReceiveMeetingAnalysisCommand,
+        scope: MeetingAnalysisInputScope,
+        relations: MeetingRelationsResult?,
+        enrichment: MeetingItemEnrichmentResult?,
+    ) {
         val assigned = relations?.assignments.orEmpty().map { it.proposal } +
             enrichment?.assignments.orEmpty().map { it.proposal }
         val assignees = relations?.assignees.orEmpty() + enrichment?.assignees.orEmpty()
@@ -76,46 +108,49 @@ class ReceiveMeetingAnalysisCallbackService(
             MeetingAnalysisRejectReason.TARGET_OUT_OF_SCOPE to
                 (relations != null && !targetsInProject(scope.projectId, relations)),
         ) { AiResultInvalidException(requestId, rules = it) }
-        request.bindExecution(command.receipt.runId, command.receipt.inputVersion)
-        if (request.rejectedAt != null) {
-            throw MeetingAnalysisRequestConflictException(MeetingAnalysisConflictReason.REJECTED)
-        }
-        val terminal = command.receipt.status == MeetingAnalysisStatus.TERMINAL
+    }
+
+    private fun storeCallbackIfGrown(request: MeetingAnalysisRequest, body: String, terminal: Boolean): Boolean {
         val stored = request.callbackBody
         val settledAt = clock.instant().takeIf { terminal }
-        if (stored == null) {
-            request.storeCallback(command.callbackBody, settledAt)
-        } else if (grows(stored, command.callbackBody)) {
-            request.replaceCallback(command.callbackBody, settledAt)
-        } else {
-            requests.save(request)
-            return
+        when {
+            stored == null -> request.storeCallback(body, settledAt)
+            grows(stored, body) -> request.replaceCallback(body, settledAt)
+            else -> return false
         }
-        if (terminal && request.recordLateCallback(properties.requestTimeout, clock.instant())) {
-            afterCommit { metrics.lateCallback(AnalysisRequestMetrics.KIND_MEETING) }
-            lifecycle.lateCallback(requestId, request.noteId, request.expiredAt != null, request.createdAt)
-        }
-        requests.save(request)
-        val summary = command.results[MeetingAnalysisRegion.SUMMARY] as? MeetingAgendaSummaryResult
-        val summaryNote = summary?.let { notes.findByIdForUpdate(request.noteId) ?: throw NoteNotFoundException() }
+        return true
+    }
+
+    private fun isLatestOfCurrentCycle(request: MeetingAnalysisRequest): Boolean {
         val primary = requests.findLatestPrimaryByNoteId(request.noteId)
         val currentCycle = primary == null || request.isNotOlderThan(primary)
-        val latest = currentCycle && request.requestedRegions.any {
-            requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == requestId
+        return currentCycle && request.requestedRegions.any {
+            requests.findLatestByNoteIdRequesting(request.noteId, it)?.id == request.id
         }
-        if (latest) {
-            val fromRelations = relations?.assignments.orEmpty()
-            if (enrichment != null &&
-                requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)?.id ==
-                requestId
-            ) {
-                enrichReview(request.noteId, fromRelations, enrichment)
-            } else {
-                reviews.ensure(request.noteId, fromRelations)
-            }
+    }
+
+    private fun refreshReview(
+        request: MeetingAnalysisRequest,
+        relations: MeetingRelationsResult?,
+        enrichment: MeetingItemEnrichmentResult?,
+    ) {
+        val fromRelations = relations?.assignments.orEmpty()
+        if (enrichment != null &&
+            requests.findLatestByNoteIdRequesting(request.noteId, MeetingAnalysisRegion.ITEM_ENRICHMENT)?.id ==
+            request.id
+        ) {
+            enrichReview(request.noteId, fromRelations, enrichment)
+        } else {
+            reviews.ensure(request.noteId, fromRelations)
         }
-        if (summary != null) applySummary(requestId, checkNotNull(summaryNote), summary)
-        changed(request.noteId)
+    }
+
+    private fun reportProgress(
+        request: MeetingAnalysisRequest,
+        command: ReceiveMeetingAnalysisCommand,
+        terminal: Boolean,
+    ) {
+        val requestId = request.id
         val succeeded = command.receipt.regions.count { it.status == MeetingRegionStatus.SUCCEEDED }
         val failed = command.receipt.regions.count { it.status == MeetingRegionStatus.FAILED }
         val relationsFailed = command.receipt.regions.any {
