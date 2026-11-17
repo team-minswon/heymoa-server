@@ -192,13 +192,17 @@ class EndedMeetingQueryDaoImpl(
 
     override fun findSummaryCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
         if (noteIds.isEmpty()) return emptyList()
-        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.SUMMARY.name, true)
+        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.SUMMARY.name, includeInvalidated = true)
             .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
     }
 
     override fun findLinkCallbacks(noteIds: Collection<String>): List<RelationsCallback> {
         if (noteIds.isEmpty()) return emptyList()
-        return requests.findCallbacksByNoteIdIn(noteIds, MeetingAnalysisRegion.RELATIONS.name, true)
+        return requests.findCallbacksByNoteIdIn(
+            noteIds,
+            MeetingAnalysisRegion.RELATIONS.name,
+            includeInvalidated = true,
+        )
             .map { RelationsCallback(it.noteId, it.id, it.callbackBody) }
     }
 
