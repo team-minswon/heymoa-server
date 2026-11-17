@@ -30,7 +30,7 @@ class RecordExpiredAnalysisRequestsHandler(
             .groupBy({ it.noteId }, { it.id })
         val meeting = byNote.keys.sorted().sumOf { noteId ->
             withLogContext(LogContext.NOTE_ID to noteId) {
-                transactionTemplate.execute { expireNote(noteId, byNote.getValue(noteId), now) } ?: 0
+                transactionTemplate.execute { expireNote(noteId, byNote.getValue(noteId), now) }
             }
         }
         if (meeting > 0) {
