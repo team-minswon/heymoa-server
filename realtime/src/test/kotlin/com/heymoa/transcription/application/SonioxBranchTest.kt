@@ -120,8 +120,12 @@ class SonioxBranchTest :
 
             override fun onSent(chunkSeq: Int) = Unit
 
-            override fun onState(live: Boolean) {
-                states += live
+            override fun onLive() {
+                states += true
+            }
+
+            override fun onDegraded() {
+                states += false
             }
 
             override fun onGap(kind: TranscriptGap.Kind, fromMs: Long, toMs: Long) {
