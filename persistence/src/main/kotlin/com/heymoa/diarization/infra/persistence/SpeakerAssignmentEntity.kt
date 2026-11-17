@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 사람이 화자 라벨에 참석자를 붙인 것의 JPA 매핑이다. 규칙은 도메인 모델 [SpeakerAssignment] 이 갖는다. */
 @Entity
 @Table(name = "speaker_assignments")
 class SpeakerAssignmentEntity private constructor(
@@ -30,7 +29,6 @@ class SpeakerAssignmentEntity private constructor(
     var editedByUserId: String = ""
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(assignment: SpeakerAssignment) {
         participantId = assignment.participantId
         editedByUserId = assignment.editedByUserId

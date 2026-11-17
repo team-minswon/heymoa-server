@@ -52,8 +52,8 @@ class AssembleDiarizationJobServiceDeferTest :
             it("lease 를 놓고 집은 잡이 없는 것처럼 false 를 돌려준다") {
                 service() shouldBe false
 
-                verify { state.releaseLease("job-1", "owner-1") }
-                verify(exactly = 0) { state.finish(any(), any(), any()) }
+                verify { state.requeue("job-1", "owner-1") }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
             }
         }
     })

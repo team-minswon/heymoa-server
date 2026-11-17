@@ -8,6 +8,7 @@ import com.heymoa.common.presentation.api.response.AppResponse
 import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
+import com.heymoa.diarization.application.UnassignSegmentSpeakerService
 import com.heymoa.diarization.domain.SpeakerLabel
 import com.heymoa.diarization.presentation.api.dto.AssignSegmentSpeakerRequest
 import com.heymoa.diarization.presentation.api.dto.AssignSpeakerRequest
@@ -30,6 +31,7 @@ class InternalDiarizationAgentController(
     private val assignNoteSpeaker: AssignNoteSpeakerService,
     private val assignNoteSpeakers: AssignNoteSpeakersService,
     private val assignSegmentSpeaker: AssignSegmentSpeakerService,
+    private val unassignSegmentSpeaker: UnassignSegmentSpeakerService,
 ) {
     @ApprovedAgentWrite(AgentWriteOperation.SPEAKERS_ASSIGN, scope = AgentScopeTarget.NOTE, scopeVariable = "noteId")
     @PutMapping("/internal/v1/notes/{noteId}/speakers")
@@ -53,7 +55,6 @@ class InternalDiarizationAgentController(
     @PutMapping("/internal/v1/notes/{noteId}/speakers/{label}")
     fun assign(
         @PathVariable noteId: String,
-        // 공개 경로와 같은 제약입니다. 이유는 `SpeakerController.assign` 에 있습니다
         @PathVariable @Pattern(regexp = SpeakerLabel.PATTERN) label: String,
         @RequestParam approvalId: String,
         @RequestParam requestedBy: String,
@@ -63,9 +64,7 @@ class InternalDiarizationAgentController(
             userId = requestedBy,
             noteId = noteId,
             label = label,
-            targetParticipantId = request.participantId,
-            targetUserId = request.userId,
-            targetGuestId = request.guestId,
+            assignment = request.toAssignment(),
         )
         val response =
             AgentWriteResponse.of(SpeakerListResponse.from(diarization), AgentWriteTargetKind.SPEAKERS, noteId)
@@ -85,14 +84,12 @@ class InternalDiarizationAgentController(
         @RequestParam requestedBy: String,
         @RequestBody @Valid request: AssignSegmentSpeakerRequest,
     ): ResponseEntity<AppResponse<AgentWriteResponse<SegmentSpeakerResponse>>> {
-        val speaker = assignSegmentSpeaker(
-            userId = requestedBy,
-            noteId = noteId,
-            segmentId = segmentId,
-            targetParticipantId = request.participantId,
-            targetUserId = request.userId,
-            targetGuestId = request.guestId,
-        )
+        val target = request.toTarget()
+        val speaker = if (target == null) {
+            unassignSegmentSpeaker(requestedBy, noteId, segmentId)
+        } else {
+            assignSegmentSpeaker(requestedBy, noteId, segmentId, target)
+        }
         val response =
             AgentWriteResponse.of(SegmentSpeakerResponse.from(speaker), AgentWriteTargetKind.SEGMENT, segmentId)
         return ResponseEntity.ok(AppResponse.success(response))

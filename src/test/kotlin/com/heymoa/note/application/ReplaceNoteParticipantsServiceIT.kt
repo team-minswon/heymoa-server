@@ -7,6 +7,8 @@ import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.dto.CreateNoteGuestParticipantCommand
 import com.heymoa.note.application.dto.ReplaceNoteParticipantsCommand
 import com.heymoa.note.application.exception.NotWorkspaceMemberException
@@ -75,7 +77,7 @@ class ReplaceNoteParticipantsServiceIT(
 
         val jobId = requireNotNull(
             jobRepository.save(
-                DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
+                DiarizationJob.create(noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) },
             ).id,
         )
         val sessionId = requireNotNull(
@@ -98,9 +100,9 @@ class ReplaceNoteParticipantsServiceIT(
         participantRepository.saveAll(
             listOf(NoteParticipant.member(noteId, callerId), NoteParticipant.member(noteId, secondId)),
         )
-        assignNoteSpeaker(callerId, noteId, "A", targetUserId = callerId)
-        assignNoteSpeaker(callerId, noteId, "B", targetUserId = secondId)
-        assignNoteSpeaker(callerId, noteId, "C", targetUserId = null)
+        assignNoteSpeaker(callerId, noteId, "A", LabelAssignment.To(SpeakerTarget.User(callerId)))
+        assignNoteSpeaker(callerId, noteId, "B", LabelAssignment.To(SpeakerTarget.User(secondId)))
+        assignNoteSpeaker(callerId, noteId, "C", LabelAssignment.NotAnAttendee)
     }
 
     private fun speakers(): Map<String, NoteTranscript.Diarization.Speaker> =
@@ -223,7 +225,7 @@ class ReplaceNoteParticipantsServiceIT(
     fun `추가한 참여자를 곧바로 화자에 연결할 수 있다`() {
         replaceWith(callerId, secondId, thirdId)
 
-        assignNoteSpeaker(callerId, noteId, "C", targetUserId = thirdId)
+        assignNoteSpeaker(callerId, noteId, "C", LabelAssignment.To(SpeakerTarget.User(thirdId)))
 
         val speakers = speakers()
         assertThat(assignedUserOf("C")).isEqualTo(thirdId)

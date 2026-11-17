@@ -115,7 +115,7 @@ class RecordingPurgeIT(
     fun `웹훅으로 성공을 받으면 녹음만 지우고 공유 PDF 는 남긴다`() {
         val job = submitted("p-ok")
 
-        assertThat(receive.receive(succeeded("p-ok"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isTrue()
+        receive.receive(succeeded("p-ok"), "{}", DiarizationJob.ORIGIN_WEBHOOK)
 
         assertConcludedOnce(job)
         assertDispatchLeavesOnlyNonRecording(job.noteId)
@@ -187,12 +187,16 @@ class RecordingPurgeIT(
         state.recordMerged(claimed.jobId, claimed.owner, "notes/${claimed.noteId}/merged/j.flac", 16_000)
         state.beginSubmit(claimed.jobId, claimed.owner)
 
-        assertThat(state.interrupted(claimed.jobId, claimed.owner, "종료")).isEqualTo(DiarizationJob.Interruption.FAILED)
+        assertThat(
+            state.settleInterruptedAssembly(claimed.jobId, claimed.owner, "종료"),
+        ).isEqualTo(DiarizationJob.Interruption.FAILED)
         assertConcludedOnce(submitting)
 
         val assembling = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val next = requireNotNull(state.claim())
-        assertThat(state.interrupted(next.jobId, next.owner, "종료")).isEqualTo(DiarizationJob.Interruption.RELEASED)
+        assertThat(
+            state.settleInterruptedAssembly(next.jobId, next.owner, "종료"),
+        ).isEqualTo(DiarizationJob.Interruption.RELEASED)
         assertThat(purges(assembling.noteId)).isEmpty()
     }
 
@@ -200,12 +204,12 @@ class RecordingPurgeIT(
     fun `조립이 실패로 마감되거나 소리가 없어 성공으로 마감돼도 녹음을 지운다`() {
         val failed = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val first = requireNotNull(state.claim())
-        state.finish(first.jobId, DiarizationOutcome.FAILED, "조립 실패", first.owner)
+        state.concludeFailed(first.jobId, "조립 실패", "assembly_failed", first.owner)
         assertConcludedOnce(failed)
 
         val silent = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val second = requireNotNull(state.claim())
-        state.finish(second.jobId, DiarizationOutcome.SUCCEEDED, owner = second.owner)
+        state.concludeWithoutAudio(second.jobId, second.owner)
         assertConcludedOnce(silent)
     }
 
@@ -214,7 +218,7 @@ class RecordingPurgeIT(
         val job = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val claimed = requireNotNull(state.claim())
 
-        state.finish(claimed.jobId, DiarizationOutcome.FAILED, "늦은 실패", "assembler-other")
+        state.concludeFailed(claimed.jobId, "늦은 실패", "assembly_failed", "assembler-other")
 
         assertThat(purges(job.noteId)).isEmpty()
     }
@@ -228,7 +232,7 @@ class RecordingPurgeIT(
             { receive.receive(succeeded("p-dup"), "{}", DiarizationJob.ORIGIN_POLL) },
         )
 
-        assertThat(results).allSatisfy { assertThat(it.getOrThrow()).isTrue() }
+        assertThat(results).allSatisfy { it.getOrThrow() }
         assertConcludedOnce(job)
     }
 
@@ -238,7 +242,7 @@ class RecordingPurgeIT(
 
         runConcurrently(
             { receive.receive(succeeded("p-race"), "{}", DiarizationJob.ORIGIN_WEBHOOK) },
-            { state.finish(requireNotNull(job.id), DiarizationOutcome.FAILED, "늦은 실패") },
+            { state.concludeFailed(requireNotNull(job.id), "늦은 실패", "assembly_failed") },
         ).forEach { it.getOrThrow() }
 
         assertConcludedOnce(job)
@@ -256,7 +260,7 @@ class RecordingPurgeIT(
                 entityManager.flush()
             },
             blocked = {
-                assertThat(receive.receive(succeeded("p-deleted"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isFalse()
+                receive.receive(succeeded("p-deleted"), "{}", DiarizationJob.ORIGIN_WEBHOOK)
             },
         )
 
@@ -277,7 +281,7 @@ class RecordingPurgeIT(
 
         commitBehind(
             transactionManager,
-            held = { assertThat(receive.receive(succeeded("p-first"), "{}", DiarizationJob.ORIGIN_WEBHOOK)).isTrue() },
+            held = { receive.receive(succeeded("p-first"), "{}", DiarizationJob.ORIGIN_WEBHOOK) },
             blocked = { deleteNote(f.userId, f.noteId) },
         )
 

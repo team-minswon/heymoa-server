@@ -231,6 +231,14 @@ sequenceDiagram
 
 - **모델이 읽는 순간에야 싣는 컬렉션은 `Lazy` 로 받습니다.** 화자 분리 잡의 처리 대상 줄(`mappings`)은 수천 줄이라 잡을 읽을 때 싣지 않습니다. `DiarizationJob.restore` 가 컬렉션을 읽는 함수를 받아 처음 `mappingResult` 를 읽을 때 평가하고, 트랜잭션 안에서만 읽습니다. 엔티티의 `reflect` 는 `mappedAt` 이 바뀔 때만 컬렉션을 만집니다 — 안 바뀐 저장이 컬렉션을 읽거나 다시 쓰지 않습니다.
 - **집어서 바로 쓰는 갱신은 영속 모듈이 모델을 거쳐 반영합니다.** 화자 분리 잡의 `claimNext`(SKIP LOCKED)는 id 를 집은 뒤 엔티티를 모델로 옮겨 `startAssembling` 을 부르고 곧바로 `reflect` 합니다. 조건부 UPDATE(`recordMerged`·`recordSubmitted`)는 영속 모듈에 그대로 있습니다.
+- **화자 분리 잡은 모든 외부 작업 전에 단계를 먼저 씁니다.** 조립은 몇 분이라 배포마다 끊기므로 어디까지 갔는지가 행에 남아야 합니다. 단계는 `READY → ASSEMBLING → SUBMITTING → SUBMITTED → AWAITING_REVIEW` 이고, 조립·업체 실패와 소리 없는 회의도 `AWAITING_REVIEW` 로 끝납니다. `CONFIRMED` 는 서버 코드가 쓰지 않고 DB CHECK 와 시드만 씁니다.
+
+  | 조립 단계 | 여기서 죽으면 |
+  |---|---|
+  | lease 를 건다 | 만료 뒤 다시 집힙니다 |
+  | 조각 → FLAC → S3, `merged_s3_key` 기록 | 조립만 다시 합니다. 입력이 불변이라 결과가 같습니다 |
+  | 잡 행을 잠그고 `SUBMITTING` 으로 옮긴다 | 노트 삭제와 직렬화되는 자리입니다. 이 뒤의 종료 인터럽트·죽음은 다시 내지 않고 실패로 마감합니다 |
+  | 업체에 제출 → `provider_job_id` 기록 | 기록 전에 죽으면 업체 잡이 도는데 우리가 모릅니다. 워치독이 실패로 마감합니다 |
 - **일련 식별자(IDENTITY) 행의 `save` 는 새 행에만 알립니다.** 아웃박스 `save` 는 id 가 없으면 저장하고 `OutboxEventSaved` 를 발행하며, id 가 있으면(집은 행의 발행·실패 표시) 알리지 않습니다. 집은 행을 바꾸는 `PublishOutboxHandler` 는 모든 경로(발행·실패·미룸)에서 바꾼 뒤 `save` 합니다.
 
 **명시 저장에서 지켜야 하는 것**(노트부터)입니다.

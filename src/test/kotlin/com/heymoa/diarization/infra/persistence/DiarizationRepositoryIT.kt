@@ -54,7 +54,7 @@ class DiarizationRepositoryIT(
         val saved = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val id = requireNotNull(saved.id)
 
-        saved.awaitReview(DiarizationOutcome.FAILED, "업체 실패")
+        saved.conclude(DiarizationOutcome.FAILED, "업체 실패")
         assertThat(requireNotNull(jobs.findById(id)).stage).isEqualTo(DiarizationStage.READY)
 
         jobs.save(saved)

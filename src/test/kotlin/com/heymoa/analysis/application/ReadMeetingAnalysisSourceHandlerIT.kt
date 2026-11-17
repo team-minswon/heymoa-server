@@ -86,7 +86,7 @@ class ReadMeetingAnalysisSourceHandlerIT(
     @Test
     fun `실제 빈 대상과 출처 없는 과거 성공을 구분합니다`() {
         val legacy = fixtures.memberWithNote()
-        jobs.save(DiarizationJob.create(legacy.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        jobs.save(DiarizationJob.create(legacy.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val empty = fixtures.memberWithNote()
         jobs.save(DiarizationJob.create(empty.noteId).apply { completeMapping(emptyList(), Instant.now()) })
 

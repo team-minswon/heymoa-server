@@ -43,7 +43,7 @@ class AssembleDiarizationJobServiceFailureTest :
             val planFactory = mockk<MergePlanFactory>()
             every { properties.pyannote.enabled } returns true
             every { state.claim() } returns claimed
-            every { state.exists(any()) } returns true
+            every { state.isDeletedWithNote(any()) } returns false
             every { state.beginSubmit(any(), any()) } returns DiarizationJobStateHandler.SubmitStart.STARTED
             every { planFactory.of("note-1") } returns mockk<MergePlan> { every { expectedBytes } returns 320L }
             return AssembleDiarizationJobService(
@@ -69,8 +69,8 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.interrupted("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 // 종료 신호를 삼키면 드레이너가 멈추지 않는다
                 Thread.interrupted() shouldBe true
             }
@@ -81,8 +81,8 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe false
 
-                verify { state.interrupted("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -110,9 +110,9 @@ class AssembleDiarizationJobServiceFailureTest :
                 service() shouldBe false
 
                 verify(exactly = 1) { api.diarize(any()) }
-                verify { state.interrupted("job-1", "owner-1", any()) }
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
-                verify(exactly = 0) { state.releaseLease(any(), any()) }
+                verify { state.settleInterruptedAssembly("job-1", "owner-1", any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.requeue(any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -127,8 +127,8 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe true
 
-                verify { state.finish("job-1", DiarizationOutcome.FAILED, "읽기 실패", "owner-1") }
-                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
+                verify { state.concludeFailed("job-1", "읽기 실패", "assembly_failed", "owner-1") }
+                verify(exactly = 0) { state.settleInterruptedAssembly(any(), any(), any()) }
                 Thread.interrupted() shouldBe false
             }
         }
@@ -136,12 +136,12 @@ class AssembleDiarizationJobServiceFailureTest :
         describe("종료 신호로 끊긴 뒤 잡 상태를 못 남겨도") {
             it("배포마다 ERROR 를 내지 않고 다음 주기(lease 만료)에 다시 집히도록 둔다") {
                 val state = mockk<DiarizationJobStateHandler>(relaxed = true)
-                every { state.interrupted(any(), any(), any()) } throws IllegalStateException("커넥션 없음")
+                every { state.settleInterruptedAssembly(any(), any(), any()) } throws IllegalStateException("커넥션 없음")
                 val service = serviceFailingWith(state, InterruptedException())
 
                 service() shouldBe false
 
-                verify(exactly = 0) { state.finish(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 Thread.interrupted() shouldBe true
             }
         }
@@ -153,8 +153,8 @@ class AssembleDiarizationJobServiceFailureTest :
 
                 service() shouldBe true
 
-                verify { state.finish("job-1", DiarizationOutcome.FAILED, "boom", "owner-1") }
-                verify(exactly = 0) { state.interrupted(any(), any(), any()) }
+                verify { state.concludeFailed("job-1", "boom", "assembly_failed", "owner-1") }
+                verify(exactly = 0) { state.settleInterruptedAssembly(any(), any(), any()) }
             }
 
             it("업체 응답 본문이 담긴 예외는 스택 없이 예외 이름과 상태 코드만 로그에 남긴다") {

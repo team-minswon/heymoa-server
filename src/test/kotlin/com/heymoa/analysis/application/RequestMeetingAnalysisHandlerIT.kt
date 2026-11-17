@@ -410,7 +410,7 @@ class RequestMeetingAnalysisHandlerIT(
         drop: TranscriptAnalysisDropReason = TranscriptAnalysisDropReason.SCHEMA_INVALID,
     ): String {
         val f = endedMeeting()
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val session = requireNotNull(fixtures.session(f.noteId).id)
         for (sequence in 1L..3L) {
             val segment = segments.save(TranscriptSegment.create(session, f.noteId, sequence, "발화", 0, 1_000))
@@ -482,7 +482,7 @@ class RequestMeetingAnalysisHandlerIT(
     @Test
     fun `담당만 재시도하면 성공한 옛 요청 A 의 관계를 계속 조회한다`() {
         val f = endedMeeting()
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val primary = fixtures.meetingAnalysisV2(
             f.note,
             f.userId,
@@ -516,7 +516,7 @@ class RequestMeetingAnalysisHandlerIT(
 
     /** 요약은 성공하고 프로젝트 대비만 [code] 로 실패해 종결된 판 2 요청 A. */
     private fun summaryFirstWithFailedRelations(f: MemberWithNote, code: String) {
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val requestId = TSID.Factory.getTsid().toString()
         val body = """{"schemaVersion":2,"requestId":"$requestId","requestedRegions":["SUMMARY","RELATIONS"],""" +
             """"inputs":{"noteId":"${f.noteId}","projectId":"${f.projectId}","proposals":[],"utterances":[]}}"""
@@ -600,7 +600,7 @@ class RequestMeetingAnalysisHandlerIT(
     @Test
     fun `시작자가 떠난 노트의 요청 B 도 지금 멤버로 요청한다`() {
         val f = endedMeeting()
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         fixtures.meetingAnalysisV2(
             f.note,
             f.userId,

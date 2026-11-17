@@ -4,7 +4,6 @@ import com.heymoa.diarization.domain.DiarizationSegmentMapping
 import jakarta.persistence.Column
 import jakarta.persistence.Embeddable
 
-/** 화자 분리 잡의 처리 대상 한 줄(`diarization_segment_mappings`)의 JPA 매핑이다. 도메인의 같은 모양 값과 오간다. */
 @Embeddable
 data class DiarizationSegmentMappingEmbeddable(
     @Column(name = "segment_id", length = 13, nullable = false) val segmentId: String,

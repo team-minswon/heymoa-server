@@ -93,7 +93,7 @@ class ReadMeetingAnalysisFlowHandlerIT(
     fun `화자 분리가 실패해도 요약은 기다리지 않아 요청 전이다`() {
         val f = end(fixtures.memberWithNote())
 
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.FAILED, "업체 실패") })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.FAILED, "업체 실패") })
 
         assertThat(flow(f.noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
     }

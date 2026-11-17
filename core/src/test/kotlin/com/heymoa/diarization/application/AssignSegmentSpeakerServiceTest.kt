@@ -1,5 +1,6 @@
 package com.heymoa.diarization.application
 
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.NoteAccessHandler
 import com.heymoa.note.application.NoteParticipantJoinHandler
 import com.heymoa.shared.domain.ProjectView
@@ -30,18 +31,16 @@ class AssignSegmentSpeakerServiceTest :
         lateinit var segmentRepository: TranscriptSegmentRepository
         lateinit var assignmentRepository: SegmentSpeakerAssignmentRepository
         lateinit var service: AssignSegmentSpeakerService
+        lateinit var unassign: UnassignSegmentSpeakerService
 
         beforeEach {
             accessHandler = mockk(relaxed = true)
             joinHandler = mockk()
             segmentRepository = mockk()
             assignmentRepository = mockk(relaxed = true)
-            service = AssignSegmentSpeakerService(
-                accessHandler,
-                joinHandler,
-                segmentRepository,
-                assignmentRepository,
-            )
+            val lock = LockDiarizedSegmentHandler(accessHandler, segmentRepository)
+            service = AssignSegmentSpeakerService(lock, SpeakerTargetHandler(joinHandler), assignmentRepository)
+            unassign = UnassignSegmentSpeakerService(lock, assignmentRepository)
 
             val segment = mockk<TranscriptSegment>()
             every { segment.speakerLabel } returns "A"
@@ -55,7 +54,7 @@ class AssignSegmentSpeakerServiceTest :
 
         describe("참여자를 함께 넣을 수 있는 요청") {
             it("계정으로 가리키면 발화보다 노트를 먼저 잠근다") {
-                service(CALLER_ID, NOTE_ID, SEGMENT_ID, targetUserId = TARGET_ID)
+                service(CALLER_ID, NOTE_ID, SEGMENT_ID, SpeakerTarget.User(TARGET_ID))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -64,7 +63,7 @@ class AssignSegmentSpeakerServiceTest :
             }
 
             it("임시 참여자로 가리켜도 마찬가지다") {
-                service(CALLER_ID, NOTE_ID, SEGMENT_ID, targetGuestId = TARGET_ID)
+                service(CALLER_ID, NOTE_ID, SEGMENT_ID, SpeakerTarget.Guest(TARGET_ID))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -81,7 +80,7 @@ class AssignSegmentSpeakerServiceTest :
                 every { joinHandler.resolveExisting(CALLER_ID, NOTE_ID, PARTICIPANT_ID) } returns
                     PARTICIPANT_ID
 
-                service(CALLER_ID, NOTE_ID, SEGMENT_ID, targetParticipantId = PARTICIPANT_ID)
+                service(CALLER_ID, NOTE_ID, SEGMENT_ID, SpeakerTarget.Participant(PARTICIPANT_ID))
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)
@@ -90,7 +89,7 @@ class AssignSegmentSpeakerServiceTest :
             }
 
             it("개별 지정 해제도 마찬가지다") {
-                service(CALLER_ID, NOTE_ID, SEGMENT_ID)
+                unassign(CALLER_ID, NOTE_ID, SEGMENT_ID)
 
                 verifyOrder {
                     accessHandler.requireNoteProjectForUpdate(CALLER_ID, NOTE_ID)

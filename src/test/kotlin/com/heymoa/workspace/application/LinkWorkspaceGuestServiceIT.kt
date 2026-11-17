@@ -8,6 +8,8 @@ import com.heymoa.diarization.application.DiarizationViewHandler
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
 import com.heymoa.diarization.domain.DiarizationTurn
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.CreateNoteGuestParticipantService
 import com.heymoa.note.application.NoteParticipantHandler
 import com.heymoa.note.application.NoteParticipantRepository
@@ -78,7 +80,7 @@ class LinkWorkspaceGuestServiceIT(
         val noteId = requireNotNull(fixtures.note(admin.project, title).id)
         val jobId = requireNotNull(
             jobRepository.save(
-                DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
+                DiarizationJob.create(noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) },
             ).id,
         )
         val sessionId = requireNotNull(
@@ -157,7 +159,7 @@ class LinkWorkspaceGuestServiceIT(
         val noteId = mappedNote("회의")
         val (createdGuestId, participantId) = addGuestTo(noteId)
         guestId = createdGuestId
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = participantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(participantId)))
 
         link()
 
@@ -173,8 +175,8 @@ class LinkWorkspaceGuestServiceIT(
         guestId = createdGuestId
         val second = mappedNote("둘째 회의")
         val secondParticipantId = attachGuest(second, guestId)
-        assignNoteSpeaker(admin.userId, first, "A", targetParticipantId = firstParticipantId)
-        assignNoteSpeaker(admin.userId, second, "B", targetParticipantId = secondParticipantId)
+        assignNoteSpeaker(admin.userId, first, "A", LabelAssignment.To(SpeakerTarget.Participant(firstParticipantId)))
+        assignNoteSpeaker(admin.userId, second, "B", LabelAssignment.To(SpeakerTarget.Participant(secondParticipantId)))
 
         val result = link()
 
@@ -210,7 +212,7 @@ class LinkWorkspaceGuestServiceIT(
         val (createdGuestId, guestParticipantId) = addGuestTo(noteId)
         guestId = createdGuestId
         val accountParticipantId = addTargetTo(noteId)
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
 
         link()
 
@@ -235,8 +237,13 @@ class LinkWorkspaceGuestServiceIT(
         val (createdGuestId, guestParticipantId) = addGuestTo(noteId)
         guestId = createdGuestId
         val accountParticipantId = addTargetTo(noteId)
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = guestParticipantId)
-        assignNoteSpeaker(admin.userId, noteId, "A", targetParticipantId = accountParticipantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
+        assignNoteSpeaker(
+            admin.userId,
+            noteId,
+            "A",
+            LabelAssignment.To(SpeakerTarget.Participant(accountParticipantId)),
+        )
 
         val result = link()
 
@@ -258,8 +265,13 @@ class LinkWorkspaceGuestServiceIT(
         val (createdGuestId, guestParticipantId) = addGuestTo(noteId)
         guestId = createdGuestId
         val accountParticipantId = addTargetTo(noteId)
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = guestParticipantId)
-        assignNoteSpeaker(admin.userId, noteId, "A", targetParticipantId = accountParticipantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
+        assignNoteSpeaker(
+            admin.userId,
+            noteId,
+            "A",
+            LabelAssignment.To(SpeakerTarget.Participant(accountParticipantId)),
+        )
 
         link()
 
@@ -272,12 +284,12 @@ class LinkWorkspaceGuestServiceIT(
         val (createdGuestId, mergedParticipantId) = addGuestTo(merged)
         guestId = createdGuestId
         val mergedAccountId = addTargetTo(merged)
-        assignNoteSpeaker(admin.userId, merged, "B", targetParticipantId = mergedParticipantId)
-        assignNoteSpeaker(admin.userId, merged, "A", targetParticipantId = mergedAccountId)
+        assignNoteSpeaker(admin.userId, merged, "B", LabelAssignment.To(SpeakerTarget.Participant(mergedParticipantId)))
+        assignNoteSpeaker(admin.userId, merged, "A", LabelAssignment.To(SpeakerTarget.Participant(mergedAccountId)))
 
         val clean = mappedNote("멀쩡한 회의")
         val cleanParticipantId = attachGuest(clean, guestId)
-        assignNoteSpeaker(admin.userId, clean, "A", targetParticipantId = cleanParticipantId)
+        assignNoteSpeaker(admin.userId, clean, "A", LabelAssignment.To(SpeakerTarget.Participant(cleanParticipantId)))
 
         val result = link()
 
@@ -297,10 +309,10 @@ class LinkWorkspaceGuestServiceIT(
         val (createdGuestId, guestParticipantId) = addGuestTo(noteId)
         guestId = createdGuestId
         val accountParticipantId = addTargetTo(noteId)
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = guestParticipantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(guestParticipantId)))
         // 계정 기록에 발화 하나를 개별 지정해 둔다 — 이 기록이 곧 사라진다
         val segmentId = transcriptQueryDao.findAllByNoteId(noteId).first().segmentId
-        assignSegmentSpeaker(admin.userId, noteId, segmentId, accountParticipantId)
+        assignSegmentSpeaker(admin.userId, noteId, segmentId, SpeakerTarget.Participant(accountParticipantId))
 
         link()
 
@@ -315,7 +327,7 @@ class LinkWorkspaceGuestServiceIT(
         val noteId = mappedNote("회의")
         val (createdGuestId, participantId) = addGuestTo(noteId)
         guestId = createdGuestId
-        assignNoteSpeaker(admin.userId, noteId, "B", targetParticipantId = participantId)
+        assignNoteSpeaker(admin.userId, noteId, "B", LabelAssignment.To(SpeakerTarget.Participant(participantId)))
 
         val first = preview()
         val second = preview()

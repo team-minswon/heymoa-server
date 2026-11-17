@@ -5,10 +5,13 @@ import com.epages.restdocs.apispec.MockMvcRestDocumentationWrapper.resourceDetai
 import com.epages.restdocs.apispec.Schema
 import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
+import com.heymoa.diarization.application.UnassignSegmentSpeakerService
 import com.heymoa.diarization.application.dto.SegmentSpeaker
 import com.heymoa.diarization.application.exception.SegmentNotDiarizedException
 import com.heymoa.diarization.application.exception.SpeakerLabelNotFoundException
 import com.heymoa.diarization.application.exception.TranscriptSegmentNotFoundException
+import com.heymoa.diarization.domain.LabelAssignment
+import com.heymoa.diarization.domain.SpeakerTarget
 import com.heymoa.note.application.exception.ParticipantNotInNoteException
 import com.heymoa.support.docs.AbstractDocsTest
 import com.heymoa.support.docs.AppResponseDocumentation
@@ -43,6 +46,9 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @Autowired
     private lateinit var assignSegmentSpeakerService: AssignSegmentSpeakerService
 
+    @Autowired
+    private lateinit var unassignSegmentSpeakerService: UnassignSegmentSpeakerService
+
     /**
      * 라벨 지정과 같은 검증인데 **계약에는 안 실려 있었다.** 열쇠 셋 중 둘 이상을 보내면
      * 400 인데, 그 응답을 계약에서 확인할 방법이 없으면 클라이언트가 코드를 열어 봐야 한다.
@@ -67,7 +73,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 ),
             )
 
-        verify(exactly = 0) { assignSegmentSpeakerService(any(), any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { assignSegmentSpeakerService(any(), any(), any(), any()) }
     }
 
     @Test
@@ -78,8 +84,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 label = LABEL,
-                targetParticipantId = DocsFixtures.PARTICIPANT_ID,
-                targetUserId = null,
+                assignment = LabelAssignment.To(SpeakerTarget.Participant(DocsFixtures.PARTICIPANT_ID)),
             )
         } returns diarization()
 
@@ -111,8 +116,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 label = LABEL,
-                targetParticipantId = DocsFixtures.GUEST_PARTICIPANT_ID,
-                targetUserId = null,
+                assignment = LabelAssignment.To(SpeakerTarget.Participant(DocsFixtures.GUEST_PARTICIPANT_ID)),
             )
         } returns diarization(guest = true)
 
@@ -141,8 +145,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 label = LABEL,
-                targetParticipantId = null,
-                targetUserId = DocsFixtures.MEMBER_ID,
+                assignment = LabelAssignment.To(SpeakerTarget.User(DocsFixtures.MEMBER_ID)),
             )
         } returns diarization()
 
@@ -173,7 +176,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         // 서로 다른 사람을 가리키면 서버가 고를 근거가 없다. 골라 버리면 화면이 본 것과
         // 저장된 것이 조용히 달라지므로 서비스에 닿기 전에 막는다.
-        verify(exactly = 0) { assignNoteSpeakerService(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { assignNoteSpeakerService(any(), any(), any(), any()) }
     }
 
     @Test
@@ -185,8 +188,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 label = LABEL,
-                targetParticipantId = null,
-                targetUserId = null,
+                assignment = LabelAssignment.NotAnAttendee,
             )
         } returns diarization(assigned = false)
 
@@ -201,7 +203,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `없는 화자 라벨은 찾을 수 없다`() {
-        every { assignNoteSpeakerService(any(), any(), any(), any(), any()) } throws SpeakerLabelNotFoundException()
+        every { assignNoteSpeakerService(any(), any(), any(), any()) } throws SpeakerLabelNotFoundException()
 
         assign("""{"participantId":null}""")
             .andExpect(status().isNotFound)
@@ -218,7 +220,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `이 회의의 참석자가 아닌 사람은 연결할 수 없다`() {
         // 403 과 가르는 이유는 **사용자가 할 일이 다르기 때문**이다
-        every { assignNoteSpeakerService(any(), any(), any(), any(), any()) } throws ParticipantNotInNoteException()
+        every { assignNoteSpeakerService(any(), any(), any(), any()) } throws ParticipantNotInNoteException()
 
         assign("""{"participantId":"${DocsFixtures.GUEST_PARTICIPANT_ID}"}""")
             .andExpect(status().isUnprocessableContent)
@@ -241,7 +243,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 segmentId = DocsFixtures.SEGMENT_ID,
-                targetParticipantId = DocsFixtures.PARTICIPANT_ID,
+                target = SpeakerTarget.Participant(DocsFixtures.PARTICIPANT_ID),
             )
         } returns SegmentSpeaker(DocsFixtures.SEGMENT_ID, DocsFixtures.PARTICIPANT_ID)
 
@@ -272,11 +274,10 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
     @WithMockMember
     fun `개별 지정을 해제하면 다시 라벨을 따른다`() {
         every {
-            assignSegmentSpeakerService(
+            unassignSegmentSpeakerService(
                 userId = DocsFixtures.MEMBER_ID,
                 noteId = DocsFixtures.NOTE_ID,
                 segmentId = DocsFixtures.SEGMENT_ID,
-                targetParticipantId = null,
             )
         } returns SegmentSpeaker(DocsFixtures.SEGMENT_ID, null)
 

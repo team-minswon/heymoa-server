@@ -103,6 +103,7 @@ import com.heymoa.common.presentation.api.security.oauth2.OAuth2AuthenticationSu
 import com.heymoa.diarization.application.AssignNoteSpeakerService
 import com.heymoa.diarization.application.AssignNoteSpeakersService
 import com.heymoa.diarization.application.AssignSegmentSpeakerService
+import com.heymoa.diarization.application.UnassignSegmentSpeakerService
 import com.heymoa.diarization.presentation.api.PyannoteWebhookController
 import com.heymoa.eventstream.presentation.api.EventStreamRegistry
 import com.heymoa.feedback.application.CreateFeedbackService
@@ -287,6 +288,7 @@ import tools.jackson.databind.ObjectMapper
         AssignNoteSpeakerService::class,
         AssignNoteSpeakersService::class,
         AssignSegmentSpeakerService::class,
+        UnassignSegmentSpeakerService::class,
         AssigneeHandler::class,
         BatchPatchMeetingReviewItemsService::class,
         AddWorkspaceTermService::class,

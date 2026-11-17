@@ -10,10 +10,6 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory
 
 @Configuration
 class PyannoteApiConfig {
-    /**
-     * `HeymoaAiClientConfig` 의 HTTP/1.1 고정을 물려받지 않는다 — 그 문제는 **평문 상대**에
-     * 한정이고 pyannote 는 HTTPS 라 ALPN 으로 정상 협상한다.
-     */
     @Bean
     fun pyannoteApi(builder: RestClient.Builder, properties: DiarizationProperties): PyannoteApi {
         val restClient = builder

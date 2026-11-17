@@ -23,10 +23,6 @@ class S3MergedAudioStore(private val properties: TranscriptionProperties) : Merg
         S3Presigner.builder().region(Region.of(properties.audio.region)).build()
     }
 
-    /**
-     * 조건부 PUT 을 **안 쓴다.** 조각과 달리 합본은 재시도가 같은 키에 다시 쓰는 것이 정상이다 —
-     * 조립을 처음부터 다시 하는 것이 재개 경로이고, 입력이 불변이라 내용도 같다.
-     */
     override fun upload(key: String, file: Path): String {
         client.putObject({ it.bucket(properties.audio.bucket).key(key).contentType(FLAC_CONTENT_TYPE) }, file)
         log.info("합본 업로드 완료: key={}", key)

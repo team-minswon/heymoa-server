@@ -59,7 +59,7 @@ class MapSpeakersToSegmentsHandlerIT(
         turn("A", 0, 3_000)
         turn("B", 5_000, 9_000)
 
-        val mapped = handler.map(jobId, noteId)
+        val mapped = handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId))
 
         assertThat(mapped.mappedCount).isEqualTo(2)
         assertThat(mapped.segments).containsExactly(
@@ -77,7 +77,7 @@ class MapSpeakersToSegmentsHandlerIT(
         val orphan = segment(1, 0, 1_000)
         turn("A", 50_000, 60_000)
 
-        val mapped = handler.map(jobId, noteId)
+        val mapped = handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId))
 
         assertThat(mapped.mappedCount).isZero()
         assertThat(mapped.segments).containsExactly(DiarizationSegmentMapping(requireNotNull(orphan.id), null))
@@ -89,7 +89,7 @@ class MapSpeakersToSegmentsHandlerIT(
         prepare()
         val segment = segment(1, 0, 1_000)
 
-        val result = handler.map(jobId, noteId)
+        val result = handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId))
         assertThat(result.mappedCount).isZero()
         assertThat(result.segments).containsExactly(DiarizationSegmentMapping(requireNotNull(segment.id), null))
         assertThat(reload(segment).speakerLabel).isNull()
@@ -102,11 +102,11 @@ class MapSpeakersToSegmentsHandlerIT(
         prepare()
         val segment = segment(1, 0, 4_000)
         turn("A", 0, 4_000)
-        handler.map(jobId, noteId)
+        handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId))
 
         turn("B", 0, 4_000)
         turn("B", 0, 4_000)
-        handler.map(jobId, noteId)
+        handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId))
 
         assertThat(reload(segment).speakerLabel).isEqualTo("B")
     }
@@ -119,7 +119,7 @@ class MapSpeakersToSegmentsHandlerIT(
         val collapsed = segment(1, 401_100, 401_160)
         turn("D", 401_165, 401_645)
 
-        assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(1)
+        assertThat(handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId)).mappedCount).isEqualTo(1)
         assertThat(reload(collapsed).speakerLabel).isEqualTo("D")
     }
 
@@ -131,7 +131,7 @@ class MapSpeakersToSegmentsHandlerIT(
         segment(2, 1_200, 2_000)
         turn("A", 1_300, 1_400)
 
-        assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(1)
+        assertThat(handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId)).mappedCount).isEqualTo(1)
         assertThat(reload(collapsed).speakerLabel).isNull()
     }
 
@@ -143,7 +143,7 @@ class MapSpeakersToSegmentsHandlerIT(
         val last = segment(1, 1_000, 1_060)
         turn("A", 1_200, 1_400)
 
-        assertThat(handler.map(jobId, noteId).mappedCount).isEqualTo(1)
+        assertThat(handler.map(jobId, noteId, turnRepository.findAllByJobId(jobId)).mappedCount).isEqualTo(1)
         assertThat(reload(last).speakerLabel).isEqualTo("A")
     }
 

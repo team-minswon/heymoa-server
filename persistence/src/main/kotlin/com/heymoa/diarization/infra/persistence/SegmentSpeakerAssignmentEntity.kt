@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 사람이 발화 하나에만 참석자를 붙인 것의 JPA 매핑이다. 규칙은 도메인 모델 [SegmentSpeakerAssignment] 이 갖는다. */
 @Entity
 @Table(name = "segment_speaker_assignments")
 class SegmentSpeakerAssignmentEntity private constructor(
@@ -30,7 +29,6 @@ class SegmentSpeakerAssignmentEntity private constructor(
     var editedByUserId: String = ""
         protected set
 
-    /** 도메인 모델에서 바뀔 수 있는 값만 옮긴다. */
     fun reflect(assignment: SegmentSpeakerAssignment) {
         participantId = assignment.participantId
         editedByUserId = assignment.editedByUserId

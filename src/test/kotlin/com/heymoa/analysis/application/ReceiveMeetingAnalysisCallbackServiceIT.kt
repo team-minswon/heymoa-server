@@ -122,7 +122,7 @@ class ReceiveMeetingAnalysisCallbackServiceIT(
         val first = proposals[0]
         val second = proposals[1]
         val task = fixtures.task(f.projectId, "이어서 확인할 작업")
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED, null) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED, null) })
         jdbc.update("update notes set title = '' where id = ?", f.noteId)
         val a = id()
         val b = id()

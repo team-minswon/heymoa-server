@@ -73,7 +73,7 @@ class DiarizationMetricsTest :
             it("결과 태그로 센다") {
                 MeterCapture().use { capture ->
                     val failed = DiarizationJob.create("0000000000002").apply {
-                        awaitReview(DiarizationOutcome.FAILED, "업체 실패")
+                        conclude(DiarizationOutcome.FAILED, "업체 실패")
                     }
 
                     DiarizationMetrics().concluded(failed)
