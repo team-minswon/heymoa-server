@@ -14,14 +14,23 @@ class ProjectNoteDeletionCleanup(
 ) : NoteDeletionCleanup {
     override fun deleteReferences(noteId: String, projectId: String, requestedBy: String) {
         preservePeople(noteId)
-        val approved = entityManager.createNativeQuery(
-            "SELECT EXISTS (SELECT 1 FROM meeting_approvals WHERE note_id = :noteId)",
-            Boolean::class.java,
-        ).setParameter("noteId", noteId).singleResult == true
-        if (approved) {
-            update("DELETE FROM project_concept_summaries WHERE project_id = :projectId", "projectId", projectId)
-            update("DELETE FROM project_analysis_requests WHERE project_id = :projectId", "projectId", projectId)
-        }
+        if (isApproved(noteId)) dropProjectDerivations(projectId)
+        recordDeletionChangesAndBumpApprovalVersion(noteId, projectId)
+        clearSpeakerLabelAssignees(noteId)
+        detachMeetingReview(noteId)
+    }
+
+    private fun isApproved(noteId: String): Boolean = entityManager.createNativeQuery(
+        "SELECT EXISTS (SELECT 1 FROM meeting_approvals WHERE note_id = :noteId)",
+        Boolean::class.java,
+    ).setParameter("noteId", noteId).singleResult == true
+
+    private fun dropProjectDerivations(projectId: String) {
+        update("DELETE FROM project_concept_summaries WHERE project_id = :projectId", "projectId", projectId)
+        update("DELETE FROM project_analysis_requests WHERE project_id = :projectId", "projectId", projectId)
+    }
+
+    private fun recordDeletionChangesAndBumpApprovalVersion(noteId: String, projectId: String) {
         entityManager.createNativeQuery(
             """
             INSERT INTO project_knowledge_deletion_changes (project_id, item_id, approval_version, ended)
@@ -51,6 +60,9 @@ class ProjectNoteDeletionCleanup(
             projectId,
         )
         entityManager.refresh(entityManager.find(ProjectEntity::class.java, projectId))
+    }
+
+    private fun clearSpeakerLabelAssignees(noteId: String) {
         update(
             """
             UPDATE project_tasks SET assignee_type = NULL, assignee_id = NULL, assignee_label = NULL
@@ -67,6 +79,9 @@ class ProjectNoteDeletionCleanup(
             "noteId",
             noteId,
         )
+    }
+
+    private fun detachMeetingReview(noteId: String) {
         update(
             """
             DELETE FROM knowledge_relations WHERE approval_id IN (
