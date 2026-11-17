@@ -102,9 +102,7 @@ class TranscriptionStreamHandler(
             return
         }
         audioIngestHandler.retryPendingRows()
-        val wait = if (report.reason ==
-            ReconnectReason.SERVER_REATTACH
-        ) {
+        val wait = if (report.reason == ReconnectReason.SERVER_REATTACH) {
             Duration.ZERO
         } else {
             properties.audio.reconcileBeforeAttach
@@ -281,9 +279,7 @@ class TranscriptionStreamHandler(
                 return
             }
             providerSentThrough.remove(sessionId)
-            if (result ==
-                CompleteResult.COMPLETED
-            ) {
+            if (result == CompleteResult.COMPLETED) {
                 metrics.sessionCompleted(attachment.sessionElapsed(), attachment.traffic)
             }
             log.info(
@@ -300,17 +296,7 @@ class TranscriptionStreamHandler(
             attachment.emit(TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
             log.error("전사 세션 완료 상태 저장 실패: sessionId={}", sessionId, exception)
-            val interrupted = runCatching {
-                lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.epoch)
-            }
-                .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
-            if (interrupted.getOrDefault(false)) {
-                metrics.sessionInterrupted(
-                    TranscriptionSessionEndReason.INTERNAL_ERROR,
-                    attachment.sessionElapsed(),
-                    attachment.traffic,
-                )
-            }
+            interruptSession(attachment, TranscriptionSessionEndReason.INTERNAL_ERROR)
             attachment.emit(
                 TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
             )
@@ -423,7 +409,7 @@ class TranscriptionStreamHandler(
         val all = attachments.values.toList()
         val startedAt = System.nanoTime()
         log.info("전사 부착 옮기기 시작: attachmentCount={}", all.size)
-        val results = ConcurrentHashMap.newKeySet<Pair<Long, Long>>()
+        val results = ConcurrentHashMap.newKeySet<DrainTiming>()
         val deadline = startedAt + budget.toNanos()
         all.mapIndexed { index, attachment ->
             val spreadMs = waits.drainSpreadMs(index, all.size)
@@ -442,8 +428,8 @@ class TranscriptionStreamHandler(
             "전사 부착 옮기기 완료: attachmentCount={}, elapsedMs={}, flushElapsedMs={}, spreadElapsedMs={}, providerFinishElapsedMs={}",
             all.size,
             millisSince(startedAt),
-            results.maxOfOrNull { it.first },
-            results.maxOfOrNull { it.second },
+            results.maxOfOrNull { it.flushElapsedMs },
+            results.maxOfOrNull { it.spreadElapsedMs },
             all.mapNotNull { it.providerFinishMs }.maxOrNull(),
         )
     }
@@ -453,7 +439,7 @@ class TranscriptionStreamHandler(
         spreadMs: Long = 0,
         endpointWait: Duration = Duration.ZERO,
         stopAt: Long = System.nanoTime(),
-    ): Pair<Long, Long>? {
+    ): DrainTiming? {
         if (!attachment.claim()) return null
         if (!endpointWait.isZero && !attachment.takingOver) {
             val sender = HandoverSender(attachment, handoverHandler, metrics, waits)
@@ -467,8 +453,7 @@ class TranscriptionStreamHandler(
         attachment.durable?.finish(waits.flush)
         audioIngestHandler.retryPendingRows()
         val flushedMs = millisSince(flushStartedAt)
-        val event = reattach()
-        attachment.emit(event)
+        attachment.emit(reattach())
         log.info(
             "전사 부착 넘기기 완료: sessionId={}, epoch={}, ackedThroughSeq={}, flushElapsedMs={}, spreadElapsedMs={}, " +
                 "atEndpoint={}, endpointWaitElapsedMs={}",
@@ -487,7 +472,7 @@ class TranscriptionStreamHandler(
         attachment.utterances.flushPending()
         attachment.sink.close()
         ended(attachment, EndCause.DRAIN)
-        return flushedMs to spreadMs
+        return DrainTiming(flushedMs, spreadMs)
     }
 
     private fun handOver(
@@ -495,7 +480,7 @@ class TranscriptionStreamHandler(
         sender: HandoverSender,
         spreadMs: Long,
         stopAt: Long,
-    ): Pair<Long, Long> {
+    ): DrainTiming {
         attachment.startHandover(sender)
         attachment.draining = true
         val flushStartedAt = System.nanoTime()
@@ -518,7 +503,7 @@ class TranscriptionStreamHandler(
         attachment.utterances.flushPending()
         attachment.sink.close()
         ended(attachment, EndCause.DRAIN)
-        return flushedMs to spreadMs
+        return DrainTiming(flushedMs, spreadMs)
     }
 
     private fun logLeaseFailure(attachment: TranscriptionAttachment, exception: Exception) = log.warn(
@@ -687,13 +672,17 @@ class TranscriptionStreamHandler(
             code,
             detail,
         )
+        interruptSession(attachment, reason)
+        attachment.emit(TranscriptionStreamEvent.Error(code, message))
+        ended(attachment, EndCause.PROTOCOL_ERROR)
+    }
+
+    private fun interruptSession(attachment: TranscriptionAttachment, reason: TranscriptionSessionEndReason) {
         val interrupted = runCatching { lifecycleHandler.interrupt(attachment.sessionId, reason, attachment.epoch) }
             .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", attachment.sessionId, it) }
         if (interrupted.getOrDefault(false)) {
             metrics.sessionInterrupted(reason, attachment.sessionElapsed(), attachment.traffic)
         }
-        attachment.emit(TranscriptionStreamEvent.Error(code, message))
-        ended(attachment, EndCause.PROTOCOL_ERROR)
     }
 
     private fun seal(attachment: TranscriptionAttachment, finalChunkSeq: Int?, caller: String, cause: SealCause) {
@@ -723,6 +712,8 @@ class TranscriptionStreamHandler(
             )
         }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
     }
+
+    private data class DrainTiming(val flushElapsedMs: Long, val spreadElapsedMs: Long)
 
     private enum class EndCause {
         DETACH,
