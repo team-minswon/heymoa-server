@@ -55,7 +55,6 @@ class InternalDiarizationAgentController(
     @PutMapping("/internal/v1/notes/{noteId}/speakers/{label}")
     fun assign(
         @PathVariable noteId: String,
-        // 공개 경로와 같은 제약입니다. 이유는 `SpeakerController.assign` 에 있습니다
         @PathVariable @Pattern(regexp = SpeakerLabel.PATTERN) label: String,
         @RequestParam approvalId: String,
         @RequestParam requestedBy: String,

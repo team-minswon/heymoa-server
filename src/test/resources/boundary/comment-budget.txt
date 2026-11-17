@@ -2,6 +2,31 @@
 # 정리한 도메인: <소스 루트 기준 파일> <주석 줄 수> <사유: 외부|계약|라이선스>   (목록에 없는 파일은 0줄)
 # 정리 전 도메인: domain:<이름> <주석 줄 수 상한>
 # 이슈 번호가 든 주석 줄: issue-refs <전체 상한>
+com/heymoa/diarization/application/AssembleDiarizationJobService.kt 2 외부
+com/heymoa/diarization/application/AssemblyFailure.kt 1 외부
+com/heymoa/diarization/application/DiarizationJobRepository.kt 1 계약
+com/heymoa/diarization/application/DiarizationJobStateHandler.kt 1 외부
+com/heymoa/diarization/application/DiarizationMetrics.kt 1 외부
+com/heymoa/diarization/application/MergedAudioAssembler.kt 2 외부
+com/heymoa/diarization/application/MergedAudioEncoder.kt 1 계약
+com/heymoa/diarization/application/MergedAudioStore.kt 1 계약
+com/heymoa/diarization/application/RecoverStaleDiarizationJobsService.kt 1 외부
+com/heymoa/diarization/application/UnassignSegmentSpeakerService.kt 1 외부
+com/heymoa/diarization/application/dto/DiarizationProviderDto.kt 3 외부
+com/heymoa/diarization/domain/DiarizationJob.kt 2 외부
+com/heymoa/diarization/domain/MergePlan.kt 1 외부
+com/heymoa/diarization/domain/SpeakerLabel.kt 1 외부
+com/heymoa/diarization/domain/SpeakerOverlap.kt 1 외부
+com/heymoa/diarization/infra/ffmpeg/FlacEncoder.kt 3 외부
+com/heymoa/diarization/infra/persistence/DiarizationJpaRepositories.kt 1 외부
+com/heymoa/diarization/infra/persistence/DiarizationRepositoryImpls.kt 1 외부
+com/heymoa/diarization/infra/persistence/SegmentSpeakerAssignmentRepositoryImpl.kt 1 외부
+com/heymoa/diarization/infra/pyannote/PyannoteApi.kt 1 외부
+com/heymoa/diarization/infra/pyannote/PyannoteWebhookVerifier.kt 4 외부
+com/heymoa/diarization/presentation/api/PyannoteWebhookController.kt 2 외부
+com/heymoa/diarization/presentation/api/dto/AssignSegmentSpeakerRequest.kt 1 계약
+com/heymoa/diarization/presentation/api/dto/AssignSpeakerRequest.kt 1 계약
+com/heymoa/diarization/presentation/api/dto/AssignSpeakersRequest.kt 1 계약
 domain:agentchat 1908
 domain:agentcontext 69
 domain:agentdelegation 1070
@@ -9,7 +34,6 @@ domain:analysis 1017
 domain:auth 233
 domain:billing 1768
 domain:common 607
-domain:diarization 1229
 domain:eventstream 102
 domain:feedback 114
 domain:integration 126
@@ -23,4 +47,4 @@ domain:shared 996
 domain:transcription 2097
 domain:user 128
 domain:workspace 875
-issue-refs 983
+issue-refs 895

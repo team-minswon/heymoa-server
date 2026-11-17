@@ -13,15 +13,6 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 
-/**
- * 업체 결과를 받아 turn 으로 남긴다 (APP-419). webhook 과 워치독이 **같은 문으로** 들어온다.
- *
- * **`provider_job_id` 가 멱등 키다.** 결과가 두 번 와도 turn 이 안 늘고, 그 사이에 사람이
- * 고친 화자 이름도 안 건드린다.
- *
- * **Service 가 아니라 Handler 다.** 들어오는 문이 둘이고 그중 하나가 워치독(Service)이라,
- * Service 로 두면 `Service → Service` 직접 호출이 된다 (rule `architecture`). 둘이 같이 부른다.
- */
 @Component
 class ReceiveDiarizationResultHandler(
     private val jobRepository: DiarizationJobRepository,
@@ -38,7 +29,6 @@ class ReceiveDiarizationResultHandler(
     @Transactional
     fun receive(result: DiarizationApiResult, raw: String, origin: String) {
         val job = lockNoteThenJob(result.jobId) ?: run {
-            // 우리가 모르는 잡이다. 200 으로 답해 재전송을 멈춘다 — 재시도해도 결과가 같다
             log.warn("화자 분리 결과 무시: providerJobId={}, reason=unknown_job", result.jobId)
             return
         }
@@ -51,13 +41,11 @@ class ReceiveDiarizationResultHandler(
             ?.let { jobRepository.findByProviderJobIdForUpdate(providerJobId) }
 
     private fun apply(job: DiarizationJob, result: DiarizationApiResult, raw: String, origin: String) {
-        // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
         if (job.isConcluded()) {
             log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)
             return
         }
         if (!result.isTerminal()) return
-        // 상태만 받은 응답은 실제 빈 결과의 증거가 아닙니다. 워치독이 결과를 다시 조회합니다.
         val turns = result.output?.diarization
         if (result.succeeded() && turns == null) return
 
@@ -88,7 +76,6 @@ class ReceiveDiarizationResultHandler(
         var ignoredTurns = 0
         val saved = turnRepository.saveAll(
             turns.mapNotNull { turn ->
-                // 업체가 합본 밖을 가리키면 그 turn 만 버린다. 하나 때문에 회의를 잃지 않는다
                 runCatching {
                     DiarizationTurn.create(
                         diarizationJobId = requireNotNull(job.id),
@@ -102,7 +89,6 @@ class ReceiveDiarizationResultHandler(
                 }.onFailure { ignoredTurns++ }.getOrNull()
             },
         )
-        // turn 마다 남기면 업체가 어긋난 결과를 줄 때 줄이 turn 수만큼 는다. 개수만 한 줄로 남긴다
         if (ignoredTurns > 0) log.warn("합본 밖을 가리키는 turn 무시: jobId={}, count={}", job.id, ignoredTurns)
         val mapped = mapSpeakers.map(requireNotNull(job.id), job.noteId, saved)
         concludeJob.complete(job, mapped.segments, clock.instant())
@@ -115,6 +101,5 @@ class ReceiveDiarizationResultHandler(
         )
     }
 
-    /** 업체는 초 단위 실수로 준다. */
     private fun toSamples(seconds: Double): Long = (seconds * CaptureContract.SAMPLE_RATE).toLong()
 }

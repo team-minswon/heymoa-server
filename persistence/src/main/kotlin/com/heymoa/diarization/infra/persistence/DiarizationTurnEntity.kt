@@ -8,7 +8,6 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 
-/** 화자 분리 turn 의 JPA 매핑이다. 한 번 넣으면 바뀌지 않아 `from`·`toDomain()` 만 갖는다. */
 @Entity
 @Table(name = "diarization_turns")
 class DiarizationTurnEntity private constructor(

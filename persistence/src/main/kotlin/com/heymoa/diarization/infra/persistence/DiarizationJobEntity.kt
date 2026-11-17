@@ -18,12 +18,6 @@ import org.hibernate.annotations.JdbcTypeCode
 import org.hibernate.type.SqlTypes
 import java.time.Instant
 
-/**
- * 화자 분리 잡의 JPA 매핑이다. 규칙은 도메인 모델 [DiarizationJob] 이 갖고, 여기는 열과 id 부여만 안다.
- *
- * 임대(lease)·합본·제출 기록은 조건부 UPDATE(`DiarizationJobJpaRepository.recordMerged`·`recordSubmitted`)와
- * `SKIP LOCKED` 집기가 영속 모듈 안에서 직접 쓴다. 모델은 그 갱신을 모르는 스냅샷이다.
- */
 @Entity
 @Table(name = "diarization_jobs")
 class DiarizationJobEntity private constructor(
@@ -100,10 +94,6 @@ class DiarizationJobEntity private constructor(
     @CollectionTable(name = "diarization_segment_mappings", joinColumns = [JoinColumn(name = "job_id")])
     protected val mappings: MutableList<DiarizationSegmentMappingEmbeddable> = mutableListOf()
 
-    /**
-     * 도메인 모델에서 바뀔 수 있는 값을 옮긴다. 매핑 줄은 처리 완료·재대기와 함께만 바뀌므로(`mappedAt` 이 바뀔 때) 그때만 만진다 —
-     * 안 바뀐 저장이 지연 로딩 컬렉션을 읽거나 수천 줄을 다시 쓰지 않게 한다 (APP-744).
-     */
     fun reflect(job: DiarizationJob) {
         val mappingChanged = job.mappedAt != mappedAt
         stage = job.stage
@@ -144,7 +134,6 @@ class DiarizationJobEntity private constructor(
         rawResult = rawResult,
         rawResultOrigin = rawResultOrigin,
         rawResultAt = rawResultAt,
-        // 컬렉션을 지금 읽지 않는다. 모델이 처음 읽을 때(트랜잭션 안) 한 문장으로 싣는다
         mappings = { mappings.map { it.toDomain() } },
         createdAt = createdAt,
         updatedAt = updatedAt,

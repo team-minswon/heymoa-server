@@ -93,7 +93,7 @@ class CommentBudgetTest :
     })
 
 /** 정리를 마친 도메인입니다. 도메인 정리를 마치면 `domain:` 줄을 지우고 여기에 더합니다. */
-private val CLEANED = setOf<String>()
+private val CLEANED = setOf("diarization")
 private val ISSUE_REF = Regex("(APP|PRO)-\\d+")
 
 private data class FileCount(val path: String, val comments: Int, val issueRefs: Int) {
