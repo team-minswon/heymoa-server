@@ -1,0 +1,26 @@
+# 주석 예산 — CommentBudgetTest 가 읽습니다. 줄이기만 하고 늘리지 않습니다.
+# 정리한 도메인: <소스 루트 기준 파일> <주석 줄 수> <사유: 외부|계약|라이선스>   (목록에 없는 파일은 0줄)
+# 정리 전 도메인: domain:<이름> <주석 줄 수 상한>
+# 이슈 번호가 든 주석 줄: issue-refs <전체 상한>
+domain:agentchat 1908
+domain:agentcontext 69
+domain:agentdelegation 1070
+domain:analysis 1017
+domain:auth 233
+domain:billing 1768
+domain:common 607
+domain:diarization 1229
+domain:eventstream 102
+domain:feedback 114
+domain:integration 126
+domain:note 1317
+domain:notification 311
+domain:onboardingmail 71
+domain:outbox 266
+domain:project 542
+domain:proposal 217
+domain:shared 996
+domain:transcription 2097
+domain:user 128
+domain:workspace 875
+issue-refs 983
