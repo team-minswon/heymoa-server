@@ -94,7 +94,7 @@ class FailStaleAgentChatTurnsService(
                     StaleTurns.isUnreadTimeout(turn.status, lastSeenByTurn[turnId], turn.updatedAt, threshold) ||
                         livenessExpired(turn, heartbeat(), now)
                     ) &&
-                timeOut(turn, unread = true)
+                timeOutUnread(turn)
             ) {
                 log.warn("워치독 턴 정산 완료: turnId={}, reason=stream_unread, exception={}", turnId, e.javaClass.simpleName)
                 return true
@@ -108,9 +108,9 @@ class FailStaleAgentChatTurnsService(
         }
         val staleness = StaleTurns.stalenessOf(turn.status, tail, turn.updatedAt, threshold)
         staleness.lastSeen?.let { lastSeenByTurn[turnId] = it }
-        if (staleness.stale) return timeOut(turn, unread = false)
+        if (staleness.stale) return timeOutStalled(turn, AgentChatTurnMetrics.REASON_NO_PROGRESS)
         return livenessExpired(turn, heartbeat(), now) &&
-            timeOut(turn, unread = false, reason = AgentChatTurnMetrics.REASON_NO_HEARTBEAT)
+            timeOutStalled(turn, AgentChatTurnMetrics.REASON_NO_HEARTBEAT)
     }
 
     private fun livenessExpired(turn: AgentChatTurn, read: Result<String?>?, now: Instant): Boolean {
@@ -128,25 +128,19 @@ class FailStaleAgentChatTurnsService(
         return baseline.isBefore(now.minus(properties.livenessWindow))
     }
 
-    private fun timeOut(
-        turn: AgentChatTurn,
-        unread: Boolean,
-        reason: String = if (unread) {
-            AgentChatTurnMetrics.REASON_STREAM_UNREAD
-        } else {
-            AgentChatTurnMetrics.REASON_NO_PROGRESS
-        },
-    ): Boolean {
+    private fun timeOutUnread(turn: AgentChatTurn): Boolean {
         val turnId = requireNotNull(turn.id)
-        val forced = Forced.Failed(TurnFailureCode.TURN_TIMEOUT, TimeoutGuard(turn.updatedAt, turn.heartbeatToken))
-        val settled = if (unread) {
-            settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, Settler.WATCHDOG, forced)
-        } else {
-            settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG, forced)
+        if (!settleAgentChatTurnHandler.settleUnread(turn.chatId, turnId, Settler.WATCHDOG, timeoutOf(turn))) {
+            return false
         }
-        if (!settled) return false
+        turnMetrics.watchdogTimedOut(AgentChatTurnMetrics.REASON_STREAM_UNREAD)
+        return true
+    }
+
+    private fun timeOutStalled(turn: AgentChatTurn, reason: String): Boolean {
+        val turnId = requireNotNull(turn.id)
+        if (!settleAgentChatTurnHandler.settle(turn.chatId, turnId, Settler.WATCHDOG, timeoutOf(turn))) return false
         turnMetrics.watchdogTimedOut(reason)
-        if (unread) return true
         runCatching { writer.markCancelled(turnId) }
             .onFailure {
                 log.warn(
@@ -157,6 +151,9 @@ class FailStaleAgentChatTurnsService(
             }
         return true
     }
+
+    private fun timeoutOf(turn: AgentChatTurn) =
+        Forced.Failed(TurnFailureCode.TURN_TIMEOUT, TimeoutGuard(turn.updatedAt, turn.heartbeatToken))
 
     companion object {
         val STALE_WINDOW: Duration = Duration.ofMinutes(5)
