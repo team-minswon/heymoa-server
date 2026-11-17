@@ -16,6 +16,7 @@ class AutoEndPausedMeetingScheduler(private val autoEnd: AutoEndPausedMeetingSer
     fun run() {
         runCatching { autoEnd() }
             .onSuccess { lastFailure = null }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("회의 자동 종료 틱 실패: exception={}", type)

@@ -31,6 +31,7 @@ class TranscriptAnalysisRunWatchdogScheduler(
                 failureAlerted = false
                 if (count > 0) log.info("버려진 전사 분석 run 정리 완료: count={}", count)
             }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 val now = clock.instant()

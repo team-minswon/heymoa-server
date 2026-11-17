@@ -7,6 +7,7 @@ import com.heymoa.note.application.dto.NoteResultMailAudience
 import com.heymoa.note.application.dto.SendNoteResultMailCommand
 import com.heymoa.note.domain.NoteOutboxEvent
 import com.heymoa.outbox.application.OutboxMessage
+import com.heymoa.shared.application.email.EmailRejectedException
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
@@ -101,6 +102,20 @@ class NoteResultMailConsumerIT(
             assertThat(meters.counter("mail.send", "kind", "NOTE_RESULT", "outcome", "sent")).isEqualTo(1.0)
             assertThat(meters.counter("mail.send", "kind", "NOTE_RESULT", "outcome", "failed")).isEqualTo(1.0)
         }
+    }
+
+    @Test
+    fun `받는 주소 탓으로 SES 가 거절한 수신자는 실패로 세고 봉투를 다시 던지지 않는다`() {
+        val mailId = queued(recipientCount = 2)
+        recordingSender.failNextSend(EmailRejectedException("BadRequest", true, 400, "req-1"))
+
+        MeterCapture().use { meters ->
+            consumer.consume(envelope(mailId))
+
+            assertThat(meters.counter("mail.send", "kind", "NOTE_RESULT", "outcome", "failed")).isEqualTo(1.0)
+        }
+        assertThat(recordingSender.sent).hasSize(1)
+        assertThat(sentAtCount(mailId)).isEqualTo(1)
     }
 
     @Test

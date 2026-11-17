@@ -47,6 +47,7 @@ class BillingTickScheduler(
         runCatching { runBillingTickService() }
             .onSuccess { lastExecuteFailure = null }
             .also { metrics.tick(BillingMetrics.TICK_EXECUTE, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastExecuteFailure) log.warn("결제 실행 tick 실패: exception={}", type)
@@ -60,6 +61,7 @@ class BillingTickScheduler(
             executeScheduler.execute {
                 wakePending.set(false)
                 runCatching { runBillingTickService() }
+                    .onFailure { if (it is Error) throw it }
                     .onFailure { log.warn("결제 실행 깨우기 실패: exception={}", it.javaClass.simpleName) }
             }
         } catch (e: RuntimeException) {
@@ -73,6 +75,7 @@ class BillingTickScheduler(
         runCatching { recoverBillingTickService() }
             .onSuccess { lastRecoverFailure = null }
             .also { metrics.tick(BillingMetrics.TICK_RECOVER, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastRecoverFailure) log.warn("결제 복구 tick 실패: exception={}", type)
@@ -85,6 +88,7 @@ class BillingTickScheduler(
         runCatching { runBillingWatchTickService() }
             .onSuccess { lastWatchFailure = null }
             .also { metrics.tick(BillingMetrics.TICK_WATCH, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastWatchFailure) log.warn("결제 감시 tick 실패: exception={}", type)
@@ -97,6 +101,7 @@ class BillingTickScheduler(
         runCatching { runBillingRenewalTickService() }
             .onSuccess { lastRenewFailure = null }
             .also { metrics.tick(BillingMetrics.TICK_RENEW, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastRenewFailure) log.warn("결제 갱신 tick 실패: exception={}", type)

@@ -25,6 +25,7 @@ class AnalysisRequestExpiryScheduler(
     fun run() {
         runCatching { expiry.record(clock.instant()) }
             .onSuccess { lastFailure = null }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("분석 요청 만료 기록 실패: exception={}", type)
@@ -32,6 +33,7 @@ class AnalysisRequestExpiryScheduler(
             }
         runCatching { unrequested.sweep(clock.instant()) }
             .onSuccess { lastSweepFailure = null }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastSweepFailure) log.warn("요청 없는 종료 회의 점검 실패: exception={}", type)

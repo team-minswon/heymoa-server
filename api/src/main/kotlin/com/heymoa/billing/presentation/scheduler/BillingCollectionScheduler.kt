@@ -28,6 +28,7 @@ class BillingCollectionScheduler(
     fun collect() {
         runCatching { collectTransactionsService() }
             .also { metrics.tick(BillingMetrics.TICK_COLLECT, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure { log.warn("거래 수집 실패: exception={}", it.javaClass.simpleName) }
     }
 
@@ -36,6 +37,7 @@ class BillingCollectionScheduler(
         runCatching { runTransactionCollectionTickService() }
             .onSuccess { lastFailure = null }
             .also { metrics.tick(BillingMetrics.TICK_APPLY, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
             .onFailure {
                 val type = it.javaClass.simpleName
                 if (type != lastFailure) log.warn("거래 수집 tick 실패: exception={}", type)

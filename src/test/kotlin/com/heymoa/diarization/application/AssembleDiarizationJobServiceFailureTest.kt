@@ -6,6 +6,7 @@ import com.heymoa.diarization.infra.pyannote.PyannoteApi
 import com.heymoa.shared.infra.DiarizationProperties
 import com.heymoa.support.log.StackLogCapture
 import com.heymoa.transcription.application.AudioIngestHandler
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.every
@@ -114,6 +115,18 @@ class AssembleDiarizationJobServiceFailureTest :
                 verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
                 verify(exactly = 0) { state.requeue(any(), any()) }
                 Thread.interrupted() shouldBe true
+            }
+        }
+
+        describe("JVM Error 가 나면") {
+            it("영구 실패로 닫지 않고 다시 던져 lease 만료 뒤 다시 집히게 둔다") {
+                val state = mockk<DiarizationJobStateHandler>(relaxed = true)
+                val service = serviceFailingWith(state, OutOfMemoryError("Java heap space"))
+
+                shouldThrow<OutOfMemoryError> { service() }
+
+                verify(exactly = 0) { state.concludeFailed(any(), any(), any(), any()) }
+                verify(exactly = 0) { state.settleInterruptedAssembly(any(), any(), any()) }
             }
         }
 

@@ -51,7 +51,9 @@ class OAuth2AuthenticationSuccessHandler(
                 cause.javaClass.simpleName,
                 (cause as? SQLException)?.sqlState,
             )
-            throw e
+            if (!response.isCommitted) {
+                redirectStrategy.sendRedirect(request, response, authProperties.google.failureRedirectUri)
+            }
         }
     }
 

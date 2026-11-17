@@ -3,6 +3,8 @@ package com.heymoa.agentdelegation.presentation.mcp
 import com.heymoa.agentdelegation.application.AgentDelegationUsageHandler
 import com.heymoa.agentdelegation.application.ResolveAgentDelegationHandler
 import com.heymoa.agentdelegation.application.dto.ActiveAgentDelegation
+import com.heymoa.agentdelegation.domain.AgentDelegationUsageOutcome
+import com.heymoa.common.presentation.api.response.AppErrorType
 import com.heymoa.common.presentation.api.security.AppResponseWriter
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
@@ -13,6 +15,7 @@ import io.mockk.verify
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletOutputStream
 import jakarta.servlet.WriteListener
+import org.springframework.dao.QueryTimeoutException
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.core.context.SecurityContextHolder
@@ -90,6 +93,47 @@ class AgentTokenAuthenticationFilterTest :
                 reject("https://api.heymoa.app/.well-known/oauth-protected-resource/mcp")
                     .getHeader("WWW-Authenticate") shouldBe
                     "Bearer resource_metadata=\"https://api.heymoa.app/.well-known/oauth-protected-resource/mcp\""
+            }
+        }
+
+        it("위임 조회에서 DB 가 일시적으로 실패하면 401 이 아니라 503 으로 답한다") {
+            val responseWriter = mockk<AppResponseWriter>(relaxed = true)
+            val filter = AgentTokenAuthenticationFilter(
+                mockk<ResolveAgentDelegationHandler> {
+                    every { resolve("hm_token", any()) } throws QueryTimeoutException("DB 응답 없음")
+                },
+                usageHandler(),
+                responseWriter,
+                JsonMapper.builder().build(),
+                Clock.fixed(Instant.parse("2026-10-01T00:00:00Z"), ZoneOffset.UTC),
+            )
+            var chainCalled = false
+
+            filter.doFilter(request(), MockHttpServletResponse()) { _, _ -> chainCalled = true }
+
+            verify(exactly = 1) { responseWriter.writeError(any(), any(), AppErrorType.SERVICE_UNAVAILABLE) }
+            verify(exactly = 0) { responseWriter.writeError(any(), any(), AppErrorType.UNAUTHORIZED) }
+            chainCalled shouldBe false
+        }
+
+        it("도구 처리 중 예외가 나면 사용 내역을 실패로 남긴다") {
+            val usageHandler = usageHandler()
+
+            shouldThrow<IllegalStateException> {
+                filter(usageHandler).doFilter(request(), MockHttpServletResponse()) { _, _ ->
+                    throw IllegalStateException("도구 실패")
+                }
+            }
+
+            verify(exactly = 1) {
+                usageHandler.record(
+                    delegation.delegationId,
+                    any(),
+                    AgentDelegationUsageOutcome.FAILED,
+                    any(),
+                    any(),
+                    any(),
+                )
             }
         }
 

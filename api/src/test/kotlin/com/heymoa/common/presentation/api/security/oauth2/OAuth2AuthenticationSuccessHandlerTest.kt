@@ -13,7 +13,6 @@ import com.heymoa.auth.presentation.api.AuthCookieWriter
 import com.heymoa.auth.presentation.api.security.DesktopBrowserAuthHandler
 import com.heymoa.shared.domain.Language
 import com.heymoa.shared.infra.AuthProperties
-import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -209,16 +208,14 @@ class OAuth2AuthenticationSuccessHandlerTest :
         }
 
         describe("프로필 속성이 부족하면") {
-            it("email이 없으면 예외를 던진다") {
+            it("email이 없으면 로그인 실패 주소로 보낸다") {
                 val attributes = mapOf<String, Any>("sub" to "google-sub", "name" to "홍길동")
+                val response = MockHttpServletResponse()
 
-                shouldThrow<IllegalArgumentException> {
-                    handler.onAuthenticationSuccess(
-                        MockHttpServletRequest(),
-                        MockHttpServletResponse(),
-                        authentication(attributes),
-                    )
-                }.message shouldBe "인증에 필요한 이메일이 없습니다."
+                handler.onAuthenticationSuccess(MockHttpServletRequest(), response, authentication(attributes))
+
+                response.redirectedUrl shouldBe "https://app.heymoa.com/login"
+                verify(exactly = 0) { oauth2LoginService(any()) }
             }
 
             it("name이 없으면 기본값 Anonymous User를 쓴다") {
@@ -237,20 +234,22 @@ class OAuth2AuthenticationSuccessHandlerTest :
         }
 
         describe("OAuth 로그인 처리가 실패하면") {
-            it("개인정보 없이 provider와 예외 종류를 로그에 남기고 예외를 다시 던진다") {
+            it("개인정보 없이 provider와 예외 종류를 로그에 남기고 로그인 실패 주소로 보낸다") {
                 val logger = LoggerFactory.getLogger(OAuth2AuthenticationSuccessHandler::class.java) as Logger
                 val appender = ListAppender<ILoggingEvent>().apply { start() }
                 logger.addAppender(appender)
                 every { oauth2LoginService(any()) } throws IllegalStateException("hong@example.com")
 
                 try {
-                    shouldThrow<IllegalStateException> {
-                        handler.onAuthenticationSuccess(
-                            MockHttpServletRequest("GET", "/login/oauth2/code/google"),
-                            MockHttpServletResponse(),
-                            authentication(fullAttributes),
-                        )
-                    }
+                    val response = MockHttpServletResponse()
+                    handler.onAuthenticationSuccess(
+                        MockHttpServletRequest("GET", "/login/oauth2/code/google"),
+                        response,
+                        authentication(fullAttributes),
+                    )
+
+                    response.redirectedUrl shouldBe "https://app.heymoa.com/login"
+                    response.getHeaders(HttpHeaders.SET_COOKIE) shouldBe emptyList()
 
                     appender.list.single().formattedMessage shouldContain
                         "provider=google, exception=IllegalStateException, method=GET, uri=/login/oauth2/code/google"
@@ -272,13 +271,11 @@ class OAuth2AuthenticationSuccessHandlerTest :
                 every { oauth2LoginService(any()) } throws failure
 
                 try {
-                    shouldThrow<DataIntegrityViolationException> {
-                        handler.onAuthenticationSuccess(
-                            MockHttpServletRequest("GET", "/v1/auth/oauth2/callback/google"),
-                            MockHttpServletResponse(),
-                            authentication(fullAttributes),
-                        )
-                    } shouldBe failure
+                    handler.onAuthenticationSuccess(
+                        MockHttpServletRequest("GET", "/v1/auth/oauth2/callback/google"),
+                        MockHttpServletResponse(),
+                        authentication(fullAttributes),
+                    )
 
                     val event = appender.list.single()
                     event.formattedMessage shouldContain "cause=SQLException, sqlState=22001"

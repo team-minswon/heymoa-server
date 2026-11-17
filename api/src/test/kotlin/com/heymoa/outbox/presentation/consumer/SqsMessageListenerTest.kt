@@ -1,10 +1,13 @@
 package com.heymoa.outbox.presentation.consumer
 
+import ch.qos.logback.classic.Level
 import com.heymoa.outbox.application.Destination
 import com.heymoa.outbox.application.MessageConsumer
 import com.heymoa.outbox.application.OutboxMessage
 import com.heymoa.outbox.application.exception.UnknownEventTypeException
 import com.heymoa.shared.application.LogContext
+import com.heymoa.shared.application.email.EmailRejectedException
+import com.heymoa.support.log.LogCapture
 import io.awspring.cloud.sqs.annotation.SqsListener
 import io.awspring.cloud.sqs.listener.SqsContainerOptions
 import io.kotest.assertions.throwables.shouldThrow
@@ -53,6 +56,39 @@ class SqsMessageListenerTest :
 
                 shouldThrow<UnknownEventTypeException> { listener.outbound(message("MEMBER_INVITED")) }
                 other.seen shouldBe emptyList()
+            }
+        }
+
+        describe("소비가 실패하면") {
+            fun failing(failure: RuntimeException) = SqsMessageListener(
+                listOf(
+                    object : MessageConsumer {
+                        override val destination = Destination.OUTBOUND
+                        override val eventType = "MEMBER_INVITED"
+
+                        override fun consume(message: OutboxMessage): Unit = throw failure
+                    },
+                ),
+            )
+
+            it("메일 거절은 발송자가 남겼으니 줄을 더 남기지 않고 다시 던진다") {
+                LogCapture(SqsMessageListener::class).use { logs ->
+                    shouldThrow<EmailRejectedException> {
+                        failing(EmailRejectedException("MessageRejected", false)).outbound(message("MEMBER_INVITED"))
+                    }
+
+                    logs.messages() shouldBe emptyList()
+                }
+            }
+
+            it("예상 못 한 실패는 ERROR 한 줄을 남기고 다시 던진다") {
+                LogCapture(SqsMessageListener::class).use { logs ->
+                    shouldThrow<IllegalStateException> {
+                        failing(IllegalStateException("버그")).outbound(message("MEMBER_INVITED"))
+                    }
+
+                    logs.lines("큐 메시지 처리 실패", Level.ERROR).size shouldBe 1
+                }
             }
         }
 

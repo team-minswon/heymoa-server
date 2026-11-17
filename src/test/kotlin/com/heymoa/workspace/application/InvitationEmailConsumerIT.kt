@@ -6,6 +6,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.RecordingInvitationEmailSender
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.workspace.application.dto.CreateWorkspaceInvitationCommand
 import com.heymoa.workspace.domain.WorkspaceMemberRole
 import com.heymoa.workspace.domain.WorkspaceOutboxEvent
@@ -134,6 +135,19 @@ class InvitationEmailConsumerIT(
                 .isInstanceOf(EmailRejectedException::class.java)
 
             assertThat(logs.lines("초대 이메일 발송 거절") + logs.lines("초대 이메일 발송 실패")).isEmpty()
+        }
+        assertThat(emailSentAt(invited.invitationId)).isNull()
+    }
+
+    @Test
+    fun `받는 주소 탓으로 SES 가 거절하면 실패로 세고 다시 던지지 않는다`() {
+        val invited = invite()
+        recordingSender.failNextSend(EmailRejectedException("BadRequest", true, 400, "req-1"))
+
+        MeterCapture().use { meters ->
+            invitationEmailConsumer.consume(envelope(invited.invitationId))
+
+            assertThat(meters.counter("mail.send", "kind", "INVITATION", "outcome", "failed")).isEqualTo(1.0)
         }
         assertThat(emailSentAt(invited.invitationId)).isNull()
     }
