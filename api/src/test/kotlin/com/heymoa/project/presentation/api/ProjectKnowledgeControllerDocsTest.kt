@@ -29,7 +29,6 @@ import com.heymoa.project.application.dto.TraversedKnowledgeRelation
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
-import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.project.presentation.api.dto.ProjectKnowledgeChangeCursorCodec
 import com.heymoa.proposal.domain.ProposalKey
 import com.heymoa.shared.domain.KnowledgeReference
@@ -571,13 +570,10 @@ class ProjectKnowledgeControllerDocsTest : AbstractDocsTest() {
     }
 
     @Test
-    fun `목록 승인 판 충돌과 원본 불일치의 오류 계약을 생성합니다`() {
+    fun `목록 승인 판 충돌의 오류 계약을 생성합니다`() {
         every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
             ProjectKnowledgeConflictException()
         documentListError("ProjectKnowledgeConflictException", 409, "PROJECT_KNOWLEDGE_CONFLICT")
-        every { list(user, workspace, project, ProjectKnowledgeListQuery(approvalVersion = 3)) } throws
-            ProjectKnowledgeUnavailableException()
-        documentListError("ProjectKnowledgeUnavailableException", 503, "PROJECT_KNOWLEDGE_UNAVAILABLE")
     }
 
     @Test

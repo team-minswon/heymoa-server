@@ -103,7 +103,7 @@ class AgentTokenAuthenticationFilter(
                 ceilSeconds(retryAfter),
             )
             response.setHeader(HttpHeaders.RETRY_AFTER, ceilSeconds(retryAfter).toString())
-            responseWriter.writeError(request, response, AppErrorType.AGENT_REQUEST_RATE_LIMITED)
+            responseWriter.writeError(request, response, AppErrorType.RATE_LIMITED)
             return null
         }
         if (!resolveHandler.markUsed(delegation.delegationId, now)) {

@@ -55,7 +55,7 @@ class BillingSubscriptionControllerApiTest(
             .body("data.payerIsMe", equalTo(true))
         val other = purchased(outsider)
         authed(team.adminId).get(payment(team, other)).then().statusCode(404)
-            .body("error.code", equalTo("BILLING_PAYMENT_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
     }
 
     @Test

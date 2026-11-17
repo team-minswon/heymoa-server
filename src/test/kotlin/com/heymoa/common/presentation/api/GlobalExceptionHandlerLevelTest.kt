@@ -7,8 +7,8 @@ import ch.qos.logback.core.read.ListAppender
 import com.heymoa.auth.application.exception.InvalidRefreshTokenException
 import com.heymoa.auth.application.exception.RefreshTokenFailureReason
 import com.heymoa.common.presentation.api.response.AppErrorType
+import com.heymoa.eventstream.application.exception.EventStreamCapacityExceededException
 import com.heymoa.integration.application.exception.OAuthExchangeException
-import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.shared.domain.BaseException
 import io.kotest.core.spec.style.DescribeSpec
 import io.kotest.matchers.collections.shouldHaveSize
@@ -85,7 +85,7 @@ class GlobalExceptionHandlerLevelTest :
 
         describe("5xx 로 매핑된 업무 예외는") {
             it("WARN 이다 — 화면이 아니라 인프라 사정이다") {
-                val response = handler.handleBaseException(ProjectKnowledgeUnavailableException(), request)
+                val response = handler.handleBaseException(EventStreamCapacityExceededException(1), request)
 
                 response.statusCode shouldBe HttpStatus.SERVICE_UNAVAILABLE
                 appender.list[0].level shouldBe Level.WARN

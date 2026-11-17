@@ -268,7 +268,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assignSegment("""{"participantId":"${DocsFixtures.PARTICIPANT_ID}"}""")
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("TRANSCRIPT_SEGMENT_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "assignSegmentSpeaker_TranscriptSegmentNotFoundException",
@@ -285,7 +285,7 @@ class SpeakerControllerDocsTest : AbstractDocsTest() {
 
         assignSegment("""{"participantId":"${DocsFixtures.PARTICIPANT_ID}"}""")
             .andExpect(status().isConflict)
-            .andExpect(jsonPath("$.error.code").value("SEGMENT_NOT_DIARIZED"))
+            .andExpect(jsonPath("$.error.code").value("DIARIZATION_NOT_MAPPED"))
             .andDo(
                 document(
                     identifier = "assignSegmentSpeaker_SegmentNotDiarizedException",

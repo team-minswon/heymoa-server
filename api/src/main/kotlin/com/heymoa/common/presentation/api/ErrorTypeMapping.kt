@@ -84,7 +84,6 @@ import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidExcep
 import com.heymoa.project.application.exception.ProjectKnowledgeItemNotFoundException
 import com.heymoa.project.application.exception.ProjectKnowledgePageInvalidException
 import com.heymoa.project.application.exception.ProjectKnowledgeTraversalInvalidException
-import com.heymoa.project.application.exception.ProjectKnowledgeUnavailableException
 import com.heymoa.proposal.application.exception.ProposalChangeCursorInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisApplyInvalidException
 import com.heymoa.proposal.application.exception.TranscriptAnalysisRunNotFoundException
@@ -126,7 +125,7 @@ import com.heymoa.workspace.application.exception.WorkspaceNotFoundException
 
 fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is InvalidDesktopAuthException -> AppErrorType.BAD_REQUEST
-    is DesktopLoginRateLimitedException -> AppErrorType.DESKTOP_LOGIN_RATE_LIMITED
+    is DesktopLoginRateLimitedException -> AppErrorType.RATE_LIMITED
     is DesktopLoginAdmissionUnavailableException -> AppErrorType.SERVICE_UNAVAILABLE
     is InvalidRefreshTokenException -> AppErrorType.INVALID_REFRESH_TOKEN
     is DeletedUserException -> AppErrorType.UNAUTHORIZED
@@ -134,21 +133,21 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is RecordingInProgressException -> AppErrorType.RECORDING_IN_PROGRESS
     is WithdrawalConfirmationMismatchException -> AppErrorType.WITHDRAWAL_CONFIRMATION_MISMATCH
     is DeletionPlanChangedException -> AppErrorType.DELETION_PLAN_CHANGED
-    is UserNotFoundException -> AppErrorType.USER_NOT_FOUND
+    is UserNotFoundException -> AppErrorType.NOT_FOUND
     is NotOperatorException -> AppErrorType.NOT_FOUND
     is ConsentVersionOutdatedException -> AppErrorType.CONSENT_VERSION_OUTDATED
     is WorkspaceNotFoundException -> AppErrorType.WORKSPACE_NOT_FOUND
     is WorkspaceAccessDeniedException -> AppErrorType.WORKSPACE_ACCESS_DENIED
-    is WorkspaceMemberNotFoundException -> AppErrorType.WORKSPACE_MEMBER_NOT_FOUND
-    is WorkspaceGuestNotFoundException -> AppErrorType.WORKSPACE_GUEST_NOT_FOUND
-    is ConcurrentGuestLinkException -> AppErrorType.CONCURRENT_GUEST_LINK
+    is WorkspaceMemberNotFoundException -> AppErrorType.NOT_FOUND
+    is WorkspaceGuestNotFoundException -> AppErrorType.NOT_FOUND
+    is ConcurrentGuestLinkException -> AppErrorType.CONFLICT
     is LastWorkspaceAdminException -> AppErrorType.LAST_WORKSPACE_ADMIN
     is AlreadyWorkspaceMemberException -> AppErrorType.ALREADY_WORKSPACE_MEMBER
     is DuplicatePendingInvitationException -> AppErrorType.DUPLICATE_PENDING_INVITATION
-    is InvitationRateLimitedException -> AppErrorType.INVITATION_RATE_LIMITED
+    is InvitationRateLimitedException -> AppErrorType.RATE_LIMITED
     is InvitationNotFoundException -> AppErrorType.INVITATION_NOT_FOUND
     is InvitationNotPendingException -> AppErrorType.INVITATION_NOT_PENDING
-    is InvitationAccessDeniedException -> AppErrorType.INVITATION_ACCESS_DENIED
+    is InvitationAccessDeniedException -> AppErrorType.FORBIDDEN
     is InvitationExpiredException -> AppErrorType.INVITATION_EXPIRED
     is InvitationEmailMismatchException -> AppErrorType.INVITATION_EMAIL_MISMATCH
     is ProjectNotFoundException -> AppErrorType.PROJECT_NOT_FOUND
@@ -161,16 +160,15 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is ProjectKnowledgePageInvalidException -> AppErrorType.BAD_REQUEST
     is ProjectKnowledgeItemInvalidException -> AppErrorType.BAD_REQUEST
     is ProjectKnowledgeConflictException -> AppErrorType.PROJECT_KNOWLEDGE_CONFLICT
-    is ProjectKnowledgeUnavailableException -> AppErrorType.PROJECT_KNOWLEDGE_UNAVAILABLE
     is NoteNotFoundException -> AppErrorType.NOTE_NOT_FOUND
     is NoteAgendasClosedException -> AppErrorType.MEETING_ALREADY_ENDED
     is InvalidNoteAgendasException -> AppErrorType.BAD_REQUEST
-    is NotSessionOwnerException -> AppErrorType.NOT_SESSION_OWNER
-    is SpeakerLabelNotFoundException -> AppErrorType.SPEAKER_LABEL_NOT_FOUND
+    is NotSessionOwnerException -> AppErrorType.FORBIDDEN
+    is SpeakerLabelNotFoundException -> AppErrorType.NOT_FOUND
     is ParticipantNotInNoteException -> AppErrorType.PARTICIPANT_NOT_IN_NOTE
     is DiarizationNotMappedException -> AppErrorType.DIARIZATION_NOT_MAPPED
-    is TranscriptSegmentNotFoundException -> AppErrorType.TRANSCRIPT_SEGMENT_NOT_FOUND
-    is SegmentNotDiarizedException -> AppErrorType.SEGMENT_NOT_DIARIZED
+    is TranscriptSegmentNotFoundException -> AppErrorType.NOT_FOUND
+    is SegmentNotDiarizedException -> AppErrorType.DIARIZATION_NOT_MAPPED
     is NotWorkspaceMemberException -> AppErrorType.NOT_WORKSPACE_MEMBER
     is NoteResultMailRateLimitedException -> AppErrorType.NOTE_RESULT_MAIL_RATE_LIMITED
     is DemoMeetingDateInvalidException -> AppErrorType.BAD_REQUEST
@@ -178,41 +176,41 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is NoteParticipantsConflictException -> AppErrorType.NOTE_PARTICIPANTS_CONFLICT
     is NoteShareMailNotPdfException -> AppErrorType.SHARE_MAIL_NOT_PDF
     is NoteShareMailFileTooLargeException -> AppErrorType.SHARE_MAIL_FILE_TOO_LARGE
-    is NoteShareMailTooManyRecipientsException -> AppErrorType.SHARE_MAIL_TOO_MANY_RECIPIENTS
+    is NoteShareMailTooManyRecipientsException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
     is NoteShareMailInvalidRecipientException -> AppErrorType.SHARE_MAIL_INVALID_RECIPIENT
     is NoteShareMailMessageTooLongException -> AppErrorType.SHARE_MAIL_MESSAGE_TOO_LONG
-    is FeedbackRateLimitedException -> AppErrorType.FEEDBACK_RATE_LIMITED
-    is FeedbackNotFoundException -> AppErrorType.FEEDBACK_NOT_FOUND
-    is NoteShareMailRateLimitedException -> AppErrorType.SHARE_MAIL_RATE_LIMITED
-    is NoteShareMailNotFoundException -> AppErrorType.SHARE_MAIL_NOT_FOUND
+    is FeedbackRateLimitedException -> AppErrorType.RATE_LIMITED
+    is FeedbackNotFoundException -> AppErrorType.NOT_FOUND
+    is NoteShareMailRateLimitedException -> AppErrorType.RATE_LIMITED
+    is NoteShareMailNotFoundException -> AppErrorType.NOT_FOUND
     is TranscriptionSessionNotFoundException -> AppErrorType.TRANSCRIPTION_SESSION_NOT_FOUND
     is ActiveTranscriptionSessionException -> AppErrorType.ACTIVE_TRANSCRIPTION_SESSION
     is RecorderDisconnectedException -> AppErrorType.RECORDER_DISCONNECTED
     is MeetingAlreadyEndedException -> AppErrorType.MEETING_ALREADY_ENDED
     is MeetingAutoEndedException -> AppErrorType.MEETING_AUTO_ENDED
-    is MeetingNotStartedException -> AppErrorType.MEETING_NOT_STARTED
+    is MeetingNotStartedException -> AppErrorType.CONFLICT
     is MeetingRecordingException -> AppErrorType.MEETING_RECORDING
     is MeetingReviewConflictException -> AppErrorType.MEETING_REVIEW_CONFLICT
     is MeetingReviewConfirmedException -> AppErrorType.MEETING_REVIEW_CONFIRMED
-    is MeetingReviewNotFoundException -> AppErrorType.MEETING_REVIEW_NOT_FOUND
+    is MeetingReviewNotFoundException -> AppErrorType.NOT_FOUND
     is MeetingReviewInvalidException -> AppErrorType.BAD_REQUEST
     is MeetingNotEndedException -> AppErrorType.MEETING_NOT_ENDED
     is AnalysisJobNotFoundException -> AppErrorType.ANALYSIS_JOB_NOT_FOUND
     is MeetingAnalysisRequestNotFoundException -> AppErrorType.MEETING_ANALYSIS_REQUEST_NOT_FOUND
     is MeetingAnalysisRequestConflictException -> AppErrorType.MEETING_ANALYSIS_CONFLICT
-    is IntegrationNotFoundException -> AppErrorType.INTEGRATION_NOT_FOUND
-    is AgentDelegationNotFoundException -> AppErrorType.AGENT_DELEGATION_NOT_FOUND
+    is IntegrationNotFoundException -> AppErrorType.NOT_FOUND
+    is AgentDelegationNotFoundException -> AppErrorType.NOT_FOUND
     is AgentOAuthRequestNotFoundException -> AppErrorType.AGENT_OAUTH_REQUEST_NOT_FOUND
     is AgentOAuthWriteScopeNotRequestedException -> AppErrorType.BAD_REQUEST
     is AgentAccessDisabledException -> AppErrorType.AGENT_ACCESS_DISABLED
     is BillingRequestKeyConflictException -> AppErrorType.REQUEST_KEY_CONFLICT
     is BillingStateChangedException -> AppErrorType.BILLING_STATE_CHANGED
     is BillingInProgressException -> AppErrorType.BILLING_IN_PROGRESS
-    is BillingCardRateLimitedException -> AppErrorType.BILLING_CARD_RATE_LIMITED
+    is BillingCardRateLimitedException -> AppErrorType.RATE_LIMITED
     is BillingNotAvailableException -> AppErrorType.BILLING_NOT_AVAILABLE
-    is BillingSetupNotFoundException -> AppErrorType.BILLING_SETUP_NOT_FOUND
+    is BillingSetupNotFoundException -> AppErrorType.NOT_FOUND
     is BillingMethodInUseException -> AppErrorType.BILLING_METHOD_IN_USE
-    is BillingPaymentNotFoundException -> AppErrorType.BILLING_PAYMENT_NOT_FOUND
+    is BillingPaymentNotFoundException -> AppErrorType.NOT_FOUND
     is BillingPaymentMethodNotFoundException -> AppErrorType.BILLING_PAYMENT_METHOD_NOT_FOUND
     is RecordingQuotaExceededException -> AppErrorType.RECORDING_QUOTA_EXCEEDED
     is OAuthRefreshRequiredException -> AppErrorType.OAUTH_REAUTH_REQUIRED
@@ -222,14 +220,14 @@ fun errorTypeOf(e: BaseException): AppErrorType = when (e) {
     is AgentChatTurnNotFoundException -> AppErrorType.AGENT_CHAT_TURN_NOT_FOUND
     is AgentApprovalInvalidException -> AppErrorType.AGENT_APPROVAL_INVALID
     is AgentScopeDeniedException -> AppErrorType.AGENT_SCOPE_DENIED
-    is AgentChatSubscriptionRejectedException -> AppErrorType.AGENT_CHAT_CAPACITY_EXCEEDED
-    is EventStreamCapacityExceededException -> AppErrorType.EVENT_STREAM_CAPACITY_EXCEEDED
-    is EventStreamConnectionLimitExceededException -> AppErrorType.EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED
+    is AgentChatSubscriptionRejectedException -> AppErrorType.SERVICE_UNAVAILABLE
+    is EventStreamCapacityExceededException -> AppErrorType.SERVICE_UNAVAILABLE
+    is EventStreamConnectionLimitExceededException -> AppErrorType.RATE_LIMITED
     is AgentChatBusyException -> AppErrorType.AGENT_CHAT_AI_BUSY
     is AgentChatStreamGoneException -> AppErrorType.AGENT_CHAT_STREAM_GONE
-    is NotificationNotFoundException -> AppErrorType.NOTIFICATION_NOT_FOUND
+    is NotificationNotFoundException -> AppErrorType.NOT_FOUND
     is InvalidUnsubscribeTokenException -> AppErrorType.UNSUBSCRIBE_LINK_INVALID
-    is MailUnsubscribeRateLimitedException -> AppErrorType.UNSUBSCRIBE_RATE_LIMITED
+    is MailUnsubscribeRateLimitedException -> AppErrorType.RATE_LIMITED
     is NotificationPreferenceNotChangeableException -> AppErrorType.BAD_REQUEST
     is ApprovalNotFoundException -> AppErrorType.APPROVAL_NOT_FOUND
     is NotApprovalOwnerException -> AppErrorType.NOT_APPROVAL_OWNER

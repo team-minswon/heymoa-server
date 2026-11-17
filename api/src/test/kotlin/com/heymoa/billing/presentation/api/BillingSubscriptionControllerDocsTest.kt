@@ -590,7 +590,7 @@ class BillingSubscriptionControllerDocsTest : AbstractDocsTest() {
         )
         val GET_PAYMENT = Operation(
             "공간 결제 상세",
-            "ADMIN 이 이 공간의 결제 한 건을 본다. 비멤버는 404, ADMIN 이 아니면 403, 이 공간의 결제가 아니면 404 BILLING_PAYMENT_NOT_FOUND.",
+            "ADMIN 이 이 공간의 결제 한 건을 본다. 비멤버는 404, ADMIN 이 아니면 403, 이 공간의 결제가 아니면 404 NOT_FOUND.",
         )
         val WORKSPACE_PAYMENTS = Operation(
             "공간 결제 내역",

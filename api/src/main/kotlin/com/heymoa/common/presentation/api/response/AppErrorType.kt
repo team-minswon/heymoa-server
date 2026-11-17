@@ -8,7 +8,7 @@ import java.util.Locale
 
 enum class AppErrorType(val status: HttpStatus, val message: String, val messageEn: String) {
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "잘못된 요청입니다.", "This request isn't valid."),
-    NOT_FOUND(HttpStatus.NOT_FOUND, "존재하지 않는 리소스입니다.", "We couldn't find what you're looking for."),
+    NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 내용을 찾을 수 없습니다.", "We couldn't find what you're looking for."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "인증이 필요합니다.", "Please sign in to continue."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "권한이 없습니다.", "You don't have permission to do this."),
     INTERNAL_SERVER_ERROR(
@@ -19,10 +19,15 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
 
     CONFLICT(
         HttpStatus.CONFLICT,
-        "요청이 현재 상태와 충돌합니다. 다시 읽은 뒤 시도해 주세요.",
-        "This changed while you were working on it. Reload and try again.",
+        "지금 상태에서는 처리할 수 없습니다. 새로 고친 뒤 다시 시도해 주세요.",
+        "This can't be done right now. Refresh and try again.",
     ),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "잠시 후 다시 시도해 주세요.", "Please try again in a moment."),
+    RATE_LIMITED(
+        HttpStatus.TOO_MANY_REQUESTS,
+        "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
+        "Too many requests. Please try again in a moment.",
+    ),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "허용되지 않는 메서드입니다.", "This method isn't allowed."),
     UNSUPPORTED_MEDIA_TYPE(
         HttpStatus.UNSUPPORTED_MEDIA_TYPE,
@@ -51,7 +56,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
 
     WITHDRAWAL_CONFIRMATION_MISMATCH(
         HttpStatus.BAD_REQUEST,
-        "확인 문구가 맞지 않습니다. 「회원 탈퇴」를 정확히 입력해 주세요.",
+        "확인 문구가 맞지 않습니다. 회원 탈퇴라고 정확히 입력해 주세요.",
         "The confirmation text doesn't match. Please type it exactly.",
     ),
 
@@ -60,13 +65,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "그사이 워크스페이스 상황이 바뀌었습니다. 목록을 다시 확인해 주세요.",
         "Your workspaces changed in the meantime. Please review them again.",
     ),
-    DESKTOP_LOGIN_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
-        "Too many sign-in attempts. Please try again in a moment.",
-    ),
-
-    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "사용자를 찾을 수 없습니다.", "We couldn't find this user."),
 
     CONSENT_VERSION_OUTDATED(
         HttpStatus.CONFLICT,
@@ -80,38 +78,16 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "워크스페이스를 변경할 권한이 없습니다.",
         "You don't have permission to change this workspace.",
     ),
-    WORKSPACE_MEMBER_NOT_FOUND(
-        HttpStatus.NOT_FOUND,
-        "워크스페이스 멤버를 찾을 수 없습니다.",
-        "We couldn't find this workspace member.",
-    ),
     LAST_WORKSPACE_ADMIN(HttpStatus.CONFLICT, "워크스페이스에는 관리자가 최소 한 명 있어야 합니다.", "A workspace needs at least one admin."),
     ALREADY_WORKSPACE_MEMBER(HttpStatus.CONFLICT, "이미 워크스페이스 멤버입니다.", "Already a member of this workspace."),
     DUPLICATE_PENDING_INVITATION(HttpStatus.CONFLICT, "이미 대기 중인 초대가 있습니다.", "An invitation is already pending."),
-    INVITATION_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "지금은 초대를 보낼 수 없습니다. 잠시 후 다시 시도해 주세요.",
-        "You can't send invitations right now. Please try again in a moment.",
-    ),
     INVITATION_NOT_FOUND(HttpStatus.NOT_FOUND, "초대를 찾을 수 없습니다.", "We couldn't find this invitation."),
     INVITATION_NOT_PENDING(HttpStatus.CONFLICT, "이미 처리된 초대입니다.", "This invitation has already been handled."),
-    INVITATION_ACCESS_DENIED(
-        HttpStatus.FORBIDDEN,
-        "초대를 처리할 권한이 없습니다.",
-        "You don't have permission to handle this invitation.",
-    ),
     INVITATION_EXPIRED(HttpStatus.CONFLICT, "만료된 초대입니다.", "This invitation has expired."),
     INVITATION_EMAIL_MISMATCH(
         HttpStatus.FORBIDDEN,
         "초대 대상 이메일이 아닙니다.",
         "This invitation was sent to a different email address.",
-    ),
-    WORKSPACE_GUEST_NOT_FOUND(HttpStatus.NOT_FOUND, "임시 참여자를 찾을 수 없습니다.", "We couldn't find this guest."),
-
-    CONCURRENT_GUEST_LINK(
-        HttpStatus.CONFLICT,
-        "연동 중에 회의가 바뀌었습니다. 다시 시도해 주세요.",
-        "The meeting changed while linking. Please try again.",
     ),
 
     PROJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "프로젝트를 찾을 수 없습니다.", "We couldn't find this project."),
@@ -120,11 +96,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         HttpStatus.CONFLICT,
         "프로젝트 승인 기준이 변경되었습니다. 다시 조회해 주세요.",
         "The project's approved content has changed. Please reload it.",
-    ),
-    PROJECT_KNOWLEDGE_UNAVAILABLE(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        "승인 원본을 일관되게 읽을 수 없습니다.",
-        "We couldn't load a consistent view of the approved content.",
     ),
 
     TERM_LIMIT_EXCEEDED(
@@ -151,8 +122,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "The participant list changed in the meantime. Reload it and save again.",
     ),
 
-    SPEAKER_LABEL_NOT_FOUND(HttpStatus.NOT_FOUND, "그 화자를 찾을 수 없습니다.", "We couldn't find that speaker."),
-
     PARTICIPANT_NOT_IN_NOTE(
         HttpStatus.UNPROCESSABLE_ENTITY,
         "이 회의의 화자로 지정할 수 없는 대상입니다.",
@@ -160,31 +129,15 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
     ),
     DIARIZATION_NOT_MAPPED(HttpStatus.CONFLICT, "화자 분리가 아직 끝나지 않았습니다.", "Speaker separation isn't finished yet."),
 
-    TRANSCRIPT_SEGMENT_NOT_FOUND(
-        HttpStatus.NOT_FOUND,
-        "그 발화를 찾을 수 없습니다.",
-        "We couldn't find that part of the transcript.",
-    ),
-    SEGMENT_NOT_DIARIZED(
-        HttpStatus.CONFLICT,
-        "화자가 나뉘지 않은 발화입니다.",
-        "Speakers haven't been separated for this part of the transcript.",
-    ),
-
     TRANSCRIPTION_SESSION_NOT_FOUND(
         HttpStatus.NOT_FOUND,
-        "전사 세션을 찾을 수 없습니다.",
-        "We couldn't find this transcription session.",
-    ),
-    NOT_SESSION_OWNER(
-        HttpStatus.FORBIDDEN,
-        "이 녹음을 시작한 기기에서만 조작할 수 있습니다.",
-        "Only the device that started this recording can control it.",
+        "녹음을 찾을 수 없습니다.",
+        "We couldn't find this recording.",
     ),
     ACTIVE_TRANSCRIPTION_SESSION(
         HttpStatus.CONFLICT,
-        "이미 진행 가능한 전사 세션이 있습니다.",
-        "A transcription session is already in progress.",
+        "이미 진행 중인 녹음이 있습니다.",
+        "A recording is already in progress.",
     ),
 
     RECORDER_DISCONNECTED(
@@ -200,7 +153,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "회의가 자동으로 종료되어 이어서 녹음할 수 없습니다.",
         "This meeting was ended automatically, so recording can't be resumed.",
     ),
-    MEETING_NOT_STARTED(HttpStatus.CONFLICT, "아직 시작하지 않은 회의입니다.", "This meeting hasn't started yet."),
     MEETING_RECORDING(
         HttpStatus.CONFLICT,
         "기록 중인 회의는 일시정지한 뒤 종료할 수 있습니다.",
@@ -212,9 +164,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "The review changed in the meantime. Reload it and save again.",
     ),
     MEETING_REVIEW_CONFIRMED(HttpStatus.CONFLICT, "확정된 검토본은 고칠 수 없습니다.", "A confirmed review can't be edited."),
-    MEETING_REVIEW_NOT_FOUND(HttpStatus.NOT_FOUND, "검토본 또는 항목을 찾을 수 없습니다.", "We couldn't find this review or item."),
     MEETING_NOT_ENDED(HttpStatus.CONFLICT, "회의가 아직 종료되지 않았습니다.", "This meeting hasn't ended yet."),
-    ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석 잡을 찾을 수 없습니다.", "We couldn't find this analysis job."),
+    ANALYSIS_JOB_NOT_FOUND(HttpStatus.NOT_FOUND, "분석을 찾을 수 없습니다.", "We couldn't find this analysis."),
     MEETING_ANALYSIS_REQUEST_NOT_FOUND(
         HttpStatus.NOT_FOUND,
         "보관한 분석 요청을 찾을 수 없습니다.",
@@ -226,10 +177,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "This doesn't match the saved analysis request or result.",
     ),
 
-    INTEGRATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연동을 찾을 수 없습니다.", "We couldn't find this integration."),
     OAUTH_REAUTH_REQUIRED(HttpStatus.CONFLICT, "연동 재인증이 필요합니다.", "Please reconnect this integration."),
-
-    AGENT_DELEGATION_NOT_FOUND(HttpStatus.NOT_FOUND, "연결을 찾을 수 없습니다.", "We couldn't find this connection."),
 
     NOTE_RESULT_MAIL_RATE_LIMITED(
         HttpStatus.TOO_MANY_REQUESTS,
@@ -243,39 +191,15 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "첨부 파일은 ${NoteShareMail.MAX_FILE_BYTES / (1024 * 1024)}MB 이하여야 합니다.",
         "Attachments must be ${NoteShareMail.MAX_FILE_BYTES / (1024 * 1024)}MB or smaller.",
     ),
-    SHARE_MAIL_TOO_MANY_RECIPIENTS(
-        HttpStatus.BAD_REQUEST,
-        "받는 사람은 한 번에 ${NoteShareMail.MAX_RECIPIENTS}명까지 지정할 수 있습니다.",
-        "You can send to up to ${NoteShareMail.MAX_RECIPIENTS} recipients at a time.",
-    ),
     SHARE_MAIL_INVALID_RECIPIENT(
         HttpStatus.BAD_REQUEST,
-        "받는 사람 이메일 주소를 확인해 주세요.",
-        "Check the recipient's email address.",
+        "받는 사람을 확인해 주세요. 올바른 이메일 주소로 한 번에 ${NoteShareMail.MAX_RECIPIENTS}명까지 보낼 수 있습니다.",
+        "Check the recipients. You can send to up to ${NoteShareMail.MAX_RECIPIENTS} valid email addresses at a time.",
     ),
     SHARE_MAIL_MESSAGE_TOO_LONG(
         HttpStatus.BAD_REQUEST,
         "메시지는 ${NoteShareMail.MAX_MESSAGE_LENGTH}자까지 쓸 수 있습니다.",
         "Messages can be up to ${NoteShareMail.MAX_MESSAGE_LENGTH} characters.",
-    ),
-    SHARE_MAIL_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "메일을 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요.",
-        "You're sending emails too often. Please try again in a moment.",
-    ),
-
-    FEEDBACK_NOT_FOUND(HttpStatus.NOT_FOUND, "문의를 찾을 수 없습니다.", "We couldn't find this inquiry."),
-    FEEDBACK_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "문의를 너무 자주 보냈습니다. 잠시 후 다시 시도해 주세요.",
-        "You're sending feedback too often. Please try again in a moment.",
-    ),
-    SHARE_MAIL_NOT_FOUND(HttpStatus.NOT_FOUND, "공유 메일을 찾을 수 없습니다.", "We couldn't find this shared email."),
-
-    AGENT_REQUEST_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
-        "Too many requests. Please try again in a moment.",
     ),
 
     AGENT_OAUTH_REQUEST_NOT_FOUND(
@@ -311,13 +235,6 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "Billing isn't available for this workspace.",
     ),
 
-    BILLING_CARD_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "카드 등록 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.",
-        "Too many card registration attempts. Please try again later.",
-    ),
-    BILLING_SETUP_NOT_FOUND(HttpStatus.NOT_FOUND, "카드 등록을 찾을 수 없습니다.", "We couldn't find this card registration."),
-    BILLING_PAYMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "결제를 찾을 수 없습니다.", "We couldn't find this payment."),
     BILLING_PAYMENT_METHOD_NOT_FOUND(
         HttpStatus.NOT_FOUND,
         "결제 수단을 찾을 수 없습니다.",
@@ -336,17 +253,10 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "You've used all your recording time for this period. Please check your plan.",
     ),
 
-    NOTIFICATION_NOT_FOUND(HttpStatus.NOT_FOUND, "알림을 찾을 수 없습니다.", "We couldn't find this notification."),
-
     UNSUBSCRIBE_LINK_INVALID(
         HttpStatus.BAD_REQUEST,
         "유효하지 않은 수신거부 링크입니다. 알림 설정에서 메일을 끌 수 있습니다.",
         "This unsubscribe link isn't valid. You can turn off emails in notification settings.",
-    ),
-    UNSUBSCRIBE_RATE_LIMITED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.",
-        "Too many requests. Please try again in a moment.",
     ),
 
     AGENT_CHAT_NOT_FOUND(HttpStatus.NOT_FOUND, "채팅 세션을 찾을 수 없습니다.", "We couldn't find this chat."),
@@ -357,23 +267,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
         "Some of the selected items aren't in this workspace.",
     ),
     AGENT_CHAT_TURN_IN_PROGRESS(HttpStatus.CONFLICT, "이미 답변을 만들고 있습니다.", "A reply is already being written."),
-    AGENT_CHAT_TURN_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 턴을 찾을 수 없습니다.", "We couldn't find that reply."),
+    AGENT_CHAT_TURN_NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 답변을 찾을 수 없습니다.", "We couldn't find that reply."),
 
-    EVENT_STREAM_CAPACITY_EXCEEDED(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        "지금은 연결이 많아 이벤트 스트림을 열 수 없습니다.",
-        "There are too many connections right now, so the event stream couldn't open.",
-    ),
-    EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED(
-        HttpStatus.TOO_MANY_REQUESTS,
-        "이벤트 스트림 연결이 너무 많습니다.",
-        "Too many event stream connections are open.",
-    ),
-    AGENT_CHAT_CAPACITY_EXCEEDED(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        "지금은 연결이 많아 스트림을 열 수 없습니다.",
-        "There are too many connections right now, so the stream couldn't open.",
-    ),
     AGENT_CHAT_AI_BUSY(
         HttpStatus.SERVICE_UNAVAILABLE,
         "지금 요청이 많아 답을 시작하지 못했습니다. 잠시 뒤 다시 보내 주세요.",
@@ -382,8 +277,8 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
 
     AGENT_CHAT_STREAM_GONE(
         HttpStatus.GONE,
-        "스트림이 사라졌습니다. 히스토리를 다시 읽어 주세요.",
-        "This stream is no longer available. Reload the chat history.",
+        "답변을 이어 받을 수 없습니다. 대화를 다시 불러와 주세요.",
+        "We couldn't resume this reply. Reload the chat.",
     ),
     APPROVAL_NOT_FOUND(HttpStatus.NOT_FOUND, "승인 요청을 찾을 수 없습니다.", "We couldn't find this approval request."),
     NOT_APPROVAL_OWNER(HttpStatus.FORBIDDEN, "승인 권한이 없습니다.", "You don't have permission to approve this."),
@@ -422,6 +317,7 @@ enum class AppErrorType(val status: HttpStatus, val message: String, val message
             HttpStatus.UNSUPPORTED_MEDIA_TYPE.value() -> UNSUPPORTED_MEDIA_TYPE
             HttpStatus.PAYLOAD_TOO_LARGE.value() -> PAYLOAD_TOO_LARGE
             HttpStatus.SERVICE_UNAVAILABLE.value() -> SERVICE_UNAVAILABLE
+            HttpStatus.TOO_MANY_REQUESTS.value() -> RATE_LIMITED
             else -> if (status.is5xxServerError) INTERNAL_SERVER_ERROR else BAD_REQUEST
         }
     }

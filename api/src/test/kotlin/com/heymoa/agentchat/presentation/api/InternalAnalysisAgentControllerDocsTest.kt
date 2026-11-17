@@ -617,7 +617,7 @@ class InternalAnalysisAgentControllerDocsTest : AbstractDocsTest() {
 
         performWrite(patch("$base/meeting-review/items/batch", note), batchBody)
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("MEETING_REVIEW_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 writeErrorDocument(
                     "updateAgentMeetingReviewItems_MeetingReviewNotFoundException",

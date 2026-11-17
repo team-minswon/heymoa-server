@@ -114,7 +114,7 @@ class EventStreamControllerApiTest(
         try {
             open(f.user).use { rejected ->
                 assertThat(rejected.status).isEqualTo(429)
-                assertThat(rejected.errorBody).contains("EVENT_STREAM_CONNECTION_LIMIT_EXCEEDED")
+                assertThat(rejected.errorBody).contains("RATE_LIMITED")
             }
 
             confirm(f.noteId)

@@ -148,9 +148,9 @@ class BillingControllerApiTest(
         val user = requireNotNull(users.findById(userId))
         authed(user).body(card())
             .post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/card")
-            .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
+            .then().statusCode(404).body("error.code", equalTo("NOT_FOUND"))
         authed(user).post("/v1/workspaces/${team.workspaceId}/billing/setups/$setupId/cancel")
-            .then().statusCode(404).body("error.code", equalTo("BILLING_SETUP_NOT_FOUND"))
+            .then().statusCode(404).body("error.code", equalTo("NOT_FOUND"))
     }
 
     private fun enforcedWorkspace(): Workspace = fixtures.workspace().also { enforced.enforce(requireNotNull(it.id)) }

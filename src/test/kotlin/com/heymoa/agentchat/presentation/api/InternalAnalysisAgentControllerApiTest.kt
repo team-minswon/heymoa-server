@@ -141,7 +141,7 @@ class InternalAnalysisAgentControllerApiTest(
 
         batchPatch(t, approvalId, batchContentBody(itemId to "처음 내용", "0HZX2K7M9Q4AN" to "없는 항목"))
             .statusCode(404)
-            .body("error.code", equalTo("MEETING_REVIEW_NOT_FOUND"))
+            .body("error.code", equalTo("NOT_FOUND"))
 
         assertThat(fixtures.meetingReview(t.f.noteId).items.single().content).isEqualTo("처음 내용")
     }

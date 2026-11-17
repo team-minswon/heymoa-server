@@ -102,7 +102,7 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
                 .content("""{"answer":"$ANSWER"}"""),
         )
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("FEEDBACK_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(registerError("registerFeedbackAnswer_FeedbackNotFoundException"))
     }
 
@@ -251,7 +251,7 @@ class AdminFeedbackControllerDocsTest : AbstractDocsTest() {
                 "처음 등록하면 사용자에게 알리고(인앱 알림·메일, 각각 사용자 알림 설정을 따른다), " +
                 "고칠 때는 renotify 가 true 일 때만 다시 알린다. " +
                 "로그인 사용자의 이메일이 운영자 목록(operator.emails)에 없으면 본문 검증보다 먼저 " +
-                "이 서버에 없는 경로와 같은 404(NOT_FOUND)다. 문의가 없으면 404(FEEDBACK_NOT_FOUND)다.",
+                "이 서버에 없는 경로와 같은 404(NOT_FOUND)다. 문의가 없으면 404(NOT_FOUND)다.",
         )
         .requestSchema(Schema("RegisterFeedbackAnswerRequest"))
         .responseSchema(Schema(responseSchema))

@@ -166,7 +166,7 @@ class MailUnsubscribeControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(post("/v1/mail/unsubscribe?t={t}", TOKEN).accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isTooManyRequests)
-            .andExpect(jsonPath("$.error.code").value("UNSUBSCRIBE_RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
             .andDo(
                 document(
                     identifier = "unsubscribeMail_MailUnsubscribeRateLimitedException",

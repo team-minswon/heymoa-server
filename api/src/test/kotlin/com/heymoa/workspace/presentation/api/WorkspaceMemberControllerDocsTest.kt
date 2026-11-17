@@ -193,7 +193,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
 
         performRename(renameBody(DocsFixtures.MEMBER_NAME))
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(errorDocument("renameWorkspaceMember_WorkspaceMemberNotFoundException", renameResource()))
     }
 
@@ -286,7 +286,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
                 .content("""{"role":"ADMIN"}"""),
         )
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 errorDocument(
                     "changeWorkspaceMemberRole_WorkspaceMemberNotFoundException",
@@ -429,7 +429,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
             ),
         )
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("WORKSPACE_MEMBER_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 errorDocument(
                     "removeWorkspaceMember_WorkspaceMemberNotFoundException",

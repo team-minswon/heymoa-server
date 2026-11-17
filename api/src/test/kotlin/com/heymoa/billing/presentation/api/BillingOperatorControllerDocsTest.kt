@@ -184,7 +184,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `없는 결제는 환불할 수 없다`() {
-        refundFails(BillingPaymentNotFoundException(), 404, "BILLING_PAYMENT_NOT_FOUND")
+        refundFails(BillingPaymentNotFoundException(), 404, "NOT_FOUND")
     }
 
     @Test
@@ -267,7 +267,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `없는 승인 시도는 확정할 수 없다`() {
-        attemptFails(BillingPaymentNotFoundException(), 404, "BILLING_PAYMENT_NOT_FOUND")
+        attemptFails(BillingPaymentNotFoundException(), 404, "NOT_FOUND")
     }
 
     @Test
@@ -344,7 +344,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `없는 환불은 확정할 수 없다`() {
-        refundResolutionFails(BillingPaymentNotFoundException(), 404, "BILLING_PAYMENT_NOT_FOUND")
+        refundResolutionFails(BillingPaymentNotFoundException(), 404, "NOT_FOUND")
     }
 
     @Test
@@ -719,7 +719,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
             "결제 전액 환불 접수(운영자)",
             "문의를 받은 운영자가 결제 한 건을 전액 환불한다. 환불 조건 검사는 없고 PG 를 부르지 않는다 — 환불 의도를 기록하고(202) " +
                 "지금 유료 기간의 결제면 다음 갱신을 멈추며, 취소는 서버 worker 가 보낸다. 이미 진행 중이거나 끝난 환불이 있으면 그 환불을 돌려준다. " +
-                "없는 결제는 404 BILLING_PAYMENT_NOT_FOUND, 승인되지 않은(결과 불명 포함) 결제는 409 BILLING_STATE_CHANGED, " +
+                "없는 결제는 404 NOT_FOUND, 승인되지 않은(결과 불명 포함) 결제는 409 BILLING_STATE_CHANGED, " +
                 "같은 구독에 미정산 거래가 있으면 409 BILLING_IN_PROGRESS. $NOT_OPERATOR",
         )
         val RESOLVE_ATTEMPT = Operation(
@@ -727,7 +727,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
             "수동 확인이 섰거나 결과 불명인 승인 시도를 운영자가 PG 화면에서 확인한 결과로 끝낸다. PG 를 부르지 않는다. " +
                 "확정 전 시도는 PG 확정과 같은 길로 반영하고(승인이면 권한 지급 또는 보상 환불, 미승인이면 확정 거절), " +
                 "이미 확정된 시도는 말한 결과가 그 확정과 같을 때만 수동 확인을 내린다. " +
-                "없는 시도는 404 BILLING_PAYMENT_NOT_FOUND, 대상이 아니거나 결과가 어긋나면 409 BILLING_STATE_CHANGED. $NOT_OPERATOR",
+                "없는 시도는 404 NOT_FOUND, 대상이 아니거나 결과가 어긋나면 409 BILLING_STATE_CHANGED. $NOT_OPERATOR",
             idName = "attemptId",
             idDescription = "확정할 승인 시도의 13자리 TSID(목록의 ATTEMPT id)",
             idExample = ATTEMPT_ID,
@@ -739,7 +739,7 @@ class BillingOperatorControllerDocsTest : AbstractDocsTest() {
             "환불 확정(운영자)",
             "수동 확인이 섰거나 결과 불명인 환불을 운영자가 PG 화면에서 확인한 취소 결과로 끝낸다. PG 를 부르지 않는다. " +
                 "확정 전 환불은 PG 확정과 같은 길로 반영하고, 이미 확정된 환불은 말한 결과가 그 확정과 같을 때만 수동 확인을 내린다. " +
-                "없는 환불은 404 BILLING_PAYMENT_NOT_FOUND, 대상이 아니거나 결과가 어긋나면 409 BILLING_STATE_CHANGED. $NOT_OPERATOR",
+                "없는 환불은 404 NOT_FOUND, 대상이 아니거나 결과가 어긋나면 409 BILLING_STATE_CHANGED. $NOT_OPERATOR",
             idName = "refundId",
             idDescription = "확정할 환불의 13자리 TSID(목록의 REFUND id)",
             idExample = REFUND_ID,

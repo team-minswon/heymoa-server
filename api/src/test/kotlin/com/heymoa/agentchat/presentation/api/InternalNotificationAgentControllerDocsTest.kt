@@ -71,7 +71,7 @@ class InternalNotificationAgentControllerDocsTest : AbstractDocsTest() {
 
         performWrite()
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("NOTIFICATION_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "markAgentNotificationRead_NotificationNotFoundException",

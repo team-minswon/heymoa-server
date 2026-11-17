@@ -211,7 +211,7 @@ class AgentChatTurnEventsControllerDocsTest : AbstractDocsTest() {
                 .accept(MediaType.TEXT_EVENT_STREAM, MediaType.APPLICATION_JSON),
         )
             .andExpect(status().isServiceUnavailable)
-            .andExpect(jsonPath("$.error.code").value("AGENT_CHAT_CAPACITY_EXCEEDED"))
+            .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"))
             .andDo(
                 document(
                     identifier = "subscribeAgentChatTurnEvents_AgentChatSubscriptionRejectedException",

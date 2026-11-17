@@ -220,7 +220,7 @@ class WorkspaceAgentAccessControllerDocsTest : AbstractDocsTest() {
 
         performRevoke()
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("AGENT_DELEGATION_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(documentRevokeError("revokeWorkspaceAgentDelegation_AgentDelegationNotFoundException"))
     }
 

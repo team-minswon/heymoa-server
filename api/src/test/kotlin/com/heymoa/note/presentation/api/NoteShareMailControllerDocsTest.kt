@@ -98,7 +98,7 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `받는 사람이 많으면 거절한다`() =
-        rejects(NoteShareMailTooManyRecipientsException(), status().isBadRequest, "SHARE_MAIL_TOO_MANY_RECIPIENTS")
+        rejects(NoteShareMailTooManyRecipientsException(), status().isBadRequest, "SHARE_MAIL_INVALID_RECIPIENT")
 
     @Test
     @WithMockMember
@@ -113,7 +113,7 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
     @Test
     @WithMockMember
     fun `보낸 사람의 시간당 횟수를 넘기면 429 다`() =
-        rejects(NoteShareMailRateLimitedException(), status().isTooManyRequests, "SHARE_MAIL_RATE_LIMITED")
+        rejects(NoteShareMailRateLimitedException(), status().isTooManyRequests, "RATE_LIMITED")
 
     @Test
     @WithMockMember
@@ -191,7 +191,7 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
 
         mockMvc.perform(statusRequest())
             .andExpect(status().isNotFound)
-            .andExpect(jsonPath("$.error.code").value("SHARE_MAIL_NOT_FOUND"))
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
             .andDo(
                 document(
                     identifier = "getNoteShareMail_NoteShareMailNotFoundException",
@@ -212,7 +212,7 @@ class NoteShareMailControllerDocsTest : AbstractDocsTest() {
         .summary("회의록 공유 메일 발송 상태 조회")
         .description(
             "보낸 공유 메일의 받는 사람별 발송 상태를 돌려준다. 보낸 사람 본인만 볼 수 있고, 다른 사람이 보낸 메일은 없는 " +
-                "메일과 같게 404 `SHARE_MAIL_NOT_FOUND` 다. 상태는 SES 발송 응답으로 정하므로(보통 몇 초) 화면은 " +
+                "메일과 같게 404 `NOT_FOUND` 다. 상태는 SES 발송 응답으로 정하므로(보통 몇 초) 화면은 " +
                 "`completed` 가 true 가 될 때까지 다시 불러 본다. SENT 는 SES 가 받았다는 뜻이고 반송 여부는 알 수 없다.",
         )
         .responseSchema(Schema(responseSchema))
