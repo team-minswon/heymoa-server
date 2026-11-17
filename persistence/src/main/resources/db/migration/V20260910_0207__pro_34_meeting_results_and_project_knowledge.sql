@@ -1,27 +1,3 @@
--- 회의 분석 요청·검토본·승인 기록·지식 관계·할 일·프로젝트 요약·사전 안건.
---
--- 프로젝트 지식을 따로 복사하지 않는다. 확정된 검토본의 포함 항목 중 할 일이 아닌 것이 곧 지식 노드이고,
--- 현재성은 그 행의 종료 칼럼으로 끝난다. 할 일은 바뀌는 업무 대상이라 표와 판 이력을 따로 둔다.
--- 근거는 발화 id 만 가리킨다 — 회의가 끝나면 발화 텍스트가 바뀌지 않는다(TranscriptSegment.text).
---
--- 노트의 자식은 노트와, 프로젝트의 자식은 프로젝트와 함께 지운다.
--- 승인 기록의 note_id 만 RESTRICT 다 — 확정된 회의의 노드·할 일 출처·근거를 지키는 DB 가드이고,
--- 앱에서는 ApprovedNoteDeletionGuard 가 먼저 409 를 낸다. 인용·관계 근거의 발화 FK 도 삭제를 막는다.
--- 관계 끝점은 노드(검토 항목)나 할 일이라 한 FK 로 걸 수 없어, 존재·프로젝트 소속은 도메인이 편입 때 확인한다.
--- 값 규칙(enum 값 집합, 판 > 0, 종류별 필수 열)은 DB 가 아니라 도메인이 지킨다.
---
--- 되돌리기: 기존 행을 덮는 문장이 없다. 아래 표를 지우고 열을 빼면 V45 상태다.
---   DROP TABLE knowledge_relation_evidence, knowledge_relations, meeting_review_item_decisions,
---     meeting_review_item_citations, meeting_review_items, meeting_reviews, project_task_revisions, project_tasks,
---     meeting_approvals,
---     project_summary_statement_source_evidence, project_summary_statement_sources, project_summary_statements,
---     project_concept_summaries, project_analysis_requests, meeting_analysis_requests, diarization_segment_mappings,
---     note_agendas;
---   ALTER TABLE projects DROP COLUMN description_revision, DROP COLUMN approval_version;
---   DROP INDEX uk_transcript_analysis_runs_note_completion_order;
---   ALTER TABLE transcript_analysis_runs DROP COLUMN completion_order;
---   ALTER TABLE diarization_jobs DROP COLUMN mapped_at;
-
 ALTER TABLE diarization_jobs
   ADD COLUMN mapped_at TIMESTAMP(6) WITH TIME ZONE;
 
@@ -89,7 +65,6 @@ CREATE TABLE meeting_approvals
   CONSTRAINT uk_meeting_approvals_note UNIQUE (note_id)
 );
 
--- 할 일의 현재 행. 판마다 project_task_revisions 에 한 행이 더해진다.
 CREATE TABLE project_tasks
 (
   id                   VARCHAR(13)                 NOT NULL,
@@ -147,8 +122,6 @@ CREATE TABLE meeting_reviews
   CONSTRAINT uk_meeting_reviews_note UNIQUE (note_id)
 );
 
--- 확정된 검토본의 포함 항목(할 일 제외)이 지식 노드다. 동결 뒤 바뀌는 것은 종료 두 칼럼과,
--- 확정 트랜잭션이 채우는 할 일 대응(task_id·task_revision)뿐이다.
 CREATE TABLE meeting_review_items
 (
   item_id              VARCHAR(13)                 NOT NULL,
@@ -195,7 +168,6 @@ CREATE TABLE meeting_review_item_citations
   CONSTRAINT fk_meeting_review_item_citations_segment FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
 );
 
--- 분석 제안에 사람이 고른 선택. 제안은 callback 원문에만 있어 대상(대체는 노드, 할 일 변경은 할 일) id 로 가리킨다.
 CREATE TABLE meeting_review_item_decisions
 (
   item_id   VARCHAR(13) NOT NULL,
@@ -207,7 +179,6 @@ CREATE TABLE meeting_review_item_decisions
     FOREIGN KEY (item_id) REFERENCES meeting_review_items (item_id) ON DELETE CASCADE
 );
 
--- 지식 관계. 끝점은 종류(NODE·TASK)와 id 이고 판은 두지 않는다 — 조회가 끝점의 현재 판으로 채운다.
 CREATE TABLE knowledge_relations
 (
   id                   VARCHAR(13)                 NOT NULL,
@@ -309,7 +280,6 @@ CREATE TABLE project_summary_statements
 
 CREATE INDEX idx_project_summary_statements_request ON project_summary_statements (request_id);
 
--- 출처 항목은 노드나 할 일이라 FK 를 걸지 않는다. 판은 요약 요청 입력과 대조한 그 시점 값이다.
 CREATE TABLE project_summary_statement_sources
 (
   id            VARCHAR(13) NOT NULL,
@@ -340,7 +310,6 @@ CREATE TABLE project_summary_statement_source_evidence
     FOREIGN KEY (segment_id) REFERENCES transcript_segments (id)
 );
 
--- 회의 전·중에 사람이 만드는 사전 안건. 회의 분석 요청의 입력으로만 쓰고 검토본·지식에 들어가지 않는다. 회의가 끝나면 앱이 쓰기를 막는다.
 CREATE TABLE note_agendas
 (
   id         VARCHAR(13)                 NOT NULL,

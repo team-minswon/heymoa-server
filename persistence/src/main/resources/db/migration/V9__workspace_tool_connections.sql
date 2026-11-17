@@ -1,5 +1,3 @@
--- APP-104: 연동 토큰 소유를 user → workspace로 이관.
--- 기존 개인 연동은 워크스페이스로 매핑할 수 없어(한 유저가 여러 워크스페이스 소속) 드랍한다 (이슈 결정).
 DROP TABLE tool_connections;
 
 CREATE TABLE tool_connections

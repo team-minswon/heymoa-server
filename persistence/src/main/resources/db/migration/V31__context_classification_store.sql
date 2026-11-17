@@ -142,9 +142,6 @@ CREATE TABLE context_candidate_evidence
   CONSTRAINT pk_context_candidate_evidence PRIMARY KEY (id),
   CONSTRAINT uk_context_candidate_evidence_anchor UNIQUE (candidate_revision_id, segment_id, evidence_role),
   CONSTRAINT fk_context_candidate_evidence_revision FOREIGN KEY (candidate_revision_id) REFERENCES context_candidate_revisions (id) ON DELETE CASCADE,
-  -- 노트 삭제는 notes -> transcription_sessions -> transcript_segments cascade(V18)로 지운다.
-  -- 여기에 ON DELETE 를 안 걸면 후보가 하나라도 생긴 회의를 영영 지울 수 없다.
-  -- evidence 는 revision 에 종속된 부기라 segment 와 함께 사라지는 것이 맞다.
   CONSTRAINT fk_context_candidate_evidence_segment FOREIGN KEY (segment_id)
     REFERENCES transcript_segments (id) ON DELETE CASCADE,
   CONSTRAINT fk_context_candidate_evidence_run FOREIGN KEY (run_id) REFERENCES context_classification_runs (id) ON DELETE CASCADE,
