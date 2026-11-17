@@ -8,5 +8,5 @@ interface DiarizationProviderPort {
     fun diarize(request: DiarizeApiRequest): DiarizeApiResponse
 
     /** 원문을 그대로 돌려준다. */
-    fun job(jobId: String): String
+    fun fetchJobRaw(jobId: String): String
 }

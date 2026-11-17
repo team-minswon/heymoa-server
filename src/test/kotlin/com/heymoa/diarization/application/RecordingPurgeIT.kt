@@ -187,12 +187,16 @@ class RecordingPurgeIT(
         state.recordMerged(claimed.jobId, claimed.owner, "notes/${claimed.noteId}/merged/j.flac", 16_000)
         state.beginSubmit(claimed.jobId, claimed.owner)
 
-        assertThat(state.interrupted(claimed.jobId, claimed.owner, "종료")).isEqualTo(DiarizationJob.Interruption.FAILED)
+        assertThat(
+            state.settleInterruptedAssembly(claimed.jobId, claimed.owner, "종료"),
+        ).isEqualTo(DiarizationJob.Interruption.FAILED)
         assertConcludedOnce(submitting)
 
         val assembling = jobs.save(DiarizationJob.create(requireNotNull(fixtures.noteOnly().id)))
         val next = requireNotNull(state.claim())
-        assertThat(state.interrupted(next.jobId, next.owner, "종료")).isEqualTo(DiarizationJob.Interruption.RELEASED)
+        assertThat(
+            state.settleInterruptedAssembly(next.jobId, next.owner, "종료"),
+        ).isEqualTo(DiarizationJob.Interruption.RELEASED)
         assertThat(purges(assembling.noteId)).isEmpty()
     }
 

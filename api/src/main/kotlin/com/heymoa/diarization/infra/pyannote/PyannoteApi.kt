@@ -25,5 +25,5 @@ interface PyannoteApi : DiarizationProviderPort {
     /** 원문을 그대로 받는다. 파싱하면 모르는 필드가 사라져 원문 보존([com.heymoa.diarization.domain.DiarizationJob.rawResult])이 안 된다. */
     @CircuitBreaker(name = "pyannote")
     @GetExchange("/jobs/{jobId}")
-    override fun job(@PathVariable jobId: String): String
+    override fun fetchJobRaw(@PathVariable jobId: String): String
 }

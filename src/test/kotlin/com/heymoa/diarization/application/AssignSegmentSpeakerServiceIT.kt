@@ -61,7 +61,7 @@ class AssignSegmentSpeakerServiceIT(
 
         val jobId = requireNotNull(
             jobRepository.save(
-                DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
+                DiarizationJob.create(noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) },
             ).id,
         )
         val sessionId = requireNotNull(

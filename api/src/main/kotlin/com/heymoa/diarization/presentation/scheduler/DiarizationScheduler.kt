@@ -17,7 +17,7 @@ class DiarizationScheduler(
      * 회의 종료 요청을 받지 않은 다른 서버가 밀린 잡을 집는 통로다.
      */
     @Scheduled(fixedDelayString = "\${diarization.assemble-interval}")
-    fun run() {
+    fun wakeAssembly() {
         assemblyDrainer.wake()
     }
 

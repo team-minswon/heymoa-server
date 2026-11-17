@@ -65,7 +65,7 @@ class RecoverStaleDiarizationJobsService(
             }
 
             runCatching {
-                api.job(providerJobId).let { raw ->
+                api.fetchJobRaw(providerJobId).let { raw ->
                     objectMapper.readValue(raw, DiarizationApiResult::class.java) to
                         raw
                 }

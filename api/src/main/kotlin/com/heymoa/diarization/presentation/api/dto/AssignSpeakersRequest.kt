@@ -1,6 +1,7 @@
 package com.heymoa.diarization.presentation.api.dto
 
 import com.heymoa.diarization.application.dto.SpeakerAssignmentCommand
+import com.heymoa.diarization.domain.SpeakerLabel
 import jakarta.validation.Valid
 import jakarta.validation.constraints.AssertTrue
 import jakarta.validation.constraints.NotEmpty
@@ -20,7 +21,7 @@ data class AssignSpeakersRequest(
 ) {
     data class Item(
         // 단건 경로의 path 제약과 같은 모양이다. 이유는 `SpeakerController.assign` 에 있다.
-        @field:Pattern(regexp = "^[A-Z0-9]{1,8}$")
+        @field:Pattern(regexp = SpeakerLabel.PATTERN)
         val label: String,
         val participantId: String? = null,
         val userId: String? = null,

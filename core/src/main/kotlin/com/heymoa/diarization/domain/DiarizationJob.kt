@@ -108,9 +108,9 @@ class DiarizationJob private constructor(
         get() = if (mappedAt == null) null else mappings.value
 
     fun completeMapping(result: List<DiarizationSegmentMapping>, at: Instant) {
-        check(!hasResult()) { "종결된 화자 처리 결과를 덮을 수 없습니다." }
+        check(!isConcluded()) { "종결된 화자 처리 결과를 덮을 수 없습니다." }
         require(result.map { it.segmentId }.distinct().size == result.size) { "처리 대상 전사가 중복됐습니다." }
-        awaitReview(DiarizationOutcome.SUCCEEDED)
+        conclude(DiarizationOutcome.SUCCEEDED)
         mappings = lazyOf(result.toList())
         mappedAt = at
     }
@@ -164,7 +164,7 @@ class DiarizationJob private constructor(
      * 사람이 이름을 달 차례로 보낸다. **화자가 없어도, 실패해도 여기로 온다** —
      * 그래야 화자 없이 흐름이 끝난다.
      */
-    fun awaitReview(outcome: DiarizationOutcome, failureReason: String? = null) {
+    fun conclude(outcome: DiarizationOutcome, failureReason: String? = null) {
         stage = DiarizationStage.AWAITING_REVIEW
         this.outcome = outcome
         this.failureReason = failureReason
@@ -187,7 +187,7 @@ class DiarizationJob private constructor(
      *
      * @return 실제로 놓았으면 `true`. 남이 이미 집었으면 `false`
      */
-    fun releaseLease(owner: String): Boolean {
+    fun requeue(owner: String): Boolean {
         if (leaseOwner != owner) return false
         stage = DiarizationStage.READY
         clearLease()
@@ -195,7 +195,7 @@ class DiarizationJob private constructor(
     }
 
     /**
-     * lease 칸만 비운다. **[releaseLease] 와 뜻이 다르다** — 이쪽은 단계가 이미 앞으로 나아간
+     * lease 칸만 비운다. **[requeue] 와 뜻이 다르다** — 이쪽은 단계가 이미 앞으로 나아간
      * 뒤(`SUBMITTED`·`AWAITING_REVIEW`) 「이제 아무도 안 잡고 있다」를 적는 것이고, 저쪽은
      * 「다시 집어 가라」다. 한 이름으로 두면 재시도 경로가 잡을 영구히 묶는다.
      */
@@ -214,10 +214,10 @@ class DiarizationJob private constructor(
     fun interrupt(owner: String, reason: String): Interruption {
         if (leaseOwner != owner) return Interruption.NOT_OWNER
         if (stage == DiarizationStage.SUBMITTING) {
-            awaitReview(DiarizationOutcome.FAILED, reason)
+            conclude(DiarizationOutcome.FAILED, reason)
             return Interruption.FAILED
         }
-        releaseLease(owner)
+        requeue(owner)
         return Interruption.RELEASED
     }
 
@@ -237,7 +237,7 @@ class DiarizationJob private constructor(
     }
 
     /** 이미 결과를 받은 잡인가. webhook 이 두 번 와도 turn 을 다시 안 쓰게 가른다. */
-    fun hasResult(): Boolean = outcome != null
+    fun isConcluded(): Boolean = outcome != null
 
     companion object {
         /** 프레임 단위 확률(`confidence`·`*Probability`)을 켜면 수 MB 가 된다. 잡 행을 읽을 때마다 딸려 오는 열이다. */

@@ -1,5 +1,6 @@
 package com.heymoa.diarization.infra.ffmpeg
 
+import com.heymoa.transcription.domain.CaptureContract
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIf
@@ -25,7 +26,7 @@ class FlacEncoderIT {
 
     /** 1초짜리 16 kHz mono PCM. 톱니파라 0으로만 채운 것보다 압축이 현실적이다. */
     private fun pcm(seconds: Int): ByteArray {
-        val samples = FlacEncoder.SAMPLE_RATE * seconds
+        val samples = CaptureContract.SAMPLE_RATE * seconds
         return ByteArray(samples * 2).also { bytes ->
             for (i in 0 until samples) {
                 val v = ((i % 400) * 80 - 16_000)

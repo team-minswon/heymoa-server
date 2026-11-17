@@ -260,7 +260,7 @@ class PyannoteWebhookControllerApiTest(
     @Test
     fun `출처 없는 과거 성공에 재전달로 대상을 채우지 않습니다`() {
         val job = submittedJob("p-legacy")
-        job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        job.conclude(DiarizationOutcome.SUCCEEDED)
         jobRepository.save(job)
 
         send("""{"jobId":"p-legacy","status":"succeeded","output":{"diarization":[]}}""").statusCode(200)

@@ -101,7 +101,7 @@ class DiarizationViewHandlerIT(
         noteId = f.noteId
         sessionId = requireNotNull(fixtures.session(noteId).id)
 
-        val job = jobs.save(DiarizationJob.create(noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        val job = jobs.save(DiarizationJob.create(noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val jobId = requireNotNull(job.id)
         this.turns.saveAll(
             turns.map { (label, span) -> DiarizationTurn.create(jobId, noteId, label, span.first, span.second) },

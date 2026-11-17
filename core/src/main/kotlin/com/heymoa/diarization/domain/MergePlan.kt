@@ -51,7 +51,7 @@ class MergePlan private constructor(val parts: List<Part>) {
      * 그대로 넣으면 **마지막 화자의 마지막 turn 이 통째로 버려진다** — 업체가 주는 마지막
      * 구간은 거의 항상 소리 끝에 닿는다.
      */
-    fun toMeetingMsAtEnd(mergedSamples: Long): Long = toMeetingMs(mergedSamples.coerceAtMost(totalSamples - 1))
+    fun exclusiveEndToMeetingMs(mergedSamples: Long): Long = toMeetingMs(mergedSamples.coerceAtMost(totalSamples - 1))
 
     /** 합본에 들어가는 세션 하나. */
     class Part(

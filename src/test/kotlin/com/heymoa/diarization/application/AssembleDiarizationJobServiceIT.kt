@@ -654,7 +654,7 @@ class AssembleDiarizationJobServiceIT(
         noteWithAudio()
         val earlier = requireNotNull(state.claim())
         assertThat(state.recordMerged(earlier.jobId, earlier.owner, "notes/earlier.flac", 8_000)).isTrue()
-        state.releaseLease(earlier.jobId, earlier.owner)
+        state.requeue(earlier.jobId, earlier.owner)
         sourceFailure = RuntimeException("읽기 중단", InterruptedException())
 
         assertThat(service()()).isFalse()

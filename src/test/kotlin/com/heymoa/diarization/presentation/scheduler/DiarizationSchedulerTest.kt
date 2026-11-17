@@ -26,7 +26,7 @@ class DiarizationSchedulerTest :
 
         describe("화자 분리 스케줄러는") {
             it("조립을 10초 안쪽으로 돈다") {
-                intervalOf("run") shouldBeLessThanOrEqualTo Duration.ofSeconds(10)
+                intervalOf("wakeAssembly") shouldBeLessThanOrEqualTo Duration.ofSeconds(10)
             }
 
             // 조립을 스케줄러 스레드에서 돌리지 않는다 — 긴 회의는 조립 하나가 30초쯤 걸려
@@ -38,7 +38,7 @@ class DiarizationSchedulerTest :
                     mockk<RecoverStaleDiarizationJobsService>(),
                 )
 
-                scheduler.run()
+                scheduler.wakeAssembly()
 
                 executor.pending.size shouldBe 1
             }

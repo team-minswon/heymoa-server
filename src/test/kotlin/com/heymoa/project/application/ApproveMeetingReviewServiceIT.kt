@@ -552,7 +552,7 @@ class ApproveMeetingReviewServiceIT(
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
     fun `성공한 관계의 END 선택은 담당 요청과 재시도 뒤에도 확정에 반영한다`(automatic: Boolean) {
-        diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) })
+        diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) })
         val replacement = projectRelation(decision, existing, segmentIds[1])
         val result = """{"projectRelations":[$replacement],"taskChanges":[]}"""
         fixtures.meetingAnalysisV2(
@@ -824,7 +824,7 @@ class ApproveMeetingReviewServiceIT(
     @ValueSource(booleans = [false, true])
     fun `화자 분리 뒤 관계 요청이 아직 없으면 요약만 끝나도 확정하지 않는다`(diarized: Boolean) {
         val job = DiarizationJob.create(f.noteId)
-        if (diarized) job.awaitReview(DiarizationOutcome.SUCCEEDED)
+        if (diarized) job.conclude(DiarizationOutcome.SUCCEEDED)
         diarizations.save(job)
         fixtures.meetingAnalysisV2(
             f.note,
@@ -844,7 +844,7 @@ class ApproveMeetingReviewServiceIT(
     @ParameterizedTest
     @ValueSource(booleans = [false, true])
     fun `화자 분리가 없거나 실패하면 관계 요청 없이도 요약으로 확정한다`(failed: Boolean) {
-        if (failed) diarizations.save(DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.FAILED) })
+        if (failed) diarizations.save(DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.FAILED) })
         fixtures.meetingAnalysisV2(
             f.note,
             f.userId,

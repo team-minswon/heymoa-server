@@ -212,7 +212,7 @@ class DiarizationJobStateHandlerIT(
         val job = readyJob()
         val claimed = requireNotNull(handler.claim())
 
-        handler.releaseLease(claimed.jobId, claimed.owner)
+        handler.requeue(claimed.jobId, claimed.owner)
 
         assertThat(handler.claim()?.jobId).isEqualTo(job.id)
     }
@@ -229,7 +229,7 @@ class DiarizationJobStateHandlerIT(
             assertThat(capture.counter(DiarizationMetrics.JOB_CLAIMED)).isEqualTo(1.0)
             assertThat(capture.timerCount(DiarizationMetrics.JOB_CLAIM_WAIT)).isEqualTo(1L)
 
-            handler.releaseLease(claimed.jobId, claimed.owner)
+            handler.requeue(claimed.jobId, claimed.owner)
             requireNotNull(handler.claim())
 
             assertThat(capture.counter(DiarizationMetrics.JOB_CLAIMED)).isEqualTo(1.0)
@@ -249,7 +249,7 @@ class DiarizationJobStateHandlerIT(
         expireLease(first.jobId)
         val second = requireNotNull(handler.claim())
 
-        handler.releaseLease(first.jobId, first.owner)
+        handler.requeue(first.jobId, first.owner)
 
         val reloaded = requireNotNull(jobRepository.findById(first.jobId))
         assertThat(reloaded.stage).isEqualTo(DiarizationStage.ASSEMBLING)

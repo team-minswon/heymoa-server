@@ -2,6 +2,7 @@ package com.heymoa.diarization.infra.ffmpeg
 
 import com.heymoa.diarization.application.MergedAudioEncoder
 import com.heymoa.shared.infra.DiarizationProperties
+import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.stereotype.Component
@@ -44,7 +45,7 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
         try {
             val process = ProcessBuilder(
                 "ffmpeg", "-hide_banner", "-nostdin",
-                "-f", "s16le", "-ar", SAMPLE_RATE.toString(), "-ac", "1",
+                "-f", "s16le", "-ar", CaptureContract.SAMPLE_RATE.toString(), "-ac", "1",
                 "-i", "-",
                 "-c:a", "flac",
                 "-y", output.toString(),
@@ -90,8 +91,6 @@ class FlacEncoder(private val tmpDir: Path, private val timeout: Duration) : Mer
     }
 
     companion object {
-        /** 캡처 계약값이다. 세션이 다른 값을 열었으면 부르는 쪽이 리샘플을 붙인다. */
-        const val SAMPLE_RATE = 16_000
         private const val DRAIN_JOIN_MILLIS = 2_000L
     }
 }

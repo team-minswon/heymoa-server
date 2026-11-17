@@ -1,6 +1,7 @@
 package com.heymoa.diarization.application
 
 import com.heymoa.diarization.domain.MergePlan
+import com.heymoa.transcription.domain.CaptureContract
 import org.slf4j.LoggerFactory
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -52,10 +53,10 @@ class MergedAudioAssembler(private val source: MergedAudioSource, private val pr
                         throw e.cause ?: e
                     }
                     window.removeFirst()
-                    val from = piece.offsetSamples * BYTES_PER_SAMPLE
-                    val until = from + piece.samples * BYTES_PER_SAMPLE
+                    val from = piece.offsetSamples * CaptureContract.BYTES_PER_SAMPLE
+                    val until = from + piece.samples * CaptureContract.BYTES_PER_SAMPLE
                     val objectBytes = copyRange(ByteArrayInputStream(bytes), sink, from, until)
-                    val expected = piece.objectSamples * BYTES_PER_SAMPLE
+                    val expected = piece.objectSamples * CaptureContract.BYTES_PER_SAMPLE
                     // **합계만 보면 안 된다.** 행과 객체가 어긋나도 합계는 우연히 맞을 수 있고,
                     // 그때는 세션 경계가 밀려 있다
                     if (objectBytes != expected) {
@@ -92,9 +93,5 @@ class MergedAudioAssembler(private val source: MergedAudioSource, private val pr
             if (end > start) sink.write(buffer, start, end - start)
             position += read
         }
-    }
-
-    private companion object {
-        const val BYTES_PER_SAMPLE = 2L
     }
 }

@@ -77,7 +77,7 @@ class AssembleDiarizationJobService(
                     )
                     // **lease 를 놓아야 다음 주기가 집는다.** 안 놓으면 회로가 30초 뒤 열려도
                     // lease 만료(기본 15분)까지 이 잡만 멈춰 선다.
-                    state.releaseLease(claimed.jobId, claimed.owner)
+                    state.requeue(claimed.jobId, claimed.owner)
                     deferred = true
                     return@onFailure
                 }
@@ -88,7 +88,9 @@ class AssembleDiarizationJobService(
                     // 인터럽트 표시가 남으면 커넥션을 기다리다 또 끊겨 제출 뒤 잡이 lease 만료로 다시 집힌다
                     Thread.interrupted()
                     // 종료 중이라 DB 가 이미 닫혔을 수 있다. 못 써도 lease 만료에 다시 집히니 ERROR 알람을 울리지 않는다
-                    runCatching { state.interrupted(claimed.jobId, claimed.owner, SUBMIT_INTERRUPTED_REASON) }
+                    runCatching {
+                        state.settleInterruptedAssembly(claimed.jobId, claimed.owner, SUBMIT_INTERRUPTED_REASON)
+                    }
                         .onSuccess { logInterrupted(claimed, it) }
                         .onFailure { log.warn("화자 분리 잡 상태 기록 실패: jobId={}, reason=shutdown", claimed.jobId) }
                     Thread.currentThread().interrupt()
@@ -96,7 +98,7 @@ class AssembleDiarizationJobService(
                     return@onFailure
                 }
                 // 즉시 정리가 조각을 먼저 지워 읽기가 깨진 것이다. 마감할 행도 없다
-                if (!state.exists(claimed.jobId)) {
+                if (state.isDeletedWithNote(claimed.jobId)) {
                     log.info("화자 분리 조립 건너뜀: jobId={}, noteId={}, reason=note_deleted", claimed.jobId, claimed.noteId)
                     discardMerged(claimed)
                     return@onFailure
@@ -162,7 +164,7 @@ class AssembleDiarizationJobService(
             use = { flac -> store.upload(key, flac) },
         )
         if (!state.recordMerged(claimed.jobId, claimed.owner, key, samples)) {
-            skipSubmit(claimed, key, noteDeleted = !state.exists(claimed.jobId))
+            skipSubmit(claimed, key, noteDeleted = state.isDeletedWithNote(claimed.jobId))
             return
         }
         log.info(
@@ -192,7 +194,7 @@ class AssembleDiarizationJobService(
         // **응답을 받은 다음 줄에서 쓴다.**
         if (!state.recordSubmitted(claimed.jobId, claimed.owner, response.jobId)) {
             // 제출을 시작한 뒤 노트가 지워졌다 -- 이미 낸 회의를 지운 것과 같은 정상 삭제라 알람이 아니다. 업체 결과는 받을 곳이 없다
-            if (!state.exists(claimed.jobId)) {
+            if (state.isDeletedWithNote(claimed.jobId)) {
                 store.delete(key)
                 log.info(
                     "화자 분리 제출 기록 건너뜀: jobId={}, noteId={}, providerJobId={}, reason=note_deleted",

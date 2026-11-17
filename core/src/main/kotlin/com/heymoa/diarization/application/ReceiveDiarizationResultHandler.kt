@@ -59,7 +59,7 @@ class ReceiveDiarizationResultHandler(
         // webhook 은 요청 필터가, 워치독은 잡마다 감싼 withLogContext 가 되돌린다
         MDC.put(LogContext.NOTE_ID, job.noteId)
         // **두 번째 도착은 정상이다.** 업체가 재전송하고, 워치독과 webhook 이 겹칠 수도 있다
-        if (job.hasResult()) {
+        if (job.isConcluded()) {
             log.info("화자 분리 결과 무시: providerJobId={}, jobId={}, reason=already_received", result.jobId, job.id)
             return true
         }
@@ -76,7 +76,7 @@ class ReceiveDiarizationResultHandler(
 
         if (!result.succeeded()) {
             // **화자가 없어도 확인 대기까지 간다.** 안 그러면 그 회의가 영영 멈춘다
-            job.awaitReview(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
+            job.conclude(DiarizationOutcome.FAILED, "업체가 ${result.status} 로 끝냈습니다.")
             conclude(job)
             events.publishEvent(DiarizationFailedEvent(job.noteId))
             log.warn("화자 분리 실패: jobId={}, providerJobId={}, status={}", job.id, result.jobId, result.status)
@@ -100,7 +100,7 @@ class ReceiveDiarizationResultHandler(
         }
 
         val plan = planFactory.of(job.noteId) ?: run {
-            job.awaitReview(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
+            job.conclude(DiarizationOutcome.FAILED, "합본 계획을 다시 만들 수 없습니다.")
             conclude(job)
             events.publishEvent(DiarizationFailedEvent(job.noteId))
             log.error("결과를 받았는데 합본 계획이 없습니다: jobId={}, noteId={}", job.id, job.noteId)
@@ -122,7 +122,9 @@ class ReceiveDiarizationResultHandler(
                         noteId = job.noteId,
                         speakerLabel = SpeakerLabel.of(turn.speaker),
                         startedAtMs = plan.toMeetingMs(toSamples(turn.start)),
-                        endedAtMs = plan.toMeetingMsAtEnd(toSamples(turn.end).coerceAtLeast(toSamples(turn.start))),
+                        endedAtMs = plan.exclusiveEndToMeetingMs(
+                            toSamples(turn.end).coerceAtLeast(toSamples(turn.start)),
+                        ),
                     )
                 }.onFailure { ignoredTurns++ }.getOrNull()
             },

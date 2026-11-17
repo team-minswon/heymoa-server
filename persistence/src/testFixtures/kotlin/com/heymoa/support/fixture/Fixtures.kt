@@ -595,7 +595,7 @@ class Fixtures(
     fun diarizedNote(f: MemberWithNote, vararg labels: String): Map<String, String> {
         noteParticipants.saveAll(listOf(NoteParticipant.member(f.noteId, f.userId)))
         val job = diarizationJobs.save(
-            DiarizationJob.create(f.noteId).apply { awaitReview(DiarizationOutcome.SUCCEEDED) },
+            DiarizationJob.create(f.noteId).apply { conclude(DiarizationOutcome.SUCCEEDED) },
         )
         val sessionId = requireNotNull(session(f.noteId).id)
         return labels.withIndex().associate { (index, label) ->

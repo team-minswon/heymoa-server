@@ -58,12 +58,12 @@ class DiarizationJobStateHandler(
      * 되어도 이 잡은 **lease 가 만료될 때까지**(기본 15분) 아무도 못 집는다 — 스케줄러가
      * 1분마다 도는데도 그렇다.
      *
-     * `owner` 를 받는 이유와 단계를 되돌리는 이유는 [DiarizationJob.releaseLease] 에 있다.
+     * `owner` 를 받는 이유와 단계를 되돌리는 이유는 [DiarizationJob.requeue] 에 있다.
      */
     @Transactional
-    fun releaseLease(jobId: String, owner: String) {
+    fun requeue(jobId: String, owner: String) {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return
-        if (job.releaseLease(owner)) {
+        if (job.requeue(owner)) {
             jobRepository.save(job)
         } else {
             log.warn("화자 분리 잡 리스 반납 건너뜀: jobId={}, owner={}, reason=other_owner", jobId, owner)
@@ -77,7 +77,7 @@ class DiarizationJobStateHandler(
      * @return 잡이 사라졌으면 `null`
      */
     @Transactional
-    fun interrupted(jobId: String, owner: String, reason: String): DiarizationJob.Interruption? {
+    fun settleInterruptedAssembly(jobId: String, owner: String, reason: String): DiarizationJob.Interruption? {
         val job = jobRepository.findByIdForUpdate(jobId) ?: return null
         val result = job.interrupt(owner, reason)
         if (result != DiarizationJob.Interruption.NOT_OWNER) jobRepository.save(job)
@@ -98,7 +98,7 @@ class DiarizationJobStateHandler(
         jobRepository.recordMerged(jobId, owner, key, samples, clock.instant())
 
     /** 노트가 지워지면 잡도 CASCADE 로 사라진다. 조립 도중 그것을 알아챌 자리다. */
-    fun exists(jobId: String): Boolean = jobRepository.findById(jobId) != null
+    fun isDeletedWithNote(jobId: String): Boolean = jobRepository.findById(jobId) == null
 
     /**
      * 업체에 내기 직전, 잡 행을 잠그고 [com.heymoa.diarization.domain.DiarizationStage.SUBMITTING] 으로 옮긴다 (APP-1390).
@@ -152,7 +152,7 @@ class DiarizationJobStateHandler(
 
     /** 잠근 잡을 실패로 확인 대기에 보낸다. 녹음 삭제 의도·실패 이벤트·제품 사건을 같은 트랜잭션에서 남긴다. */
     private fun concludeFailed(job: DiarizationJob, reason: String?, failureCode: String) {
-        job.awaitReview(DiarizationOutcome.FAILED, reason)
+        job.conclude(DiarizationOutcome.FAILED, reason)
         jobRepository.save(job)
         recordingPurge.concluded(job)
         events.publishEvent(DiarizationFailedEvent(job.noteId))
@@ -190,13 +190,13 @@ class DiarizationJobStateHandler(
             return
         }
         // 수신 성공과 같은 잠금 아래 재확인합니다. 늦은 실패로 처리 출처를 지우지 않습니다.
-        if (job.hasResult()) return
+        if (job.isConcluded()) return
         if (outcome == DiarizationOutcome.FAILED) {
             concludeFailed(job, reason, failureCode)
             return
         }
         // 성공 마감은 소리가 없어 화자 분리를 건너뛴 회의다. 분리한 것이 아니라 세지 않는다
-        job.awaitReview(outcome, reason)
+        job.conclude(outcome, reason)
         jobRepository.save(job)
         recordingPurge.concluded(job)
     }

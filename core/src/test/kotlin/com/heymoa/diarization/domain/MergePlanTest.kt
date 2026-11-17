@@ -101,7 +101,7 @@ class MergePlanTest :
             it("구간의 끝이 소리 끝에 닿아도 되짚는다") {
                 val plan = MergePlan.of(listOf(part("s1", 0, piece(0, 16_000))))
 
-                plan.toMeetingMsAtEnd(16_000) shouldBe plan.toMeetingMs(15_999)
+                plan.exclusiveEndToMeetingMs(16_000) shouldBe plan.toMeetingMs(15_999)
             }
 
             it("합본 밖을 가리키면 거절한다") {
