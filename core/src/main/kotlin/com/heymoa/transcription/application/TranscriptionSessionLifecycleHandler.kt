@@ -73,6 +73,17 @@ class TranscriptionSessionLifecycleHandler(
 
             else -> throw TranscriptionSessionNotActiveException()
         }
+        if (session.finalChunkSeq != null) {
+            return AttachedTranscriptionSession(
+                sessionId,
+                noteId,
+                session.ownerEpoch,
+                session.noteOffsetMs ?: 0,
+                ChunkSeqCoverage.throughSeqOf(audioObjectRepository.findAllBySessionId(sessionId)),
+                session.captureOriginSamples,
+                stopping = true,
+            )
+        }
         session.attach(clientInstanceId, now)
         sessionRepository.save(session)
         val handoverFromEpoch = session.handoverFromEpoch?.takeIf {
@@ -161,6 +172,17 @@ class TranscriptionSessionLifecycleHandler(
             sessionRepository.findNoteIdById(sessionId) == null -> LeaseState.DELETED
             else -> LeaseState.CLOSED
         }
+    }
+
+    @Transactional
+    fun beginStop(sessionId: String, epoch: Int, finalChunkSeq: Int): Boolean {
+        val (_, session) = sessionRepository.lockNoteThenSession(noteRepository, sessionId)
+            ?: throw TranscriptionSessionNotFoundException()
+        if (session.status != TranscriptionSessionStatus.ACTIVE || session.ownerEpoch != epoch) return false
+        if (session.finalChunkSeq != null && session.finalChunkSeq != finalChunkSeq) return false
+        session.recordFinalChunkSeq(finalChunkSeq)
+        sessionRepository.save(session)
+        return true
     }
 
     @Transactional

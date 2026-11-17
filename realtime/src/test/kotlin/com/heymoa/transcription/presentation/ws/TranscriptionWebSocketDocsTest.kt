@@ -17,6 +17,7 @@ class TranscriptionWebSocketDocsTest {
         val messages = listOf(
             "ConnectedEvent" to TranscriptionServerMessage.Connected(DocsFixtures.SESSION_ID, 2, 299),
             "ReattachEvent" to TranscriptionServerMessage.Reattach(delayMs = 1_840, reason = "SERVER_DRAINING"),
+            "ReattachEvent" to TranscriptionServerMessage.Reattach(delayMs = 300, reason = "STOP_FINALIZING"),
             "ReattachEvent" to
                 TranscriptionServerMessage.Reattach(delayMs = 0, reason = "SERVER_DRAINING", overlap = true),
             "SupersededEvent" to TranscriptionServerMessage.Superseded(DocsFixtures.SESSION_ID),

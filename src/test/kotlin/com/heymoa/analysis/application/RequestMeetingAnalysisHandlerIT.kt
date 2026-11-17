@@ -90,6 +90,23 @@ class RequestMeetingAnalysisHandlerIT(
     }
 
     @Test
+    fun `녹음 중지가 끝났어도 오디오 봉인이 안 끝났으면 분석을 기다린다`() {
+        val f = endedMeeting()
+        val session = fixtures.session(f.noteId)
+        session.activate(Instant.now().minusSeconds(30), 0, 16_000, 1)
+        session.complete(Instant.now())
+        sessions.saveAndFlush(session)
+
+        assertThat(handler.request(f.noteId)).isNull()
+        assertThat(requests.findLatestByNoteId(f.noteId)).isNull()
+
+        session.recordAudio(16_000, 16_000)
+        sessions.saveAndFlush(session)
+
+        assertThat(handler.request(f.noteId)).isNotNull()
+    }
+
+    @Test
     fun `회의 시작자로 요청 행을 보관하고 같은 트랜잭션에 발행 이벤트를 남기며 ai 를 직접 부르지 않는다`() {
         val f = endedMeeting()
 
@@ -622,6 +639,7 @@ class RequestMeetingAnalysisHandlerIT(
     private fun recordedSession(noteId: String, startedBy: String, startedAt: Instant) {
         val session = TranscriptionSession.create(noteId, startedBy, startedAt.plusSeconds(600))
         session.activate(startedAt, 0, 16_000, 1)
+        session.recordAudio(16_000, 16_000)
         session.complete(startedAt.plusSeconds(30))
         sessions.saveAndFlush(session)
     }

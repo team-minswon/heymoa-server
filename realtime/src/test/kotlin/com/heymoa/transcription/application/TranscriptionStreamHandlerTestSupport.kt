@@ -194,6 +194,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         every { lifecycle.attach(userId, sessionId, any()) } returns attached
         every { lifecycle.renewLease(sessionId, any()) } returns LeaseState.HELD
         every { lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) } just Runs
+        every { lifecycle.beginStop(sessionId, any(), any()) } returns true
         every { lifecycle.complete(sessionId, any()) } returns CompleteResult.COMPLETED
         every { lifecycle.interrupt(any(), any(), any()) } returns true
         every { lifecycle.closedReason(sessionId) } returns TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT

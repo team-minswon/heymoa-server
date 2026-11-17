@@ -19,7 +19,7 @@ class SettleTimedOutMeetingAudioSchedulerTest {
 
     @Test
     fun `같은 실패가 매 분 이어져도 로그는 한 번만 WARN 으로 남고 스택이 없다`() {
-        every { sessions.findUnsealedMeetingEndedBefore(any()) } returns listOf(TranscriptionSessionRef("s1", "n1"))
+        every { sessions.findUnsealedClosedBefore(any()) } returns listOf(TranscriptionSessionRef("s1", "n1"))
         every { settle.settle(any(), any(), any()) } throws IllegalStateException("민감한예외메시지")
 
         StackLogCapture(SettleTimedOutMeetingAudioScheduler::class).use { logs ->
@@ -35,7 +35,7 @@ class SettleTimedOutMeetingAudioSchedulerTest {
 
     @Test
     fun `실패가 풀렸다가 다시 나면 다시 한 번 남긴다`() {
-        every { sessions.findUnsealedMeetingEndedBefore(any()) } returns listOf(TranscriptionSessionRef("s1", "n1"))
+        every { sessions.findUnsealedClosedBefore(any()) } returns listOf(TranscriptionSessionRef("s1", "n1"))
         every { settle.settle(any(), any(), any()) } throws IllegalStateException() andThen Unit andThenThrows
             IllegalStateException()
 

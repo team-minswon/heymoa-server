@@ -116,6 +116,8 @@ class SonioxBranch(
         return true
     }
 
+    fun isClosed(): Boolean = done.count == 0L
+
     fun close(await: Duration = Duration.ZERO) {
         closing = true
         thread.interrupt()

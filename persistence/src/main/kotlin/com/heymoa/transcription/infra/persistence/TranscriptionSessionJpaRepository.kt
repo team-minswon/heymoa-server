@@ -130,19 +130,21 @@ interface TranscriptionSessionJpaRepository : JpaRepository<TranscriptionSession
     @Query(
         "select count(s) > 0 from TranscriptionSessionEntity s " +
             "where s.noteId = :noteId " +
-            "and s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "and s.status in (com.heymoa.shared.domain.TranscriptionSessionStatus.COMPLETED, " +
+            "com.heymoa.shared.domain.TranscriptionSessionStatus.INTERRUPTED) " +
             "and s.startedAt is not null " +
             "and s.audioSamples is null",
     )
-    fun hasUnsealedMeetingEndedSession(noteId: String): Boolean
+    fun hasUnsealedClosedSession(noteId: String): Boolean
 
     @Query(
         "select new com.heymoa.transcription.application.dto.TranscriptionSessionRef(s.id, s.noteId) " +
             "from TranscriptionSessionEntity s " +
-            "where s.endReason = com.heymoa.shared.domain.TranscriptionSessionEndReason.MEETING_ENDED " +
+            "where s.status in (com.heymoa.shared.domain.TranscriptionSessionStatus.COMPLETED, " +
+            "com.heymoa.shared.domain.TranscriptionSessionStatus.INTERRUPTED) " +
             "and s.startedAt is not null and s.audioSamples is null and s.endedAt < :deadline",
     )
-    fun findUnsealedMeetingEndedBefore(deadline: Instant): List<TranscriptionSessionRef>
+    fun findUnsealedClosedBefore(deadline: Instant): List<TranscriptionSessionRef>
 
     @Query("select min(s.startedAt) from TranscriptionSessionEntity s where s.noteId = :noteId")
     fun findEarliestStartedAt(noteId: String): Instant?

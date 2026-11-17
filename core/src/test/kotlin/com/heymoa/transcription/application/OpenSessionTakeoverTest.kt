@@ -57,6 +57,17 @@ class OpenSessionTakeoverTest :
         }
 
         describe("열린 ACTIVE 세션은") {
+            it("중지 마무리 중이면 같은 탭의 새 시작도 녹음을 가로채지 않는다") {
+                val session = active(me).also {
+                    it.attach("tab-a", start)
+                    it.recordFinalChunkSeq(12)
+                }
+                judge(session, me, start.plusSeconds(1), "tab-a") shouldBe OpenSessionVerdict.AlreadyRecording
+                judge(session, other, start.plusSeconds(1), "tab-b") shouldBe OpenSessionVerdict.AlreadyRecording
+                judge(session, me, start.plus(leaseTtl).plus(abandonAfter).plusMillis(1), "tab-a") shouldBe
+                    interrupt(TranscriptionSessionEndReason.HEARTBEAT_TIMEOUT)
+            }
+
             it("같은 사람이어도 ACTIVE 는 재사용하지 않고 리스가 식었으면 닫는다") {
                 val session = active(me).also { it.attach("tab-a", start) }
 

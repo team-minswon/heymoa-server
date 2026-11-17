@@ -97,4 +97,27 @@ class SettleTimedOutMeetingAudioHandlerIT : EndMeetingServiceITBase() {
                 .count(),
         ).isEqualTo(1)
     }
+
+    @Test
+    fun `정상 중지 뒤 봉인이 빠진 세션도 분석을 막고 예약 정산으로 복구한다`() {
+        val fixture = fixtures.memberWithNote()
+        startMeeting(fixture)
+        val noteId = requireNotNull(fixture.note.id)
+        val oldTime = clock.instant().minusSeconds(180)
+        val session = sessionJpaRepository.saveAndFlush(
+            TranscriptionSession.create(noteId, requireNotNull(fixture.user.id), clock.instant().plusSeconds(60)).also {
+                it.activate(oldTime, 0, CaptureContract.SAMPLE_RATE, CaptureContract.CHANNEL_COUNT)
+                it.complete(oldTime.plusSeconds(1))
+            },
+        )
+        fixture.note.endMeeting(oldTime.plusSeconds(1))
+        noteStore.saveAndFlush(fixture.note)
+        val sessionId = requireNotNull(session.id)
+
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.DIARIZING)
+        settleTimedOutAudioScheduler.run()
+
+        assertThat(sessionJpaRepository.findById(sessionId).orElseThrow().audioSamples).isZero()
+        assertThat(analysisFlow(noteId)).isEqualTo(MeetingAnalysisFlowStatus.NOT_REQUESTED)
+    }
 }

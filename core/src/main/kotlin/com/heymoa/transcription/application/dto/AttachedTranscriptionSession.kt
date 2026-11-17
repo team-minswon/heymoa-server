@@ -14,4 +14,5 @@ data class AttachedTranscriptionSession(
     val startedAt: Instant? = null,
     val handoverFromEpoch: Int? = null,
     val traffic: Traffic = Traffic.USER,
+    val stopping: Boolean = false,
 )

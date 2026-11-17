@@ -3,7 +3,7 @@ package com.heymoa.transcription.application
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.note.domain.MeetingStatus
 import com.heymoa.note.domain.Note
-import com.heymoa.shared.domain.TranscriptionSessionEndReason
+import com.heymoa.shared.domain.TranscriptionSessionStatus
 import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.transcription.domain.TranscriptionSession
 import io.kotest.core.spec.style.DescribeSpec
@@ -23,7 +23,7 @@ class SettleTimedOutMeetingAudioHandlerTest :
             }
             val session = mockk<TranscriptionSession>(relaxed = true) {
                 every { noteId } returns "N"
-                every { endReason } returns TranscriptionSessionEndReason.MEETING_ENDED
+                every { status } returns TranscriptionSessionStatus.INTERRUPTED
                 every { startedAt } returns deadline.minusSeconds(600)
                 every { endedAt } returns deadline.minusSeconds(60)
                 every { audioSamples } returns null

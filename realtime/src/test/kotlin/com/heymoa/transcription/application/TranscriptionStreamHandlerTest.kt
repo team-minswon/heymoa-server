@@ -723,6 +723,126 @@ internal class TranscriptionStreamHandlerTest :
         }
 
         describe("stop 은") {
+            it("중지 소유권을 잃으면 업체 갈래도 닫고 완료하지 않는다") {
+                val fixture = fixture()
+                every { fixture.lifecycle.beginStop(sessionId, 1, 0) } returns false
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+
+                fixture.handler.stop(sessionId, "socket-1", 0)
+
+                verify(timeout = 1_000) { fixture.connection.close() }
+                verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+                sink.events.last() shouldBe TranscriptionStreamEvent.Superseded(sessionId)
+            }
+
+            it("마무리 중인 세션에 다시 붙으면 소유권을 바꾸지 않고 다시 확인하게 한다") {
+                val fixture =
+                    fixture(attached = AttachedTranscriptionSession(sessionId, noteId, 1, 0, 0, 0, stopping = true))
+                val sink = fixture.attach()
+
+                sink.all<TranscriptionStreamEvent.Connected>().size shouldBe 0
+                sink.all<TranscriptionStreamEvent.Reattach>().single().reason shouldBe "STOP_FINALIZING"
+                sink.closed shouldBe true
+                verify(exactly = 0) { fixture.client.connect(any(), any(), any(), any()) }
+            }
+
+            it("미저장 발화가 복구되기 전에는 봉인과 완료를 하지 않는다") {
+                val fixture = fixture(waits = periodsShortened.copy(flush = Duration.ofSeconds(2)))
+                val saved = CountDownLatch(1)
+                every { fixture.persistence(any()) } answers {
+                    if (saved.count > 0) throw CannotCreateTransactionException("db down")
+                    val command = firstArg<PersistTranscriptSegmentCommand>()
+                    TranscriptSegmentResult("0HZX2K7M9Q4A1", sessionId, 1, command.utterance.text, 0, 400)
+                }
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            TranscriptToken("마지막", 0, 400, true, null, null),
+                            TranscriptToken("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+                val stopping = Thread.ofVirtual().start { fixture.handler.stop(sessionId, "socket-1", 0) }
+                try {
+                    verify(timeout = 1_000) { fixture.connection.finish() }
+                    verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+                    verify(exactly = 0) { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) }
+                    sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
+                    saved.countDown()
+                    stopping.join(Duration.ofSeconds(3)) shouldBe true
+                    sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+                } finally {
+                    saved.countDown()
+                    stopping.join(Duration.ofSeconds(3))
+                }
+            }
+
+            it("미저장 발화가 끝내 복구되지 않으면 성공 대신 중단을 알린다") {
+                val fixture = fixture(waits = periodsShortened.copy(flush = Duration.ofMillis(200)))
+                every { fixture.persistence(any()) } throws CannotCreateTransactionException("db down")
+                val sink = fixture.attach()
+                fixture.frame(0)
+                verify(timeout = 1_000) { fixture.connection.sendAudio(any()) }
+                fixture.onProvider.captured(
+                    SonioxRealtimeTranscriptionEvent.Tokens(
+                        listOf(
+                            TranscriptToken("마지막", 0, 400, true, null, null),
+                            TranscriptToken("<end>", 400, 400, true, null, null),
+                        ),
+                    ),
+                )
+
+                LogCapture(TranscriptionStreamHandler::class).use { logs ->
+                    fixture.handler.stop(sessionId, "socket-1", 0)
+                    logs.of("전사 세션 완료 저장 시한 초과", Level.WARN).size shouldBe 1
+                    logs.of("전사 세션 완료 상태 저장 실패", Level.ERROR).size shouldBe 0
+                }
+
+                verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, 1) }
+                sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
+                sink.all<TranscriptionStreamEvent.Error>().size shouldBe 1
+            }
+
+            it("봉인이 실패하면 재시도하고 저장된 뒤에만 완료한다") {
+                val fixture = fixture(waits = periodsShortened.copy(flush = Duration.ofSeconds(2)))
+                val attempts = java.util.concurrent.atomic.AtomicInteger()
+                every { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) } answers {
+                    if (attempts.incrementAndGet() == 1) throw CannotCreateTransactionException("db down")
+                }
+                every { fixture.lifecycle.complete(sessionId, 1) } answers {
+                    attempts.get() shouldBe 2
+                    CompleteResult.COMPLETED
+                }
+                val sink = fixture.attach()
+                fixture.frame(0)
+
+                fixture.handler.stop(sessionId, "socket-1", 0)
+
+                sink.events.last() shouldBe TranscriptionStreamEvent.Completed(sessionId)
+                verify(exactly = 1) { fixture.lifecycle.complete(sessionId, 1) }
+            }
+
+            it("봉인이 계속 실패하면 완료를 저장하거나 전송하지 않는다") {
+                val fixture = fixture(waits = periodsShortened.copy(flush = Duration.ofMillis(200)))
+                every { fixture.lifecycle.sealAudio(any(), any(), any(), any(), any(), any(), any()) } throws
+                    CannotCreateTransactionException("db down")
+                val sink = fixture.attach()
+                fixture.frame(0)
+
+                fixture.handler.stop(sessionId, "socket-1", 0)
+
+                verify(exactly = 0) { fixture.lifecycle.complete(any(), any()) }
+                verify { fixture.lifecycle.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, 1) }
+                sink.all<TranscriptionStreamEvent.Completed>().size shouldBe 0
+                sink.all<TranscriptionStreamEvent.Error>().size shouldBe 1
+            }
+
             it("남은 소리를 올리고 업체 응답을 기다린 뒤 봉인하고 완료한다") {
                 val fixture = fixture(flushBytes = 1_000_000)
                 val sink = fixture.attach()

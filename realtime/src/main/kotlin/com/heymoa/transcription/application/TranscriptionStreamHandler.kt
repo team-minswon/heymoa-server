@@ -113,6 +113,11 @@ class TranscriptionStreamHandler(
             log.warn("부착 전 오디오 대조 실패: sessionId={}, reason=timeout, elapsedMs={}", sessionId, elapsedMs)
         }
         val attached = lifecycleHandler.attach(userId, sessionId, clientInstanceId)
+        if (attached.stopping) {
+            sink.emit(reattach("STOP_FINALIZING", BOUNCE_JITTER_MILLIS))
+            sink.close()
+            return
+        }
         val attachment = TranscriptionAttachment(
             userId,
             socketId,
@@ -267,12 +272,22 @@ class TranscriptionStreamHandler(
             attachment.sink.close()
             return
         }
-        windDown(attachment, terminal = true) {
-            attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
-            attachment.finishProvider(properties.soniox.finalDrainTimeout)
-        }
-        seal(attachment, finalChunkSeq, "stop", SealCause.STOPPED)
         try {
+            if (!lifecycleHandler.beginStop(sessionId, attachment.epoch, finalChunkSeq)) {
+                windDown(attachment, terminal = false) { attachment.branch.close(waits.providerFinish) }
+                attachment.emit(TranscriptionStreamEvent.Superseded(sessionId))
+                attachment.sink.close()
+                return
+            }
+            windDown(attachment, terminal = true) {
+                attachment.awaitHandoverCut(stoppedAt + waits.handoverReserve.toNanos())
+                attachment.finishProvider(properties.soniox.finalDrainTimeout)
+            }
+            if (!awaitStopPersistence(attachment, finalChunkSeq)) {
+                log.warn("전사 세션 완료 저장 시한 초과: sessionId={}, epoch={}", sessionId, attachment.epoch)
+                interruptStop(attachment)
+                return
+            }
             val result = lifecycleHandler.complete(sessionId, attachment.epoch)
             if (result == CompleteResult.SUPERSEDED) {
                 log.info("전사 세션 완료 무시: sessionId={}, epoch={}, reason=superseded", sessionId, attachment.epoch)
@@ -300,21 +315,41 @@ class TranscriptionStreamHandler(
             attachment.emit(TranscriptionStreamEvent.Completed(sessionId))
         } catch (exception: Exception) {
             log.error("전사 세션 완료 상태 저장 실패: sessionId={}", sessionId, exception)
-            val interrupted = runCatching {
-                lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.epoch)
+            interruptStop(attachment)
+        }
+    }
+
+    private fun awaitStopPersistence(attachment: TranscriptionAttachment, finalChunkSeq: Int): Boolean {
+        val deadline = System.nanoTime() + waits.flush.toNanos()
+        do {
+            attachment.flushDeferred()
+            if (attachment.branch.isClosed() && !attachment.hasUnsaved() &&
+                seal(attachment, finalChunkSeq, "stop", SealCause.STOPPED)
+            ) {
+                return true
             }
-                .onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
-            if (interrupted.getOrDefault(false)) {
-                metrics.sessionInterrupted(
-                    TranscriptionSessionEndReason.INTERNAL_ERROR,
-                    attachment.sessionElapsed(),
-                    attachment.traffic,
-                )
-            }
-            attachment.emit(
-                TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) return false
+            TimeUnit.NANOSECONDS.sleep(minOf(waits.uploadRetry.toNanos(), remaining))
+        } while (true)
+    }
+
+    private fun interruptStop(attachment: TranscriptionAttachment) {
+        val sessionId = attachment.sessionId
+        windDown(attachment, terminal = true) { attachment.branch.close(waits.providerFinish) }
+        val interrupted = runCatching {
+            lifecycleHandler.interrupt(sessionId, TranscriptionSessionEndReason.INTERNAL_ERROR, attachment.epoch)
+        }.onFailure { log.error("전사 세션 중단 상태 저장 실패: sessionId={}", sessionId, it) }
+        if (interrupted.getOrDefault(false)) {
+            metrics.sessionInterrupted(
+                TranscriptionSessionEndReason.INTERNAL_ERROR,
+                attachment.sessionElapsed(),
+                attachment.traffic,
             )
         }
+        attachment.emit(
+            TranscriptionStreamEvent.Error(TranscriptionStreamEvent.Code.INTERNAL_ERROR, "전사 세션을 완료하지 못했습니다."),
+        )
     }
 
     fun detach(sessionId: String, socketId: String) {
@@ -696,7 +731,12 @@ class TranscriptionStreamHandler(
         ended(attachment, EndCause.PROTOCOL_ERROR)
     }
 
-    private fun seal(attachment: TranscriptionAttachment, finalChunkSeq: Int?, caller: String, cause: SealCause) {
+    private fun seal(
+        attachment: TranscriptionAttachment,
+        finalChunkSeq: Int?,
+        caller: String,
+        cause: SealCause,
+    ): Boolean {
         audioIngestHandler.retryPendingRows()
         reconcileWithin(attachment.sessionId, attachment.noteId, attachment.userId) { elapsedMs ->
             log.warn(
@@ -707,7 +747,7 @@ class TranscriptionStreamHandler(
                 elapsedMs,
             )
         }
-        runCatching {
+        return runCatching {
             lifecycleHandler.sealAudio(
                 attachment.sessionId,
                 finalChunkSeq,
@@ -721,7 +761,13 @@ class TranscriptionStreamHandler(
                 },
                 cause = cause,
             )
-        }.onFailure { log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it) }
+        }.onFailure {
+            if (caller == "stop") {
+                log.warn("세션 오디오 봉인 재시도: sessionId={}, exception={}", attachment.sessionId, it.javaClass.simpleName)
+            } else {
+                log.error("세션 오디오 봉인 실패: sessionId={}", attachment.sessionId, it)
+            }
+        }.isSuccess
     }
 
     private enum class EndCause {

@@ -77,11 +77,11 @@ class TranscriptionSessionRepositoryImpl(
     override fun findStale(deadline: java.time.Instant, now: java.time.Instant): List<TranscriptionSessionRef> =
         transcriptionSessionJpaRepository.findStale(deadline, now)
 
-    override fun hasUnsealedMeetingEndedSession(noteId: String): Boolean =
-        transcriptionSessionJpaRepository.hasUnsealedMeetingEndedSession(noteId)
+    override fun hasUnsealedClosedSession(noteId: String): Boolean =
+        transcriptionSessionJpaRepository.hasUnsealedClosedSession(noteId)
 
-    override fun findUnsealedMeetingEndedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef> =
-        transcriptionSessionJpaRepository.findUnsealedMeetingEndedBefore(deadline)
+    override fun findUnsealedClosedBefore(deadline: java.time.Instant): List<TranscriptionSessionRef> =
+        transcriptionSessionJpaRepository.findUnsealedClosedBefore(deadline)
 
     override fun findAllByNoteIdOrderByStartedAt(noteId: String): List<TranscriptionSession> =
         transcriptionSessionJpaRepository.findAllByNoteIdOrderByStartedAtAsc(noteId).map { it.toDomain() }
