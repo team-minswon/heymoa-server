@@ -28,24 +28,42 @@ class BillingPropertiesTest :
 
         describe("결과를 모르는 승인의 다음 조회 시각은") {
             val sent = Instant.parse("2026-11-13T00:00:00Z")
-            fun BillingProperties.offsetsFrom(vararg minutesAfter: Long) = minutesAfter.map {
-                Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofMinutes(it))).toMinutes()
+            val schedule = BillingProperties(netCancelAfter = Duration.ofSeconds(60))
+            fun BillingProperties.offsetsFrom(vararg minutesAfter: Long, fast: Boolean = false) = minutesAfter.map {
+                Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofMinutes(it), fast)).toMinutes()
             }
 
-            fun BillingProperties.secondsFrom(vararg secondsAfter: Long) = secondsAfter.map {
-                Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofSeconds(it))).seconds
+            fun BillingProperties.secondsFrom(vararg secondsAfter: Long, fast: Boolean) = secondsAfter.map {
+                Duration.between(sent, nextChargeLookupAt(sent, sent + Duration.ofSeconds(it), fast)).seconds
             }
 
-            it("첫 전송 뒤 45·75·105초, 3·6·10분이고 그 뒤는 10분 간격이며 집은 횟수와 무관하다") {
-                BillingProperties().secondsFrom(0, 45, 75, 104, 105, 180, 360, 600, 900, 1200, 3540) shouldBe
-                    listOf(45L, 75L, 105L, 105L, 180L, 360L, 600L, 1200L, 1200L, 1800L, 3600L)
+            it("PG 가 없다고 답하면 첫 전송 뒤 5초 간격으로 보고 망취소 시각을 꼭 지난 뒤 3·6·10분, 그 뒤 10분 간격이다") {
+                schedule.secondsFrom(0, 1, 5, 31, 55, 58, 60, 104, 180, 360, 600, 900, 3540, fast = true) shouldBe
+                    listOf(5L, 5L, 10L, 35L, 60L, 60L, 180L, 180L, 360L, 600L, 1200L, 1200L, 3600L)
             }
 
-            it("수동 확인 경계를 건너뛰지 않는다") {
+            it("망취소 시각이 간격의 배수가 아니어도 그 시각을 건너뛰지 않는다") {
+                BillingProperties(
+                    chargeFastLookupInterval = Duration.ofSeconds(7),
+                    netCancelAfter = Duration.ofSeconds(60),
+                )
+                    .secondsFrom(49, 56, 57, fast = true) shouldBe listOf(56L, 60L, 60L)
+            }
+
+            it("지난 시각을 몰아서 보지 않고 지금 뒤의 첫 시각으로 넘어간다") {
+                schedule.secondsFrom(47, fast = true) shouldBe listOf(50L)
+                schedule.secondsFrom(400, fast = false) shouldBe listOf(600L)
+            }
+
+            it("PG 에 물어보지 못했으면 빠른 조회 없이 3·6·10분, 그 뒤 10분 간격이다") {
+                schedule.secondsFrom(0, 35, 180, 600, fast = false) shouldBe listOf(180L, 180L, 360L, 1200L)
+            }
+
+            it("수동 확인 경계와 자동 확인이 끝나는 시각을 건너뛰지 않는다") {
                 BillingProperties(unknownAlertAfter = Duration.ofMinutes(7)).offsetsFrom(2, 3, 6, 7) shouldBe
                     listOf(3L, 6L, 7L, 10L)
-                BillingProperties(unknownRecheck = Duration.ofMinutes(1), unknownAlertAfter = Duration.ofMinutes(1))
-                    .secondsFrom(45) shouldBe listOf(60L)
+                BillingProperties(netCancelWindow = Duration.ofMinutes(45)).offsetsFrom(40, 44) shouldBe
+                    listOf(45L, 45L)
             }
 
             it("간격 단위를 줄이면 같은 비율로 줄어든다") {
@@ -53,19 +71,21 @@ class BillingPropertiesTest :
                     BillingProperties(
                         unknownRecheck = Duration.ofSeconds(2),
                         unknownAlertAfter = Duration.ofSeconds(20),
-                        earlyChargeLookups = listOf(Duration.ofSeconds(1), Duration.ofSeconds(3)),
+                        chargeFastLookupInterval = Duration.ofSeconds(1),
+                        netCancelAfter = Duration.ofSeconds(3),
                     )
-                fast.secondsFrom(0, 1, 3, 7) shouldBe listOf(1L, 3L, 6L, 12L)
+                fast.secondsFrom(0, 1, 2, 3, 7, fast = true) shouldBe listOf(1L, 2L, 3L, 6L, 12L)
             }
 
-            it("이른 조회가 오름차순이 아니거나 분 단위 조회와 겹치면 기동을 거절한다") {
+            it("빠른 조회 간격이 0 이거나 망취소 시각보다 길거나, 망취소 시각이 분 단위 첫 조회보다 늦으면 기동을 거절한다") {
+                shouldThrow<IllegalArgumentException> { BillingProperties(chargeFastLookupInterval = Duration.ZERO) }
                 shouldThrow<IllegalArgumentException> {
-                    BillingProperties(earlyChargeLookups = listOf(Duration.ofSeconds(75), Duration.ofSeconds(45)))
+                    BillingProperties(
+                        chargeFastLookupInterval = Duration.ofSeconds(60),
+                        netCancelAfter = Duration.ofSeconds(60),
+                    )
                 }
-                shouldThrow<IllegalArgumentException> { BillingProperties(earlyChargeLookups = listOf(Duration.ZERO)) }
-                shouldThrow<IllegalArgumentException> {
-                    BillingProperties(earlyChargeLookups = listOf(Duration.ofMinutes(3)))
-                }
+                shouldThrow<IllegalArgumentException> { BillingProperties(netCancelAfter = Duration.ofMinutes(3)) }
                 shouldThrow<IllegalArgumentException> { BillingProperties(unknownRecheck = Duration.ofSeconds(2)) }
             }
         }

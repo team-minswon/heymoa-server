@@ -43,7 +43,7 @@ class RunBillingTickServiceIT(
     private val scenario: BillingScenario,
     private val pg: ScriptedBillingProvider,
     private val enforced: EnforcedBillingWorkspaces,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val requestOperatorRefund: RequestOperatorRefundService,
     private val operators: Operators,
     private val jdbcTemplate: JdbcTemplate,
@@ -254,9 +254,9 @@ class RunBillingTickServiceIT(
         runBillingTickService(start)
         runBillingTickService(start + Duration.ofSeconds(90))
 
-        recoverBillingTickService(start + Duration.ofSeconds(120))
+        recoverBillingChargeTickService(start + Duration.ofSeconds(120))
 
-        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(pg.findRequests.get()).isEqualTo(2)
         assertThat(teams.map { attemptOf(it).status })
             .containsExactlyInAnyOrder(AttemptStatus.SUCCEEDED, AttemptStatus.UNKNOWN, AttemptStatus.PENDING)
 

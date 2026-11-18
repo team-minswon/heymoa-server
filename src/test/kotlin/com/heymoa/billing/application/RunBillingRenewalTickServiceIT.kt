@@ -48,6 +48,7 @@ class RunBillingRenewalTickServiceIT(
     private val getWorkspaceBillingService: GetWorkspaceBillingService,
     private val resumeBillingSubscriptionService: ResumeBillingSubscriptionService,
     private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val methods: PaymentMethodRepository,
     private val leaveWorkspaceService: LeaveWorkspaceService,
     private val deleteWorkspaceService: DeleteWorkspaceService,
@@ -420,6 +421,7 @@ class RunBillingRenewalTickServiceIT(
         runBillingRenewalTickService(end + Duration.ofDays(1))
         runBillingTickService(end + Duration.ofDays(1))
         recoverBillingTickService(end + Duration.ofDays(1))
+        recoverBillingChargeTickService(end + Duration.ofDays(1))
         assertThat(pg.chargeRequests.get()).isEqualTo(2)
         assertThat(count("billing_cycles")).isEqualTo(2)
     }
@@ -545,7 +547,7 @@ class RunBillingRenewalTickServiceIT(
         assertThat(grants.findEffective(subscriptionId, endsAt + Duration.ofDays(1)).map { it.sourceKind })
             .contains(GrantSourceKind.RENEWAL_PENDING)
 
-        recoverBillingTickService(endsAt + Duration.ofDays(1))
+        recoverBillingChargeTickService(endsAt + Duration.ofDays(1))
 
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
@@ -612,7 +614,7 @@ class RunBillingRenewalTickServiceIT(
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
         val waiting = grants.findEffective(subscriptionId, end + Duration.ofDays(40)).map { it.sourceKind }
         assertThat(waiting).contains(GrantSourceKind.RENEWAL_PENDING)
-        recoverBillingTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
+        recoverBillingChargeTickService(end + OLD_PAST_DUE_GRACE + Duration.ofDays(1))
 
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
@@ -639,7 +641,7 @@ class RunBillingRenewalTickServiceIT(
         assertThat(grants.findEffective(subscriptionId, later).map { it.sourceKind })
             .contains(GrantSourceKind.RENEWAL_PENDING)
 
-        recoverBillingTickService(later)
+        recoverBillingChargeTickService(later)
 
         val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
@@ -690,7 +692,7 @@ class RunBillingRenewalTickServiceIT(
         assertThat(count("notifications WHERE type = '$PAYMENT_DECLINED'")).isZero()
         assertThat(count("outbox_events WHERE event_type = 'PAYMENT_DECLINED_MAIL_REQUESTED'")).isZero()
 
-        recoverBillingTickService(end + Duration.ofDays(1))
+        recoverBillingChargeTickService(end + Duration.ofDays(1))
 
         assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.PAST_DUE)
         assertThat(attempts.findAllByCycleId(renewalId).single().status).isEqualTo(AttemptStatus.FAILED)
@@ -798,7 +800,7 @@ class RunBillingRenewalTickServiceIT(
         assertThat(canceled.cancelAtPeriodEnd).isTrue()
         assertThat(getWorkspaceBillingService(team.workspaceId, team.adminId).allowedActions)
             .doesNotContain(BillingAction.CANCEL_SUBSCRIPTION)
-        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(waiting.end + Duration.ofMinutes(5))
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
         assertThat(renewed.cancelAtPeriodEnd).isTrue()
@@ -825,7 +827,7 @@ class RunBillingRenewalTickServiceIT(
         val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_NO_EFFECT)
         val subscriptionId = requireNotNull(waiting.root.id)
 
-        listOf(2L, 5L, 30L).forEach { recoverBillingTickService(waiting.end + Duration.ofMinutes(it)) }
+        listOf(2L, 5L, 30L).forEach { recoverBillingChargeTickService(waiting.end + Duration.ofMinutes(it)) }
 
         assertThat(pg.findRequests.get()).isEqualTo(3)
         assertThat(pg.netCancelRequests.get()).isZero()
@@ -843,7 +845,7 @@ class RunBillingRenewalTickServiceIT(
         val subscriptionId = requireNotNull(waiting.root.id)
 
         assertThat(cancelBillingSubscriptionService(waiting.cancel).cancelAtPeriodEnd).isTrue()
-        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(waiting.end + Duration.ofMinutes(5))
 
         val pastDue = requireNotNull(subscriptions.findById(subscriptionId))
         assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
@@ -863,7 +865,7 @@ class RunBillingRenewalTickServiceIT(
         val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.LOSE_RESPONSE)
         val subscriptionId = requireNotNull(waiting.root.id)
         cancelBillingSubscriptionService(waiting.cancel)
-        recoverBillingTickService(waiting.end + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(waiting.end + Duration.ofMinutes(5))
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))
         resumeBillingSubscriptionService(
             ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "resume-after-renewal", renewed.version),
@@ -1006,7 +1008,7 @@ class RunBillingRenewalTickServiceIT(
         pg.release()
         submitted.get(10, TimeUnit.SECONDS)
         assertThat(attempts.findAllByCycleId(pastDue.renewalId)).hasSize(2)
-        recoverBillingTickService(retryAt + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(retryAt + Duration.ofMinutes(5))
         runBillingTickService(retryAt + Duration.ofMinutes(6))
 
         val renewed = requireNotNull(subscriptions.findById(subscriptionId))

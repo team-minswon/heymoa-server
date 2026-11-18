@@ -22,7 +22,7 @@ import java.time.Instant
 
 class ClassifyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val collectTransactions: CollectTransactionsService,
     private val collectionTick: RunTransactionCollectionTickService,
     private val subscriptions: SubscriptionRepository,
@@ -96,7 +96,7 @@ class ClassifyRemoteTransactionsHandlerIT(
         val attempt = purchase(team)
         val sent = requireNotNull(attempt.firstDispatchedAt)
         pg.lookupVisible = false
-        listOf(45L, 75L, 105L).forEach { recoverBillingTickService(sent + Duration.ofSeconds(it)) }
+        listOf(45L, 75L, 105L).forEach { recoverBillingChargeTickService(sent + Duration.ofSeconds(it)) }
         runBillingTickService(sent + Duration.ofMinutes(2))
         val closed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
         assertThat(closed.status).isEqualTo(AttemptStatus.SUCCEEDED)

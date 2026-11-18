@@ -1,7 +1,9 @@
 package com.heymoa.billing.application
 
 import ch.qos.logback.classic.Level
+import com.heymoa.billing.application.dto.ChargeResolution
 import com.heymoa.billing.application.dto.RequestOperatorRefundCommand
+import com.heymoa.billing.application.dto.ResolveChargeAttemptCommand
 import com.heymoa.billing.application.exception.BillingInProgressException
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingAnchor
@@ -15,7 +17,9 @@ import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.AfterEach
@@ -30,7 +34,8 @@ import java.time.ZoneOffset
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
-class RecoverBillingTickServiceIT(
+class RecoverBillingChargeTickServiceIT(
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingWatchTickService: RunBillingWatchTickService,
@@ -41,6 +46,8 @@ class RecoverBillingTickServiceIT(
     private val enforced: EnforcedBillingWorkspaces,
     private val requestOperatorRefund: RequestOperatorRefundService,
     private val operators: Operators,
+    private val resolveChargeAttemptService: ResolveChargeAttemptService,
+    private val fixtures: Fixtures,
     private val jdbcTemplate: JdbcTemplate,
 ) : AbstractIntegrationTest() {
     @BeforeEach
@@ -62,7 +69,7 @@ class RecoverBillingTickServiceIT(
         assertThat(unknown.status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThatThrownBy { scenario.create(team) }.isInstanceOf(BillingInProgressException::class.java)
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(onlyAttempt().errorCode).isNull()
@@ -84,7 +91,7 @@ class RecoverBillingTickServiceIT(
         scenario.completed(team)
 
         runBillingTickService(sentAt)
-        recoverBillingTickService(sentAt + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(sentAt + Duration.ofMinutes(5))
 
         val settled = onlyAttempt()
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -116,7 +123,7 @@ class RecoverBillingTickServiceIT(
             onlyAttempt().id,
         )
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
 
         val settled = onlyAttempt()
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -133,7 +140,7 @@ class RecoverBillingTickServiceIT(
 
         val first = CompletableFuture.supplyAsync { runBillingTickService(start) }
         pg.awaitHeld()
-        recoverBillingTickService(start + Duration.ofMinutes(3))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(3))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(count("billing_entitlement_grants")).isEqualTo(1)
@@ -160,7 +167,7 @@ class RecoverBillingTickServiceIT(
         pg.approvals[ScriptedBillingProvider.Effect(unknown.orderId, unknown.amountKrw)] =
             ChargeApproved("pay-mismatch", start, unknown.amountKrw + 1)
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
 
         val settled = onlyAttempt()
         assertThat(pg.findRequests.get()).isEqualTo(1)
@@ -183,8 +190,8 @@ class RecoverBillingTickServiceIT(
         val dispatchedAt = requireNotNull(onlyAttempt().firstDispatchedAt)
 
         listOf(5L, 20L, 60L).forEach {
-            recoverBillingTickService(start + Duration.ofMinutes(it))
-            runBillingWatchTickService(start + Duration.ofMinutes(it))
+            recoverBillingChargeTickService(dispatchedAt + Duration.ofMinutes(it))
+            runBillingWatchTickService(dispatchedAt + Duration.ofMinutes(it))
         }
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
@@ -197,26 +204,109 @@ class RecoverBillingTickServiceIT(
     }
 
     @Test
-    fun `조회가 없다고 답하면 PG_NOT_FOUND 를, 물어보지 못하면 PG_RESULT_UNKNOWN 을 시도와 WARN 에 남긴다`() {
+    fun `조회가 없다고 답하면 PG_NOT_FOUND 를, 물어보지 못하면 PG_RESULT_UNKNOWN 을 시도에 남기고 결과 불명 WARN 과 지표는 처음 한 번이다`() {
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         scenario.completed(scenario.team())
         val start = Instant.now()
-        runBillingTickService(start)
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
-        assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
+
+        MeterCapture().use { meters ->
+            LogCapture(ApplyChargeResultHandler::class).use { log ->
+                runBillingTickService(start)
+                assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
+
+                recoverBillingChargeTickService(start + Duration.ofMinutes(2))
+                assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.NOT_FOUND_CODE)
+
+                pg.lookupFails = true
+                recoverBillingChargeTickService(start + Duration.ofMinutes(4))
+                assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
+
+                assertThat(log.lines("결제 승인 결과 불명").map { it.substringAfter("reason=") })
+                    .containsExactly(ApplyChargeResultHandler.UNKNOWN_CODE)
+            }
+            assertThat(meters.counter(BillingMetrics.CHARGE_RESULTS, "outcome", BillingMetrics.UNKNOWN)).isEqualTo(1.0)
+        }
+        assertThat(pg.findRequests.get()).isEqualTo(2)
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+    }
+
+    @Test
+    fun `결과 불명 직후 곧바로 조회하고 PG 가 없다고 하면 첫 전송 뒤 5초 간격으로 보되 지난 시각은 몰아서 보지 않는다`() {
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(scenario.team())
+        runBillingTickService(Instant.now())
+        val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
+        assertThat(onlyAttempt().nextAttemptAt).isBetween(sent, sent + Duration.ofSeconds(1))
+
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(1))
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(onlyAttempt().nextAttemptAt).isEqualTo(sent + Duration.ofSeconds(5))
+
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(4))
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(47))
+        assertThat(pg.findRequests.get()).isEqualTo(2)
+        assertThat(onlyAttempt().nextAttemptAt).isEqualTo(sent + Duration.ofSeconds(50))
+        assertThat(pg.netCancelRequests.get()).isZero()
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `30초 복구 tick 은 승인 시도를 집지 않는다`() {
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        scenario.completed(scenario.team())
+        val start = Instant.now()
+        runBillingTickService(start)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(pg.findRequests.get()).isZero()
+        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(onlyAttempt().claimGeneration).isEqualTo(1)
+    }
+
+    @Test
+    fun `첫 전송 1시간이 지나도 확정되지 않으면 자동 조회를 멈추고 수동 확인으로 두며 운영자 확정으로 닫힌다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        scenario.completed(team)
+        runBillingTickService(Instant.now())
+        val sent = requireNotNull(onlyAttempt().firstDispatchedAt)
+        pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(5))
 
         LogCapture(ApplyChargeResultHandler::class).use { log ->
-            recoverBillingTickService(start + Duration.ofMinutes(2))
-            assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.NOT_FOUND_CODE)
+            recoverBillingChargeTickService(sent + Duration.ofHours(1))
+            recoverBillingChargeTickService(sent + Duration.ofHours(2))
+            recoverBillingChargeTickService(sent + Duration.ofDays(1))
 
-            pg.lookupFails = true
-            recoverBillingTickService(start + Duration.ofMinutes(4))
-            assertThat(onlyAttempt().errorCode).isEqualTo(ApplyChargeResultHandler.UNKNOWN_CODE)
-
-            assertThat(log.lines("결제 승인 결과 불명").map { it.substringAfter("reason=") })
-                .containsExactly(ApplyChargeResultHandler.NOT_FOUND_CODE, ApplyChargeResultHandler.UNKNOWN_CODE)
+            assertThat(log.lines("결제 승인 자동 확인 종료", Level.WARN)).singleElement().asString()
+                .contains("attemptId=${onlyAttempt().id}", "reason=${ApplyChargeResultHandler.NOT_FOUND_CODE}")
+            assertThat(log.lines("결제 승인 결과 불명")).isEmpty()
         }
-        assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
+        val stopped = onlyAttempt()
+        assertThat(stopped.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(stopped.nextAttemptAt).isNull()
+        assertThat(stopped.requiresManualReview).isTrue()
+        assertThat(pg.findRequests.get()).isEqualTo(2)
+        assertThat(pg.chargeRequests.get()).isEqualTo(1)
+
+        resolveChargeAttemptService(
+            ResolveChargeAttemptCommand(
+                requireNotNull(fixtures.user().id).also(operators::allow),
+                requireNotNull(stopped.id),
+                ChargeResolution.NOT_APPROVED,
+                null,
+                "관리자 화면에서 승인 없음 확인",
+                "resolve-stopped",
+            ),
+        )
+        val closed = onlyAttempt()
+        assertThat(closed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(closed.requiresManualReview).isFalse()
+        assertThat(attempts.existsUnsettledBySubscriptionId(closed.subscriptionId)).isFalse()
     }
 
     @Test
@@ -228,7 +318,7 @@ class RecoverBillingTickServiceIT(
         jdbcTemplate.update("UPDATE billing_payment_attempts SET claim_generation = 100")
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
 
-        recoverBillingTickService(sent + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(5))
 
         val recovered = onlyAttempt()
         assertThat(recovered.claimGeneration).isEqualTo(101)
@@ -265,7 +355,7 @@ class RecoverBillingTickServiceIT(
         assertThat(pg.findRequests.get()).isZero()
         assertThat(onlyAttempt().requiresManualReview).isTrue()
 
-        recoverBillingTickService(sent + Duration.ofMinutes(11))
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(11))
 
         val settled = onlyAttempt()
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -282,13 +372,13 @@ class RecoverBillingTickServiceIT(
         runBillingTickService(start)
         pg.lookupVisible = false
 
-        recoverBillingTickService(start + Duration.ofSeconds(75))
+        recoverBillingChargeTickService(start + Duration.ofSeconds(75))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
 
         pg.lookupVisible = true
-        recoverBillingTickService(start + Duration.ofMinutes(20))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(20))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(pg.sentCharges).hasSize(1)
@@ -340,7 +430,7 @@ class RecoverBillingTickServiceIT(
         assertThat(claimed.status).isEqualTo(AttemptStatus.PROCESSING)
         assertThat(claimed.firstDispatchedAt).isNull()
 
-        recoverBillingTickService(start + Duration.ofMinutes(3))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(3))
 
         val retried = onlyAttempt()
         assertThat(retried.claimGeneration).isEqualTo(claimed.claimGeneration + 1)
@@ -349,7 +439,7 @@ class RecoverBillingTickServiceIT(
         assertThat(pg.findRequests.get()).isZero()
 
         jdbcTemplate.update("UPDATE billing_payment_methods SET billing_key_ciphertext = ?", original)
-        recoverBillingTickService(start + Duration.ofMinutes(6))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(6))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
@@ -368,7 +458,7 @@ class RecoverBillingTickServiceIT(
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
         enforced.release(team.workspaceId)
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
@@ -386,7 +476,7 @@ class RecoverBillingTickServiceIT(
         val saved = enforced.ids.toSet()
         enforced.ids.clear()
         try {
-            recoverBillingTickService(start + Duration.ofMinutes(5))
+            recoverBillingChargeTickService(start + Duration.ofMinutes(5))
         } finally {
             enforced.ids += saved
         }

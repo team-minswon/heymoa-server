@@ -34,7 +34,7 @@ class ApplyChargeResultHandlerIT(
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val subscriptions: SubscriptionRepository,
     private val cycles: CycleRepository,
     private val grants: EntitlementGrantRepository,
@@ -200,7 +200,7 @@ class ApplyChargeResultHandlerIT(
         runBillingTickService(start)
         assertThat(onlyAttempt().receiptUrl).isNull()
 
-        recoverBillingTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(onlyAttempt().receiptUrl).isEqualTo(pg.approvals.values.single().receiptUrl)
@@ -288,7 +288,7 @@ class ApplyChargeResultHandlerIT(
 
         val later = end + Duration.ofHours(1)
         LogCapture(ApplyChargeResultHandler::class).use { results ->
-            recoverBillingTickService(later)
+            recoverBillingChargeTickService(later)
             assertThat(results.lines("결제 승인 권한 반영 보류")).singleElement().asString()
                 .contains("reason=cycle_closed")
         }

@@ -113,7 +113,7 @@ class PaymentAttempt private constructor(
         release()
     }
 
-    fun markUnknown(nextCheckAt: Instant, errorCode: String?) {
+    fun markUnknown(nextCheckAt: Instant?, errorCode: String?) {
         moveTo(AttemptStatus.UNKNOWN)
         this.errorCode = errorCode
         nextAttemptAt = nextCheckAt

@@ -12,6 +12,10 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 class RunBillingTickServiceTest :
     DescribeSpec({
@@ -36,13 +40,10 @@ class RunBillingTickServiceTest :
             }
 
             it("복구 tick 도 존재 확인 한 번만 하고 저장소·삭제·만료를 부르지 않는다") {
-                val attempts = mockk<PaymentAttemptRepository>()
                 val refunds = mockk<RefundRepository>()
                 val keyDeletion = mockk<BillingKeyDeletionHandler>()
                 val expire = mockk<ExpireBillingSetupsHandler>()
                 val tick = RecoverBillingTickService(
-                    attempts,
-                    mockk(),
                     refunds,
                     mockk(),
                     keyDeletion,
@@ -54,7 +55,22 @@ class RunBillingTickServiceTest :
 
                 tick() shouldBe 0
 
-                confirmVerified(attempts, refunds, keyDeletion, expire)
+                confirmVerified(refunds, keyDeletion, expire)
+            }
+
+            it("승인 복구 tick 도 존재 확인 한 번만 하고 승인 시도를 집지 않는다") {
+                val attempts = mockk<PaymentAttemptRepository>()
+                val tick = RecoverBillingChargeTickService(
+                    attempts,
+                    mockk(),
+                    BillingProperties(),
+                    gate(),
+                    Clock.systemUTC(),
+                )
+
+                tick() shouldBe 0
+
+                confirmVerified(attempts)
             }
 
             it("감시 tick 은 결제 표를 읽지 않고 게이지는 0 이며 마지막 성공 시각을 옮기지 않는다") {
@@ -111,6 +127,51 @@ class RunBillingTickServiceTest :
                         "결제 실행 실패: attemptId=A1, exception=BillingStateChangedException",
                     )
                 }
+            }
+        }
+
+        describe("승인 복구 tick 은") {
+            val open = BillingWorkerGate(BillingProperties(enforcedWorkspaceIds = setOf("W")), mockk())
+
+            it("한 번에 한 건씩 집어 임대를 집는 때마다 새로 걸고 집을 것이 없으면 멈춘다") {
+                val attempt = mockk<PaymentAttempt> { every { id } returns "A1" }
+                val claimedAt = mutableListOf<Instant>()
+                val leases = mutableListOf<Instant>()
+                val attempts = mockk<PaymentAttemptRepository> {
+                    every { claimRecoverable(capture(claimedAt), capture(leases), 1) } returnsMany
+                        listOf(listOf(attempt), listOf(attempt), emptyList())
+                }
+                val charge = mockk<ChargeAttemptHandler> { every { recover(any(), any()) } returns true }
+                val start = Instant.parse("2026-11-19T00:00:00Z")
+                val clock = object : Clock() {
+                    var now = start
+
+                    override fun instant(): Instant = now.also { now += Duration.ofSeconds(40) }
+
+                    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+                    override fun withZone(zone: ZoneId): Clock = this
+                }
+                val tick = RecoverBillingChargeTickService(attempts, charge, BillingProperties(), open, clock)
+
+                tick(clock) shouldBe 2
+
+                verify(exactly = 3) { attempts.claimRecoverable(any(), any(), 1) }
+                claimedAt shouldBe listOf(start, start + Duration.ofSeconds(40), start + Duration.ofSeconds(80))
+                leases shouldBe claimedAt.map { it + BillingProperties().lease }
+            }
+
+            it("집을 것이 계속 있어도 묶음 크기만큼 집고 멈춘다") {
+                val attempt = mockk<PaymentAttempt> { every { id } returns "A1" }
+                val attempts = mockk<PaymentAttemptRepository> {
+                    every { claimRecoverable(any(), any(), 1) } returns listOf(attempt)
+                }
+                val charge = mockk<ChargeAttemptHandler> { every { recover(any(), any()) } returns true }
+                val properties = BillingProperties(claimBatchSize = 3)
+
+                RecoverBillingChargeTickService(attempts, charge, properties, open, Clock.systemUTC())() shouldBe 3
+
+                verify(exactly = 3) { attempts.claimRecoverable(any(), any(), 1) }
             }
         }
 

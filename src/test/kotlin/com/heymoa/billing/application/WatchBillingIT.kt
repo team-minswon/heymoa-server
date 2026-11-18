@@ -25,7 +25,7 @@ import java.time.Instant
 class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val operators: Operators,
     private val collectTransactions: CollectTransactionsService,
@@ -123,7 +123,7 @@ class WatchBillingIT(
         val start = Instant.now()
 
         runBillingTickService(start + Duration.ofSeconds(1))
-        (1..6).forEach { recoverBillingTickService(start + Duration.ofMinutes(3L * it)) }
+        (1..6).forEach { recoverBillingChargeTickService(start + Duration.ofMinutes(3L * it)) }
 
         val stuck = requireNotNull(attempts.findById(attemptId))
         assertThat(stuck.status).isEqualTo(AttemptStatus.PROCESSING)

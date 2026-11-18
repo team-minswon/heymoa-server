@@ -26,7 +26,7 @@ class BillingTickSchedulerTest {
             initialize()
         }
         try {
-            val scheduler = BillingTickScheduler(run, mockk(), mockk(), mockk(), metrics, pool)
+            val scheduler = BillingTickScheduler(run, mockk(), mockk(), mockk(), mockk(), metrics, pool)
 
             scheduler.wake()
 
@@ -49,7 +49,7 @@ class BillingTickSchedulerTest {
             initialize()
             shutdown()
         }
-        val scheduler = BillingTickScheduler(run, mockk(), mockk(), mockk(), mockk(relaxed = true), pool)
+        val scheduler = BillingTickScheduler(run, mockk(), mockk(), mockk(), mockk(), mockk(relaxed = true), pool)
 
         scheduler.wake()
 

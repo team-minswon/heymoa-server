@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class ApplyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val operators: Operators,
@@ -116,7 +116,7 @@ class ApplyRemoteTransactionsHandlerIT(
         collect()
         assertThat(attemptOf(attempt).requiresManualReview).isTrue()
 
-        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofHours(1))
 
         val settled = attemptOf(attempt)
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -132,7 +132,7 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.PENDING_APPLY, null, 1))
 
         pg.lookupVisible = true
-        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofHours(1))
         assertThat(attemptOf(attempt).status).isEqualTo(AttemptStatus.SUCCEEDED)
         val finds = pg.findRequests.get()
 
@@ -142,6 +142,29 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(pg.findRequests.get()).isEqualTo(finds)
         assertThat(paidGrants()).isEqualTo(1)
         assertThat(pg.approvals).hasSize(1)
+    }
+
+    @Test
+    fun `자동 조회가 1시간에 멈춘 결과 불명 시도도 대사가 목록의 승인을 단건 조회로 확정한다`() {
+        val team = scenario.team()
+        val attempt = unknownPurchase(team)
+        pg.lookupVisible = false
+        recoverBillingChargeTickService(requireNotNull(attempt.firstDispatchedAt) + Duration.ofHours(1))
+        val stopped = attemptOf(attempt)
+        assertThat(stopped.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(stopped.nextAttemptAt).isNull()
+        assertThat(stopped.requiresManualReview).isTrue()
+
+        pg.lookupVisible = true
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(paidGrants()).isEqualTo(1)
+        assertThat(pg.netCancelRequests.get()).isZero()
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
     }
 
     @Test

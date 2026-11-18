@@ -417,18 +417,30 @@ class ApplyChargeResultHandler(
         now: Instant,
     ) {
         if (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration) return
-        attempt.markUnknown(properties.nextChargeLookupAt(attempt.firstDispatchedAt ?: now, now), code)
+        val firstUnknown = attempt.errorCode !in PENDING_CODES
+        val dispatchedAt = attempt.firstDispatchedAt ?: now
+        val lookupsEnded = now >= dispatchedAt + properties.netCancelWindow
+        val next = when {
+            lookupsEnded -> null
+            firstUnknown -> now
+            else -> properties.nextChargeLookupAt(dispatchedAt, now, fast = code == NOT_FOUND_CODE)
+        }
+        attempt.markUnknown(next, code)
+        if (lookupsEnded) attempt.flagManualReview()
         attempts.save(attempt)
-        metrics.charge(BillingMetrics.UNKNOWN)
-        log.warn(
-            "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}, reason={}",
-            root.workspaceId,
-            attempt.id,
-            attempt.orderId,
-            claimGeneration,
-            attempt.requiresManualReview,
-            code,
-        )
+        if (firstUnknown) {
+            metrics.charge(BillingMetrics.UNKNOWN)
+            log.warn(
+                "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}, reason={}",
+                root.workspaceId,
+                attempt.id,
+                attempt.orderId,
+                claimGeneration,
+                attempt.requiresManualReview,
+                code,
+            )
+        }
+        if (lookupsEnded) log.warn("결제 승인 자동 확인 종료: attemptId={}, reason={}", attempt.id, code)
     }
 
     private fun settle(attempt: PaymentAttempt, now: Instant) {

@@ -25,7 +25,7 @@ import java.time.Instant
 
 class ChargeAttemptHandlerIT(
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val subscriptions: SubscriptionRepository,
     private val attempts: PaymentAttemptRepository,
@@ -49,23 +49,23 @@ class ChargeAttemptHandlerIT(
     fun `첫 구매라도 첫 전송 90초 전의 못 찾음에는 망취소를 부르지 않는다`() {
         val (team, sent) = lostPurchase(Charge.UNKNOWN_NO_EFFECT)
 
-        recoverBillingTickService(sent + Duration.ofSeconds(45))
-        recoverBillingTickService(sent + Duration.ofSeconds(75))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(45))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(75))
 
         assertThat(pg.findRequests.get()).isEqualTo(2)
         assertThat(pg.netCancelRequests.get()).isZero()
         assertThat(onlyAttempt(team).status).isEqualTo(AttemptStatus.UNKNOWN)
-        assertThat(onlyAttempt(team).nextAttemptAt).isEqualTo(sent + Duration.ofSeconds(105))
+        assertThat(onlyAttempt(team).nextAttemptAt).isEqualTo(sent + Duration.ofSeconds(80))
     }
 
     @Test
     fun `90초 뒤 못 찾음이면 망취소를 한 번 부르고 없음이면 거절로 닫아 미승인 메일 하나와 다시 사기를 연다`() {
         val (team, sent) = lostPurchase(Charge.UNKNOWN_NO_EFFECT)
-        recoverBillingTickService(sent + Duration.ofSeconds(45))
-        recoverBillingTickService(sent + Duration.ofSeconds(75))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(45))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(75))
 
         LogCapture(ChargeAttemptHandler::class).use { log ->
-            recoverBillingTickService(sent + Duration.ofSeconds(105))
+            recoverBillingChargeTickService(sent + Duration.ofSeconds(105))
             assertThat(log.lines("결제 망취소 응답 완료")).singleElement().asString()
                 .contains("orderId=${onlyAttempt(team).orderId}", "result=NotFound")
         }
@@ -90,7 +90,7 @@ class ChargeAttemptHandlerIT(
             ChargeDeclined(ChargeAttemptHandler.NET_CANCEL_NOT_FOUND),
             Instant.now(),
         )
-        recoverBillingTickService(sent + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(5))
         assertThat(notApprovedRows()).hasSize(1)
         assertThat(events.events.filter { it.name == ProductEventName.BILLING_PAYMENT_DECLINED }).hasSize(1)
         assertThat(pg.netCancelRequests.get()).isEqualTo(1)
@@ -112,23 +112,24 @@ class ChargeAttemptHandlerIT(
     }
 
     @Test
-    fun `망취소 답을 모르면 UNKNOWN 으로 두고 다음 회차에 다시 부르며 1시간이 지나면 조회만 한다`() {
+    fun `망취소 답을 모르면 UNKNOWN 으로 두고 다음 회차에 다시 부르며 1시간이 지나면 망취소 없이 자동 조회를 멈춘다`() {
         val (team, sent) = lostPurchase(Charge.UNKNOWN_NO_EFFECT)
         pg.netCancelAnswer = NetCancelResult.Unknown(ProviderUnknownReason.TIMEOUT)
 
-        recoverBillingTickService(sent + Duration.ofSeconds(105))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(105))
         assertThat(onlyAttempt(team).status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThat(onlyAttempt(team).errorCode).isEqualTo(ApplyChargeResultHandler.NOT_FOUND_CODE)
         assertThat(pg.netCancelRequests.get()).isEqualTo(1)
 
-        recoverBillingTickService(sent + Duration.ofMinutes(3))
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(3))
         assertThat(pg.netCancelRequests.get()).isEqualTo(2)
 
-        recoverBillingTickService(sent + Duration.ofHours(1))
-        recoverBillingTickService(sent + Duration.ofHours(2))
+        recoverBillingChargeTickService(sent + Duration.ofHours(1))
+        recoverBillingChargeTickService(sent + Duration.ofHours(2))
         assertThat(pg.netCancelRequests.get()).isEqualTo(2)
-        assertThat(pg.findRequests.get()).isEqualTo(4)
+        assertThat(pg.findRequests.get()).isEqualTo(3)
         assertThat(onlyAttempt(team).status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(onlyAttempt(team).nextAttemptAt).isNull()
         assertThat(pg.chargeRequests.get()).isEqualTo(1)
     }
 
@@ -139,7 +140,7 @@ class ChargeAttemptHandlerIT(
         pg.cancels[ScriptedBillingProvider.CancelEffect(effect.orderId, effect.amountKrw)] =
             CancelCompleted("tx-outside", Instant.now())
 
-        recoverBillingTickService(sent + Duration.ofSeconds(45))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(45))
         runBillingTickService(sent + Duration.ofMinutes(2))
 
         assertThat(pg.netCancelRequests.get()).isZero()
@@ -149,12 +150,12 @@ class ChargeAttemptHandlerIT(
     private fun assertCanceledApprovalCompensated(answer: NetCancelResult?) {
         val (team, sent) = lostPurchase(Charge.LOSE_RESPONSE)
         pg.lookupVisible = false
-        recoverBillingTickService(sent + Duration.ofSeconds(45))
-        recoverBillingTickService(sent + Duration.ofSeconds(75))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(45))
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(75))
         pg.netCancelAnswer = answer
 
         LogCapture(ChargeAttemptHandler::class).use { log ->
-            recoverBillingTickService(sent + Duration.ofSeconds(105))
+            recoverBillingChargeTickService(sent + Duration.ofSeconds(105))
             assertThat(log.lines("결제 망취소 승인 발견")).singleElement().asString()
                 .contains("result=${(answer ?: NetCancelResult.Canceled).javaClass.simpleName}")
         }

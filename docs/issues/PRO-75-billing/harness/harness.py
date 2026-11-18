@@ -377,10 +377,12 @@ def http_and_effects(led):
     return {'httpRequests': led['httpRequests'], 'effects': led['effects']}
 
 
-# 이른 조회(기본 45·75·105초)는 unknown-recheck × 3 보다 앞이어야 기동한다(APP-1600). 단위를 2초로 줄였으니 같이 줄인다.
-# 망취소 시각(기본 90초·1시간)은 그대로 둔다 — 이 시나리오들은 90초 안에 끝나 망취소에 닿지 않는다(N1 만 줄인다)
+# 망취소 시각은 unknown-recheck × 3 보다 앞이어야 하고 빠른 조회 간격은 그보다 짧아야 기동한다(APP-1687). 단위를 2초로 줄였으니 같이 줄인다.
+# 이 시나리오들의 승인 장애는 효과 뒤 응답 유실·보류뿐이라 조회가 승인을 찾고 망취소·갱신 재전송에 닿지 않는다(N1 만 망취소를 본다).
+# 승인 복구는 전용 tick(charge-recover-interval)이 하고 recover-interval 은 환불·키 삭제·등록 만료만 돈다
 COMMON_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
-               '--billing.tick.recover-interval=PT2S', '--billing.early-charge-lookups=PT1S,PT3S,PT5S']
+               '--billing.tick.recover-interval=PT2S', '--billing.tick.charge-recover-interval=PT2S',
+               '--billing.charge-fast-lookup-interval=PT1S', '--billing.net-cancel-after=PT5S']
 
 
 # ---- 시나리오 ----
@@ -744,24 +746,26 @@ def today_kst():
     return datetime.now(KST).strftime('%Y%m%d')
 
 
-# 승인 조회는 첫 전송 뒤 이른 조회 4s(`early-charge-lookups`), 그 뒤 unknown-recheck × 3·6·10(12s·24s·40s) 이고 — APP-1600 전의
-# × 1·3·6·10 과 같은 시각이다 — 경계(unknown-alert-after = 14s)를 건너뛰지 않으므로 12s 다음
+# 승인 조회는 결과 불명 직후 곧바로 한 번, 그 뒤 PG 에 물어보지 못한 결과 불명이라 빠른 조회 없이 unknown-recheck × 3·6·10(12s·24s·40s) 이고
+# (APP-1687) 경계(unknown-alert-after = 14s)를 건너뛰지 않으므로 12s 다음
 # 조회는 14s 다. 수동 확인도 14s 에 감시가 세운다. 그다음 조회는 24s — 표시와 그 조회 사이 약 10s 가 대사가 확정할 틈이다.
-# 조회 장애 수 = 수동 확인까지의 실패 조회 수(4s·12s·14s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
+# 조회 장애 수 = 수동 확인까지의 실패 조회 수(곧바로·12s·14s) × 조회 한 번의 날짜 수(전송일·다음 날·전날)
 FIND_FAULTS = 3 * 3
 R1_RECHECK = 'PT4S'
 R1_ALERT_AFTER = 'PT14S'
 
 
 def r1(run):
-    # 조회 세 번(첫 전송 뒤 4s·12s·경계 14s)이 500 으로 실패하고 14s 에 감시가 수동 확인을 세운다(APP-1600 — 집은 횟수가 아니라 첫 전송 뒤
+    # 조회 세 번(결과 불명 직후·12s·경계 14s)이 500 으로 실패하고 14s 에 감시가 수동 확인을 세운다(APP-1600 — 집은 횟수가 아니라 첫 전송 뒤
     # 시간). 다음 조회는 24s 다. 그 틈에 대사가 확정해야 한다.
     # 조회 한 번은 전송 날짜 → 다음 날 → 전날을 본다(APP-1600). FakePgBillingProvider.findCharge 는 승인·거절일 때만 일찍 끝나고 500(불명)이면
     # 다음 날짜로 넘어가므로 복구 한 번에 find HTTP 3 이다 — 조회 장애는 3 × 3 = 9 번 넣는다.
     # 승인 결과 불명 뒤 승인 전송 보류(recheckAfter = 3s)는 승인이 한 건뿐이라 이 시나리오에 닿지 않는다
     run.app_args = ['--billing.lease=PT8S', f'--billing.unknown-recheck={R1_RECHECK}',
-                    f'--billing.early-charge-lookups={R1_RECHECK}', f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
-                    '--billing.tick.recover-interval=PT1S', '--billing.tick.watch-interval=PT1S',
+                    '--billing.charge-fast-lookup-interval=PT1S', '--billing.net-cancel-after=PT10S',
+                    f'--billing.unknown-alert-after={R1_ALERT_AFTER}', '--billing.tick.execute-interval=PT1S',
+                    '--billing.tick.recover-interval=PT1S', '--billing.tick.charge-recover-interval=PT1S',
+                    '--billing.tick.watch-interval=PT1S',
                     '--billing.collection.apply-retry-after=PT1S'] + COLLECT_ARGS
     run.start_app()
     run.seed()
@@ -812,7 +816,7 @@ def r1(run):
                    check('목록 장애 동안 덜 읽음 로그', incomplete_at_stall > 0, True),
                    check('어제 다 읽음', [d['read'] for d in recon['days'] if d['day'] == day], ['t']),
                    check('오늘 목록 요청 0', today_kst() in listed_dates(run), False)],
-        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(이른 조회 4s, unknown-recheck × 3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
+        'limits': ['일반 복구는 수동 확인을 세운 뒤에도 첫 전송 기준 일정(unknown-recheck × 3·6·10)으로 조회를 계속한다. 「복구가 멈춘 상태」는 '
                    '수동 확인 표시·경계 조회(14s)와 다음 조회(24s) 사이의 틈(약 10s)으로 근사했다. 대사가 확정하지 못하고 복구가 먼저 확정하면 '
                    'applyCode=ALREADY_SETTLED 가 되고 verdict=inconclusive 다',
                    '수동 확인 전까지 거래 목록을 막은 것은 하네스의 장애 주입이다. 운영에서는 수집이 매일 04:00 한 번이라 그 틈이 저절로 생긴다',
@@ -1096,16 +1100,17 @@ def w1(run):
     }
 
 
-N1_EARLY = 'PT1S,PT3S,PT5S'
+N1_FAST = 'PT2S'
 N1_NET_CANCEL_AFTER = 'PT4S'
 
 
 def n1(run):
     """첫 구매 승인이 PG 에 닿지 않은 채 응답을 잃었다(fake 는 승인하지 않는다). 조회 세 번이 못 찾음이고, 셋째 조회 뒤 망취소가 「없음」이라
-    거절로 닫고, 새 구매가 승인된다(APP-1600). 조회는 첫 전송 뒤 1·3·5초, 망취소는 4초 이상부터 — 둘째 조회(3초대)는 망취소 전이고 셋째(5초대)가
-    처음 망취소에 닿는다. 복구 tick 을 1초로 두어 조회가 제 구간을 넘지 않게 한다."""
-    run.app_args = [a for a in COMMON_ARGS if not a.startswith(('--billing.tick.recover-interval=', '--billing.early-charge-lookups='))] + [
-        '--billing.tick.recover-interval=PT1S', f'--billing.early-charge-lookups={N1_EARLY}',
+    거절로 닫고, 새 구매가 승인된다(APP-1600). 조회는 결과 불명 직후(1초 안), 첫 전송 뒤 2·4초이고 망취소는 4초 이상부터 — 둘째 조회(2초대)는
+    망취소 전이고 셋째(4초대)가 처음 망취소에 닿는다(APP-1687). 승인 복구 tick 을 1초로 두어 조회가 제 구간을 넘지 않게 한다."""
+    run.app_args = [a for a in COMMON_ARGS if not a.startswith((
+        '--billing.tick.charge-recover-interval=', '--billing.charge-fast-lookup-interval=', '--billing.net-cancel-after='))] + [
+        '--billing.tick.charge-recover-interval=PT1S', f'--billing.charge-fast-lookup-interval={N1_FAST}',
         f'--billing.net-cancel-after={N1_NET_CANCEL_AFTER}']
     run.start_app()
     run.seed()
@@ -1123,8 +1128,8 @@ def n1(run):
     led, db = run.ledger(), run.db_summary()
     return {
         'inputs': {'faults': [{'op': 'charge', 'mode': 'TIMEOUT_BEFORE_EFFECT', 'times': 1}],
-                   'config': {'billing.early-charge-lookups': N1_EARLY, 'billing.net-cancel-after': N1_NET_CANCEL_AFTER,
-                              'billing.tick.recover-interval': 'PT1S'}},
+                   'config': {'billing.charge-fast-lookup-interval': N1_FAST, 'billing.net-cancel-after': N1_NET_CANCEL_AFTER,
+                              'billing.tick.charge-recover-interval': 'PT1S'}},
         'expected': {'closedAttempt': ['FAILED', 'NET_CANCEL_NOT_FOUND'], 'findHttpAtClose': 9, 'netcancelHttp': 1,
                      'notApprovedMails': 1, 'chargeHttp': 2, 'approvals': 1, 'cancels': 0, 'subscription': 'ACTIVE'},
         'actual': {'attemptStatusSeen': seen, 'fakePgAtClose': http_and_effects(led_closed), 'fakePg': http_and_effects(led),

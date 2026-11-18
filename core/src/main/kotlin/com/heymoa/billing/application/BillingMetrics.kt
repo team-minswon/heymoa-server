@@ -99,6 +99,7 @@ class BillingMetrics(private val clock: Clock) {
 
         const val TICK_EXECUTE = "execute"
         const val TICK_RECOVER = "recover"
+        const val TICK_CHARGE_RECOVER = "charge_recover"
         const val TICK_RENEW = "renew"
         const val TICK_COLLECT = "collect"
         const val TICK_APPLY = "apply"
@@ -106,7 +107,8 @@ class BillingMetrics(private val clock: Clock) {
 
         private val CHARGE_OUTCOMES = listOf(APPROVED, DECLINED, UNKNOWN)
         private val REFUND_OUTCOMES = listOf(SUCCEEDED, REJECTED, UNKNOWN)
-        private val TICKS = listOf(TICK_EXECUTE, TICK_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY, TICK_WATCH)
+        private val TICKS =
+            listOf(TICK_EXECUTE, TICK_RECOVER, TICK_CHARGE_RECOVER, TICK_RENEW, TICK_COLLECT, TICK_APPLY, TICK_WATCH)
         private val COLLECTION_DAY_OUTCOMES = listOf(DAY_COMPLETE, DAY_INCOMPLETE, DAY_EXPIRED)
         private val COLLECTION_GAP_OUTCOMES = listOf(GAP_FOUND, GAP_QUARANTINED)
         private val TICK_OUTCOMES = listOf("success", "failure")
