@@ -28,6 +28,8 @@ class PaymentAttempt private constructor(
     errorCode: String?,
     val createdAt: Instant?,
     receiptUrl: String?,
+    netCancelRequestedAt: Instant?,
+    resentAt: Instant?,
 ) {
     var status: AttemptStatus = status
         private set
@@ -53,6 +55,12 @@ class PaymentAttempt private constructor(
         private set
 
     var receiptUrl: String? = receiptUrl
+        private set
+
+    var netCancelRequestedAt: Instant? = netCancelRequestedAt
+        private set
+
+    var resentAt: Instant? = resentAt
         private set
 
     init {
@@ -90,6 +98,20 @@ class PaymentAttempt private constructor(
         leaseUntil = null
     }
 
+    fun requestNetCancel(at: Instant) {
+        check(status == AttemptStatus.PROCESSING && firstDispatchedAt != null) {
+            "집어 둔 보낸 시도만 망취소합니다: status=$status, attemptId=$id"
+        }
+        netCancelRequestedAt = netCancelRequestedAt ?: at
+    }
+
+    fun recordResend(at: Instant) {
+        check(status == AttemptStatus.PROCESSING && firstDispatchedAt != null && resentAt == null) {
+            "집어 둔 보낸 시도만 한 번 다시 보냅니다: status=$status, attemptId=$id"
+        }
+        resentAt = at
+    }
+
     fun succeed(paymentKey: String, approvedAt: Instant, at: Instant, receiptUrl: String? = null) {
         moveTo(AttemptStatus.SUCCEEDED)
         this.paymentKey = paymentKey
@@ -106,6 +128,14 @@ class PaymentAttempt private constructor(
         return true
     }
 
+    fun recordApprovalAfterDecline(paymentKey: String, approvedAt: Instant) {
+        check(status == AttemptStatus.FAILED && (this.paymentKey == null || this.paymentKey == paymentKey)) {
+            "거절로 닫힌 시도에만 한 승인 사실을 덧붙입니다: status=$status, attemptId=$id"
+        }
+        this.paymentKey = paymentKey
+        this.approvedAt = approvedAt
+    }
+
     fun fail(errorCode: String, at: Instant) {
         moveTo(AttemptStatus.FAILED)
         this.errorCode = errorCode
@@ -113,7 +143,7 @@ class PaymentAttempt private constructor(
         release()
     }
 
-    fun markUnknown(nextCheckAt: Instant, errorCode: String?) {
+    fun markUnknown(nextCheckAt: Instant?, errorCode: String?) {
         moveTo(AttemptStatus.UNKNOWN)
         this.errorCode = errorCode
         nextAttemptAt = nextCheckAt
@@ -195,6 +225,8 @@ class PaymentAttempt private constructor(
                 errorCode = null,
                 createdAt = null,
                 receiptUrl = null,
+                netCancelRequestedAt = null,
+                resentAt = null,
             )
         }
 
@@ -224,11 +256,14 @@ class PaymentAttempt private constructor(
             errorCode: String?,
             createdAt: Instant,
             receiptUrl: String?,
+            netCancelRequestedAt: Instant?,
+            resentAt: Instant?,
         ): PaymentAttempt = PaymentAttempt(
             id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion,
             attemptNumber, orderId, amountKrw, currency, orderName, chargeGenerationSnapshot,
             status, paymentKey, approvedAt, claimGeneration, firstDispatchedAt, completedAt,
             nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt, receiptUrl,
+            netCancelRequestedAt, resentAt,
         )
     }
 }

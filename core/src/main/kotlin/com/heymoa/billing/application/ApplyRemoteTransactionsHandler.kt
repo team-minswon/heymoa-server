@@ -63,7 +63,7 @@ class ApplyRemoteTransactionsHandler(
 
     private fun applyApproval(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
         val dispatchedAt = attempt.firstDispatchedAt
-        val found = if (attempt.status == AttemptStatus.SUCCEEDED || dispatchedAt == null) {
+        val found = if (attempt.paymentKey != null || dispatchedAt == null) {
             null
         } else {
             registry.portFor(attempt.scope).findCharge(FindChargeRequest(attempt.scope, attempt.orderId, dispatchedAt))
@@ -72,16 +72,14 @@ class ApplyRemoteTransactionsHandler(
         finish(claim, clock) { _, now ->
             val current = requireNotNull(attempts.findById(claim.attempt.attemptId))
             when {
-                current.status == AttemptStatus.SUCCEEDED ->
+                current.paymentKey != null ->
                     if (listed == null || current.paymentKey == listed) closed(ALREADY_SETTLED) else mismatch(claim)
 
                 found is ChargeApproved -> {
                     if (listed != null && found.paymentKey != listed) return@finish mismatch(claim)
                     charges.apply(claim.attempt.attemptId, current.claimGeneration, found, now)
                     val after = requireNotNull(attempts.findById(claim.attempt.attemptId))
-                    val applied = after.status == AttemptStatus.SUCCEEDED && after.paymentKey == found.paymentKey &&
-                        (after.errorCode == null || after.errorCode == PaymentAttempt.COMPENSATION_REQUIRED)
-                    if (applied) closed(EFFECT_APPLIED) else quarantined(APPLY_CONTRADICTION)
+                    if (applied(after, found)) closed(EFFECT_APPLIED) else quarantined(APPLY_CONTRADICTION)
                 }
 
                 found is ChargeDeclined -> mismatch(claim)
@@ -91,13 +89,27 @@ class ApplyRemoteTransactionsHandler(
         }
     }
 
+    private fun applied(after: PaymentAttempt, found: ChargeApproved): Boolean = after.paymentKey == found.paymentKey &&
+        when (after.status) {
+            AttemptStatus.SUCCEEDED ->
+                after.errorCode == null ||
+                    after.errorCode == PaymentAttempt.COMPENSATION_REQUIRED
+
+            AttemptStatus.FAILED -> refunds.findLatestByAttemptId(requireNotNull(after.id)) != null
+
+            else -> false
+        }
+
     private fun applyCancel(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
         val approvedAt = attempt.approvedAt
-        val found = if (attempt.status != AttemptStatus.SUCCEEDED || approvedAt == null) {
+        val paymentKey = attempt.paymentKey
+        val found = if (approvedAt == null || paymentKey == null) {
             null
         } else {
             registry.portFor(attempt.scope)
-                .findCancel(FindCancelRequest(attempt.scope, attempt.orderId, approvedAt, attempt.amountKrw))
+                .findCancel(
+                    FindCancelRequest(attempt.scope, attempt.orderId, approvedAt, attempt.amountKrw, paymentKey),
+                )
         }
         finish(claim, clock) { root, now ->
             when (found) {

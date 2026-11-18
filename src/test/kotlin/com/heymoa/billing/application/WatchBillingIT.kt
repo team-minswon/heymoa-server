@@ -25,7 +25,7 @@ import java.time.Instant
 class WatchBillingIT(
     private val watchRepository: BillingWatchRepository,
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val operators: Operators,
     private val collectTransactions: CollectTransactionsService,
@@ -123,7 +123,7 @@ class WatchBillingIT(
         val start = Instant.now()
 
         runBillingTickService(start + Duration.ofSeconds(1))
-        (1..6).forEach { recoverBillingTickService(start + Duration.ofMinutes(3L * it)) }
+        (1..6).forEach { recoverBillingChargeTickService(start + Duration.ofMinutes(3L * it)) }
 
         val stuck = requireNotNull(attempts.findById(attemptId))
         assertThat(stuck.status).isEqualTo(AttemptStatus.PROCESSING)
@@ -195,6 +195,23 @@ class WatchBillingIT(
         jdbcTemplate.update("DELETE FROM billing_entitlement_grants WHERE source_payment_attempt_id = ?", paid.id)
 
         assertThat(counts().unboundApprovals).isEqualTo(1)
+    }
+
+    @Test
+    fun `승인 사실이 남은 거절 시도는 살아 있는 환불이 없을 때만 묶이지 않은 승인으로 센다`() {
+        val (_, paid) = purchased(scenario.team())
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET status = 'FAILED', error_code = '3011' WHERE id = ?",
+            paid.id,
+        )
+        jdbcTemplate.update("DELETE FROM billing_entitlement_grants WHERE source_payment_attempt_id = ?", paid.id)
+        assertThat(counts().unboundApprovals).isEqualTo(1)
+
+        insertRefund(paid, "FAILED")
+        assertThat(counts().unboundApprovals).isEqualTo(1)
+
+        insertRefund(paid, "SUCCEEDED")
+        assertThat(counts().unboundApprovals).isZero()
     }
 
     @Test

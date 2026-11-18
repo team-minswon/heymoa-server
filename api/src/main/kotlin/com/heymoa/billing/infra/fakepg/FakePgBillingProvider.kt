@@ -221,7 +221,15 @@ class FakePgBillingProvider(
                     canceled(http.json, request.amountKrw)
 
                 http.status == 409 && http.code == CANCEL_UNAVAILABLE ->
-                    findCancel(FindCancelRequest(request.scope, request.orderId, request.approvedAt, request.amountKrw))
+                    findCancel(
+                        FindCancelRequest(
+                            request.scope,
+                            request.orderId,
+                            request.approvedAt,
+                            request.amountKrw,
+                            request.paymentKey,
+                        ),
+                    )
                         as? CancelCompleted
 
                 else -> null

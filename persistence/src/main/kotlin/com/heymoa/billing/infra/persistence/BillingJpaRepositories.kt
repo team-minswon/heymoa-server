@@ -44,7 +44,8 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionEntity, String> 
                                            WHERE a.subscription_id = s.id
                                              AND (a.status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR a.requires_manual_review))
                                   OR EXISTS (SELECT 1 FROM billing_refunds r
-                                              WHERE r.subscription_id = s.id
+                                               JOIN billing_payment_attempts ra ON ra.id = r.payment_attempt_id
+                                              WHERE r.subscription_id = s.id AND ra.status <> 'FAILED'
                                                 AND (r.status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR r.requires_manual_review)))))
                     OR (s.status = 'ACTIVE' AND s.current_period_end <= :now AND c.id IS NOT NULL
                         AND (s.cancel_at_period_end OR NOT s.accept_new_grants)
@@ -122,9 +123,10 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
                WHERE subscription_id = :subscriptionId
                  AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR (:manualReview AND requires_manual_review)))
                 OR EXISTS (
-              SELECT 1 FROM billing_refunds
-               WHERE subscription_id = :subscriptionId
-                 AND (status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR (:manualReview AND requires_manual_review)))
+              SELECT 1 FROM billing_refunds r
+                JOIN billing_payment_attempts ra ON ra.id = r.payment_attempt_id
+               WHERE r.subscription_id = :subscriptionId AND ra.status <> 'FAILED'
+                 AND (r.status IN ('PENDING', 'PROCESSING', 'UNKNOWN') OR (:manualReview AND r.requires_manual_review)))
         """,
         nativeQuery = true,
     )
@@ -176,7 +178,7 @@ interface PaymentAttemptJpaRepository : JpaRepository<PaymentAttemptEntity, Stri
             SELECT a.id FROM billing_payment_attempts a
              WHERE ((a.status = 'PROCESSING' AND a.lease_until < :now)
                     OR (a.status = 'UNKNOWN' AND a.next_attempt_at <= :now))
-             ORDER BY a.id
+             ORDER BY CASE WHEN a.status = 'PROCESSING' THEN a.lease_until ELSE a.next_attempt_at END, a.id
              LIMIT :limit
                FOR UPDATE SKIP LOCKED
         """,

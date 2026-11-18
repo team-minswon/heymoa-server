@@ -214,7 +214,8 @@ class NicepayBillingProvider(
                     }
                     if (!it.success || !it.orderIdIs(request.orderId)) return@classify null
                     when (it.json.field("status")) {
-                        "paid", "partialCancelled" -> approved(it.json)
+                        "paid" -> approved(it.json)
+                        "partialCancelled" -> approved(it.json)?.copy(partiallyCanceled = true)
                         "cancelled" -> approved(it.json)?.copy(canceled = true)
                         "failed" -> ChargeDeclined(PAYMENT_FAILED)
                         else -> null
@@ -235,30 +236,43 @@ class NicepayBillingProvider(
             is Found -> found
             is NotFound -> return CancelUnknown(found.reason)
         }
-        canceled(original.json, request.amountKrw)?.let { return it }
         val tid = original.json.field("tid")
-        if (original.json.field("status") != "paid" || original.json.long("balanceAmt") != request.amountKrw ||
-            tid == null
-        ) {
+        if (foreignTid(request.orderId, tid, request.paymentKey)) return CancelUnknown(UNREADABLE)
+        canceled(original.json, request.amountKrw)?.let { return it }
+        if (original.json.field("status") != "paid" || original.json.long("balanceAmt") != request.amountKrw) {
             return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
         val body = mapOf("reason" to request.reasonCode, "orderId" to request.orderId)
         val outcome = send(HttpMethod.POST, "/v1/payments/{tid}/cancel", body, tid)
         return classify<CancelResult>("cancel", request.orderId, outcome, ::CancelUnknown) {
             (if (it.success && it.orderIdIs(request.orderId)) canceled(it.json, request.amountKrw) else null)
-                ?: findCancel(FindCancelRequest(request.scope, request.orderId, request.approvedAt, request.amountKrw))
-                    as? CancelCompleted
+                ?: findCancel(
+                    FindCancelRequest(
+                        request.scope,
+                        request.orderId,
+                        request.approvedAt,
+                        request.amountKrw,
+                        request.paymentKey,
+                    ),
+                ) as? CancelCompleted
         }
     }
 
     override fun findCancel(request: FindCancelRequest): CancelLookupResult {
         if (foreign("findCancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
-        return when (val found = findOrder(request.orderId, request.approvedAt)) {
-            is NotFound -> CancelUnknown(found.reason)
-
-            is Found -> canceled(found.json, request.amountKrw)
-                ?: if (found.json.field("status") == "paid") CancelLookupResult.NotFound else CancelUnknown(UNREADABLE)
+        val found = when (val order = findOrder(request.orderId, request.approvedAt)) {
+            is Found -> order
+            is NotFound -> return CancelUnknown(order.reason)
         }
+        if (foreignTid(request.orderId, found.json.field("tid"), request.paymentKey)) return CancelUnknown(UNREADABLE)
+        return canceled(found.json, request.amountKrw)
+            ?: if (found.json.field("status") == "paid") CancelLookupResult.NotFound else CancelUnknown(UNREADABLE)
+    }
+
+    private fun foreignTid(orderId: String, tid: String?, expected: String): Boolean {
+        if (tid == expected) return false
+        log.warn("나이스페이 취소 대상 거래 불일치: orderId={}, reason={}", orderId, "TID_MISMATCH")
+        return true
     }
 
     /**

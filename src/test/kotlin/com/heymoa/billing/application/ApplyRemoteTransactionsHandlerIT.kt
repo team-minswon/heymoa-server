@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class ApplyRemoteTransactionsHandlerIT(
     private val runBillingTickService: RunBillingTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val operators: Operators,
@@ -116,7 +116,7 @@ class ApplyRemoteTransactionsHandlerIT(
         collect()
         assertThat(attemptOf(attempt).requiresManualReview).isTrue()
 
-        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofHours(1))
 
         val settled = attemptOf(attempt)
         assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
@@ -132,7 +132,7 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.PENDING_APPLY, null, 1))
 
         pg.lookupVisible = true
-        recoverBillingTickService(Instant.now() + Duration.ofHours(1))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofHours(1))
         assertThat(attemptOf(attempt).status).isEqualTo(AttemptStatus.SUCCEEDED)
         val finds = pg.findRequests.get()
 
@@ -142,6 +142,134 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(pg.findRequests.get()).isEqualTo(finds)
         assertThat(paidGrants()).isEqualTo(1)
         assertThat(pg.approvals).hasSize(1)
+    }
+
+    @Test
+    fun `망취소 의도가 남은 결과 불명 시도를 대사가 승인으로 확정하면 권한 없이 보상 환불로 닫는다`() {
+        val team = scenario.team()
+        val attempt = unknownPurchase(team)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET net_cancel_requested_at = now() WHERE id = ?",
+            attempt.id,
+        )
+
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
+        assertThat(paidGrants()).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+        assertThat(requireNotNull(refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id))).origin)
+            .isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
+    fun `거절로 닫은 시도의 목록 승인은 단건 조회로 승인 사실을 남기고 보상 환불을 걸어 적용 완료로 닫는다`() {
+        val team = scenario.team()
+        val attempt = declinedPurchase(team)
+        lateApprovalAtPg(attempt)
+        source.add("t1", recent(), "DONE", attempt.amountKrw, LATE_KEY, attempt.orderId)
+
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(settled.errorCode).isEqualTo(attempt.errorCode)
+        assertThat(settled.paymentKey).isEqualTo(LATE_KEY)
+        assertThat(settled.requiresManualReview).isFalse()
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(attempt.id)))
+        assertThat(refund.origin).isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(refund.reasonCode).isEqualTo("APPROVED_AFTER_DECLINE")
+        assertThat(paidGrants()).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
+    fun `운영자가 PG 에서 직접 취소한 거절 시도는 취소 행이 먼저 집혀 미뤄져도 승인 반영 뒤 닫히고 수동 확인 없이 환불 효과 하나다`() {
+        val team = scenario.team()
+        val attempt = declinedPurchase(team)
+        lateApprovalAtPg(attempt)
+        val cancel = externalCancel(attempt, "tx-operator")
+        source.add(cancel, recent() + Duration.ofMinutes(1), "CANCELED", attempt.amountKrw, LATE_KEY, attempt.orderId)
+
+        collect()
+        assertThat(row(cancel).status).isEqualTo(RemoteTransactionStatus.PENDING_APPLY)
+        assertThat(attemptOf(attempt).approvedAt).isNull()
+
+        source.add("t1", recent(), "DONE", attempt.amountKrw, LATE_KEY, attempt.orderId)
+        collect()
+        collectionTick(Instant.now() + Duration.ofHours(1))
+
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+        assertThat(row(cancel)).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 2))
+        assertLateCancelSettled(team, attempt, cancel)
+    }
+
+    @Test
+    fun `운영자가 PG 에서 직접 취소한 거절 시도는 승인 행이 먼저 닫히면 다음 대사의 취소 행도 그 환불로 닫는다`() {
+        val team = scenario.team()
+        val attempt = declinedPurchase(team)
+        lateApprovalAtPg(attempt)
+        val cancel = externalCancel(attempt, "tx-operator")
+        source.add("t1", recent(), "DONE", attempt.amountKrw, LATE_KEY, attempt.orderId)
+        collect()
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+
+        source.add(cancel, recent() + Duration.ofMinutes(1), "CANCELED", attempt.amountKrw, LATE_KEY, attempt.orderId)
+        collect()
+
+        assertThat(row(cancel)).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+        assertLateCancelSettled(team, attempt, cancel)
+    }
+
+    private fun declinedPurchase(team: BillingScenario.Team): PaymentAttempt {
+        pg.nextCharge(Charge.DECLINE)
+        return purchase(team).also { assertThat(it.status).isEqualTo(AttemptStatus.FAILED) }
+    }
+
+    private fun lateApprovalAtPg(attempt: PaymentAttempt) {
+        pg.approvals[ScriptedBillingProvider.Effect(attempt.orderId, attempt.amountKrw)] =
+            ChargeApproved(LATE_KEY, Instant.now(), attempt.amountKrw)
+    }
+
+    private fun assertLateCancelSettled(team: BillingScenario.Team, attempt: PaymentAttempt, cancel: String) {
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(attempt.id)))
+        assertThat(count("billing_refunds")).isEqualTo(1)
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.remoteTransactionKey).isEqualTo(cancel)
+        assertThat(refund.reasonCode).isEqualTo("CANCELED_AT_PG")
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(pg.cancelRequests.get()).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+        assertThat(requireNotNull(cycles.findById(attempt.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
+    }
+
+    @Test
+    fun `자동 조회가 1시간에 멈춘 결과 불명 시도도 대사가 목록의 승인을 단건 조회로 확정한다`() {
+        val team = scenario.team()
+        val attempt = unknownPurchase(team)
+        pg.lookupVisible = false
+        recoverBillingChargeTickService(requireNotNull(attempt.firstDispatchedAt) + Duration.ofHours(1))
+        val stopped = attemptOf(attempt)
+        assertThat(stopped.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(stopped.nextAttemptAt).isNull()
+        assertThat(stopped.requiresManualReview).isTrue()
+
+        pg.lookupVisible = true
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(paidGrants()).isEqualTo(1)
+        assertThat(pg.netCancelRequests.get()).isZero()
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
     }
 
     @Test
@@ -286,6 +414,34 @@ class ApplyRemoteTransactionsHandlerIT(
     }
 
     @Test
+    fun `단건 취소 조회의 거래 번호가 우리 결제 키와 다르면 그 취소로 환불을 닫지 않고 권한과 구독을 그대로 둔다`() {
+        val team = scenario.team()
+        val attempt = purchase(team)
+        pg.approvals.replaceAll { _, approved -> approved.copy(paymentKey = "pay-other") }
+        externalCancel(attempt, "tx-ext-1")
+        source.add("t1", recent(), "DONE", attempt.amountKrw, attempt.paymentKey, attempt.orderId)
+        source.add(
+            "tx-ext-1",
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            attempt.amountKrw,
+            attempt.paymentKey,
+            attempt.orderId,
+        )
+
+        collect()
+
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(
+            grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))?.status,
+        ).isEqualTo(GrantStatus.ACTIVE)
+        assertThat(pg.cancelRequests.get()).isZero()
+        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(row("tx-ext-1").status).isNotEqualTo(RemoteTransactionStatus.APPLIED)
+    }
+
+    @Test
     fun `맞춘 승인이 며칠 뒤 같은 날짜 목록에 전액 취소로 나타나도 창 안이면 환불로 반영하고 권한을 거둔다`() {
         val team = scenario.team()
         val attempt = purchase(team)
@@ -376,6 +532,10 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(pg.cancels).hasSize(1)
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ENDED)
         assertThat(row("tx-ext-2")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    private companion object {
+        const val LATE_KEY = "pay-late"
     }
 
     private data class Row(val status: RemoteTransactionStatus, val code: RemoteApplyCode?, val claims: Long)

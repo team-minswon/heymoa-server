@@ -16,10 +16,9 @@ data class BillingProperties(
     val lease: Duration = Duration.ofMinutes(2),
     val unknownRecheck: Duration = Duration.ofMinutes(1),
     val unknownAlertAfter: Duration = Duration.ofMinutes(10),
-    val earlyChargeLookups: List<Duration> =
-        listOf(Duration.ofSeconds(45), Duration.ofSeconds(75), Duration.ofSeconds(105)),
-    /** 승인 읽기 시간 초과(나이스페이 문서 30초)에 여유 60초를 더했습니다. 이보다 이르면 처리 중인 승인을 「없다」로 닫을 수 있습니다. */
-    val netCancelAfter: Duration = Duration.ofSeconds(90),
+    val chargeFastLookupInterval: Duration = Duration.ofSeconds(5),
+    /** 승인 읽기 시간 초과(나이스페이 문서 30초)에 조회 30초를 더했습니다. 이보다 이르면 처리 중인 승인을 「없다」로 닫을 수 있습니다. */
+    val netCancelAfter: Duration = Duration.ofSeconds(60),
     /** 나이스페이는 승인 뒤 1시간이 지난 망취소를 받지 않습니다. */
     val netCancelWindow: Duration = Duration.ofHours(1),
     val recoveryClaimLimit: Long = 20,
@@ -41,16 +40,16 @@ data class BillingProperties(
             "billing.unknown-alert-after 는 billing.unknown-recheck 이상이어야 합니다"
         }
         require(
-            earlyChargeLookups.none { it.isNegative || it.isZero } &&
-                earlyChargeLookups.zipWithNext().all { (a, b) -> a < b },
+            !chargeFastLookupInterval.isNegative && !chargeFastLookupInterval.isZero &&
+                chargeFastLookupInterval < netCancelAfter,
         ) {
-            "billing.early-charge-lookups 는 양수이고 오름차순이어야 합니다"
+            "billing.charge-fast-lookup-interval 은 양수이고 billing.net-cancel-after 보다 짧아야 합니다"
         }
-        require(earlyChargeLookups.all { it < unknownRecheck.multipliedBy(CHARGE_LOOKUP_STEPS.first()) }) {
-            "billing.early-charge-lookups 는 billing.unknown-recheck × ${CHARGE_LOOKUP_STEPS.first()} 보다 앞이어야 합니다"
+        require(netCancelAfter < unknownRecheck.multipliedBy(CHARGE_LOOKUP_STEPS.first())) {
+            "billing.net-cancel-after 는 billing.unknown-recheck × ${CHARGE_LOOKUP_STEPS.first()} 보다 짧아야 합니다"
         }
-        require(!netCancelAfter.isNegative && !netCancelAfter.isZero && netCancelAfter < netCancelWindow) {
-            "billing.net-cancel-after 는 양수이고 billing.net-cancel-window 보다 짧아야 합니다"
+        require(netCancelAfter < netCancelWindow) {
+            "billing.net-cancel-after 는 billing.net-cancel-window 보다 짧아야 합니다"
         }
         require(!pastDueGrace.isNegative && !pastDueGrace.isZero) { "billing.past-due-grace 는 양수여야 합니다" }
         require(renewalRetries >= 0 && !renewalRetryInterval.isNegative && !renewalRetryInterval.isZero) {
@@ -71,13 +70,24 @@ data class BillingProperties(
 
     fun recheckAfter(claimGeneration: Long): Duration = unknownRecheck.multipliedBy(claimGeneration.coerceIn(1, 10))
 
-    fun nextChargeLookupAt(dispatchedAt: Instant, now: Instant): Instant {
+    fun nextChargeLookupAt(dispatchedAt: Instant, now: Instant, fast: Boolean): Instant {
         val elapsed = Duration.between(dispatchedAt, now)
+        val next = dispatchedAt + ((if (fast) fastLookupAfter(elapsed) else null) ?: slowLookupAfter(elapsed))
+        return listOf(dispatchedAt + unknownAlertAfter, dispatchedAt + netCancelWindow)
+            .filter { now < it && it < next }
+            .minOrNull() ?: next
+    }
+
+    private fun fastLookupAfter(elapsed: Duration): Duration? = if (elapsed < netCancelAfter) {
+        minOf(chargeFastLookupInterval.multipliedBy(elapsed.dividedBy(chargeFastLookupInterval) + 1), netCancelAfter)
+    } else {
+        null
+    }
+
+    private fun slowLookupAfter(elapsed: Duration): Duration {
         val units = elapsed.dividedBy(unknownRecheck)
         val step = CHARGE_LOOKUP_STEPS.firstOrNull { it > units } ?: ((units / LAST_STEP + 1) * LAST_STEP)
-        val next = dispatchedAt + (earlyChargeLookups.firstOrNull { it > elapsed } ?: unknownRecheck.multipliedBy(step))
-        val alertAt = dispatchedAt + unknownAlertAfter
-        return if (now < alertAt && next > alertAt) alertAt else next
+        return unknownRecheck.multipliedBy(step)
     }
 
     data class Plan(

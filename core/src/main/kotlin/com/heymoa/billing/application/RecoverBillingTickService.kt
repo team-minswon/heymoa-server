@@ -9,8 +9,6 @@ import java.time.Clock
 
 @Service
 class RecoverBillingTickService(
-    private val attempts: PaymentAttemptRepository,
-    private val charge: ChargeAttemptHandler,
     private val refunds: RefundRepository,
     private val refund: CancelRefundHandler,
     private val keyDeletion: BillingKeyDeletionHandler,
@@ -31,13 +29,6 @@ class RecoverBillingTickService(
         check(!TransactionSynchronizationManager.isActualTransactionActive()) { "결제 복구 tick 은 트랜잭션 밖에서 불러야 합니다" }
         if (!gate.isOpen()) return 0
         unexpectedInTick = false
-        val recoverAt = clock.instant()
-        val recovered = attempts.claimRecoverable(recoverAt, recoverAt + properties.lease, properties.claimBatchSize)
-            .count {
-                runCatching {
-                    charge.recover(it, clock)
-                }.onFailure { e -> failed("attemptId", it.id, e) }.getOrDefault(false)
-            }
         val refundAt = clock.instant()
         val refunded = refunds.claimRecoverable(refundAt, refundAt + properties.lease, properties.claimBatchSize)
             .count {
@@ -46,11 +37,10 @@ class RecoverBillingTickService(
         val deleted = keyDeletion.deleteDue(clock)
         val expired = expireSetups.expire(clock.instant())
         if (!unexpectedInTick) lastUnexpected = null
-        val total = recovered + refunded + deleted + expired
+        val total = refunded + deleted + expired
         if (total > 0) {
             log.info(
-                "결제 복구 tick 완료: attemptCount={}, refundCount={}, keyDeletionCount={}, expiredSetupCount={}",
-                recovered,
+                "결제 복구 tick 완료: refundCount={}, keyDeletionCount={}, expiredSetupCount={}",
                 refunded,
                 deleted,
                 expired,

@@ -316,7 +316,7 @@ class FakePgBillingProviderIT {
     fun `취소 조회는 취소 전이거나 그 날짜에 없으면 NotFound 이다`() {
         server.enqueue(json(200, PAYMENT_DONE))
         server.enqueue(json(404, """{"code":"NOT_FOUND_PAYMENT"}"""))
-        val find = FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900)
+        val find = FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900, "pay-1")
 
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(provider.findCancel(find)).isEqualTo(CancelLookupResult.NotFound)
@@ -333,7 +333,7 @@ class FakePgBillingProviderIT {
         )
 
         assertThat(
-            provider.findCancel(FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900)),
+            provider.findCancel(FindCancelRequest(scope, "order-1", APPROVED_AT, 9_900, "pay-1")),
         ).isInstanceOf(CancelUnknown::class.java)
     }
 
@@ -366,7 +366,7 @@ class FakePgBillingProviderIT {
         ).isInstanceOf(ChargeUnknown::class.java)
         assertThat(provider.cancel(cancel().copy(scope = other))).isInstanceOf(CancelUnknown::class.java)
         assertThat(
-            provider.findCancel(FindCancelRequest(other, "order-1", APPROVED_AT, 9_900)),
+            provider.findCancel(FindCancelRequest(other, "order-1", APPROVED_AT, 9_900, "pay-1")),
         ).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.requestCount).isZero()
     }
@@ -414,7 +414,7 @@ class FakePgBillingProviderIT {
     private fun issue() =
         IssueBillingKeyRequest(scope, "0HZX2K7M9Q4AD", CardCredentials("4111111111111111", "12", "30", "800101", "12"))
 
-    private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST")
+    private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST", "pay-1")
 
     private fun json(status: Int, body: String) =
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)

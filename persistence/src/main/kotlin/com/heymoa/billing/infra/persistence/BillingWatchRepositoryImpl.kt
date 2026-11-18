@@ -146,7 +146,8 @@ class BillingWatchRepositoryImpl(private val jdbc: NamedParameterJdbcTemplate) :
               (SELECT count(*) FROM reviews WHERE kind = 'REMOTE_TRANSACTION') AS quarantined_transactions,
               (SELECT count(*) FROM reviews WHERE kind = 'KEY_DELETION') AS key_deletion_reviews,
               (SELECT count(*) FROM billing_payment_attempts a
-                WHERE a.status = 'SUCCEEDED' AND NOT a.requires_manual_review
+                WHERE (a.status = 'SUCCEEDED' OR (a.status = 'FAILED' AND a.payment_key IS NOT NULL))
+                  AND NOT a.requires_manual_review
                   AND NOT EXISTS (SELECT 1 FROM billing_entitlement_grants g WHERE g.source_payment_attempt_id = a.id)
                   AND NOT EXISTS (SELECT 1 FROM billing_refunds r
                                    WHERE r.payment_attempt_id = a.id AND r.status <> 'FAILED')) AS unbound_approvals,

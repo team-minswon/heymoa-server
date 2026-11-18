@@ -2,10 +2,12 @@ package com.heymoa.billing.presentation.scheduler
 
 import com.heymoa.billing.application.BillingExecuteWakePort
 import com.heymoa.billing.application.BillingMetrics
+import com.heymoa.billing.application.RecoverBillingChargeTickService
 import com.heymoa.billing.application.RecoverBillingTickService
 import com.heymoa.billing.application.RunBillingRenewalTickService
 import com.heymoa.billing.application.RunBillingTickService
 import com.heymoa.billing.application.RunBillingWatchTickService
+import com.heymoa.shared.infra.BILLING_CHARGE_RECOVER_SCHEDULER
 import com.heymoa.shared.infra.BILLING_EXECUTE_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RECOVER_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RENEW_SCHEDULER
@@ -21,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class BillingTickScheduler(
     private val runBillingTickService: RunBillingTickService,
     private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
     private val runBillingWatchTickService: RunBillingWatchTickService,
     private val metrics: BillingMetrics,
@@ -35,6 +38,9 @@ class BillingTickScheduler(
 
     @Volatile
     private var lastRecoverFailure: String? = null
+
+    @Volatile
+    private var lastChargeRecoverFailure: String? = null
 
     @Volatile
     private var lastRenewFailure: String? = null
@@ -80,6 +86,22 @@ class BillingTickScheduler(
                 val type = it.javaClass.simpleName
                 if (type != lastRecoverFailure) log.warn("결제 복구 tick 실패: exception={}", type)
                 lastRecoverFailure = type
+            }
+    }
+
+    @Scheduled(
+        fixedDelayString = "\${billing.tick.charge-recover-interval:PT5S}",
+        scheduler = BILLING_CHARGE_RECOVER_SCHEDULER,
+    )
+    fun recoverCharges() {
+        runCatching { recoverBillingChargeTickService() }
+            .onSuccess { lastChargeRecoverFailure = null }
+            .also { metrics.tick(BillingMetrics.TICK_CHARGE_RECOVER, it.isSuccess) }
+            .onFailure { if (it is Error) throw it }
+            .onFailure {
+                val type = it.javaClass.simpleName
+                if (type != lastChargeRecoverFailure) log.warn("결제 승인 복구 tick 실패: exception={}", type)
+                lastChargeRecoverFailure = type
             }
     }
 

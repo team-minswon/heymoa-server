@@ -29,7 +29,7 @@ class BillingMetricsIT(
     private val requestOperatorRefundService: RequestOperatorRefundService,
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val subscriptions: SubscriptionRepository,
     private val watchBillingHandler: WatchBillingHandler,
     private val tickScheduler: BillingTickScheduler,
@@ -130,8 +130,8 @@ class BillingMetricsIT(
         val start = Instant.now()
         LogCapture(ApplyChargeResultHandler::class).use { log ->
             runBillingTickService(start)
-            recoverBillingTickService(start + Duration.ofMinutes(5))
-            recoverBillingTickService(start + Duration.ofMinutes(10))
+            recoverBillingChargeTickService(start + Duration.ofMinutes(5))
+            recoverBillingChargeTickService(start + Duration.ofMinutes(10))
 
             assertThat(log.lines("결제 승인 반영 완료").single())
                 .contains("workspaceId=${team.workspaceId}")
@@ -186,11 +186,12 @@ class BillingMetricsIT(
         MeterCapture().use { meters ->
             tickScheduler.execute()
             tickScheduler.recover()
+            tickScheduler.recoverCharges()
             tickScheduler.renew()
             collectionScheduler.collect()
             collectionScheduler.apply()
 
-            listOf("execute", "recover", "renew", "collect", "apply").forEach {
+            listOf("execute", "recover", "charge_recover", "renew", "collect", "apply").forEach {
                 assertThat(meters.counter(BillingMetrics.TICK_RUNS, "tick", it)).`as`(it).isEqualTo(1.0)
             }
         }
@@ -361,6 +362,8 @@ class BillingMetricsIT(
     private companion object {
         val ALERT_PHRASES = listOf(
             "결제 승인 결과 불명",
+            "결제 승인 자동 확인 종료",
+            "결제 승인 권한 반영 보류",
             "결제 결과 모순 격리",
             "결제 환불 거절 격리",
             "결제 환불 결과 불명",

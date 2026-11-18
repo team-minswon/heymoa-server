@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 class SendBillingPaymentMailServiceIT(
     private val runBillingTickService: RunBillingTickService,
     private val runBillingRenewalTickService: RunBillingRenewalTickService,
-    private val recoverBillingTickService: RecoverBillingTickService,
+    private val recoverBillingChargeTickService: RecoverBillingChargeTickService,
     private val applyChargeResultHandler: ApplyChargeResultHandler,
     private val resolveChargeAttemptService: ResolveChargeAttemptService,
     private val requestOperatorRefundService: RequestOperatorRefundService,
@@ -118,8 +118,8 @@ class SendBillingPaymentMailServiceIT(
         val recovered = scenario.team()
         val lost = purchase(recovered, Charge.LOSE_RESPONSE)
         val start = Instant.now()
-        recoverBillingTickService(start + Duration.ofMinutes(5))
-        recoverBillingTickService(start + Duration.ofMinutes(10))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(start + Duration.ofMinutes(10))
         val reconciled = scenario.team()
         val listed = purchase(reconciled, Charge.LOSE_RESPONSE, Duration.ofMinutes(15))
         val approved = requireNotNull(pg.approvals[Effect(listed.orderId, listed.amountKrw)])
@@ -252,7 +252,7 @@ class SendBillingPaymentMailServiceIT(
         assertThat(rootOf(team).status).isNotEqualTo(SubscriptionStatus.ACTIVE)
         assertThat(completedRows()).isEmpty()
 
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofMinutes(5))
 
         assertThat(attemptOf(lost).status).isEqualTo(AttemptStatus.SUCCEEDED)
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
@@ -301,7 +301,7 @@ class SendBillingPaymentMailServiceIT(
         val lost = purchase(team, Charge.UNKNOWN_THEN_DECLINED)
         assertThat(attemptOf(lost).status).isEqualTo(AttemptStatus.UNKNOWN)
 
-        recoverBillingTickService(Instant.now() + Duration.ofMinutes(5))
+        recoverBillingChargeTickService(Instant.now() + Duration.ofMinutes(5))
         val failed = attemptOf(lost)
         applyChargeResultHandler.apply(
             requireNotNull(lost.id),
@@ -363,7 +363,7 @@ class SendBillingPaymentMailServiceIT(
         runBillingRenewalTickService(end)
         runBillingTickService(end + Duration.ofMinutes(1))
 
-        recoverBillingTickService(end + Duration.ofMinutes(10))
+        recoverBillingChargeTickService(end + Duration.ofMinutes(10))
 
         val pastDue = rootOf(team)
         assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)

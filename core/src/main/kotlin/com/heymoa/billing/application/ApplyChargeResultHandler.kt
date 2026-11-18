@@ -53,12 +53,24 @@ class ApplyChargeResultHandler(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    fun apply(attemptId: String, claimGeneration: Long, result: ChargeLookupResult, now: Instant) {
+    fun apply(
+        attemptId: String,
+        claimGeneration: Long,
+        result: ChargeLookupResult,
+        now: Instant,
+        requireCurrentClaim: Boolean = false,
+    ) {
         transactionTemplate.executeWithoutResult {
             val ref = attempts.findRefById(attemptId) ?: return@executeWithoutResult
             val root = requireNotNull(subscriptions.findByIdForUpdate(ref.subscriptionId))
             val cycle = requireNotNull(cycles.findByIdForUpdate(ref.cycleId))
             val attempt = requireNotNull(attempts.findByIdForUpdate(attemptId))
+            if (requireCurrentClaim &&
+                (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration)
+            ) {
+                log.info("결제 승인 결과 무시: attemptId={}, attempt={}, reason={}", attemptId, claimGeneration, SUPERSEDED)
+                return@executeWithoutResult
+            }
             withLogContext(LogContext.WORKSPACE_ID to root.workspaceId) {
                 when (result) {
                     is ChargeApproved -> approved(root, cycle, attempt, result, now)
@@ -96,7 +108,7 @@ class ApplyChargeResultHandler(
             }
 
             AttemptStatus.FAILED -> {
-                contradiction(root, attempt, "APPROVED_AFTER_DECLINE")
+                approvedAfterDecline(root, cycle, attempt, result, now)
                 return
             }
 
@@ -114,8 +126,8 @@ class ApplyChargeResultHandler(
         }
         val reason = withholdReason(root, cycle, attempt, result, period)
         if (cycle.status == CycleStatus.OPEN) cycles.save(cycle.apply { markPaid(period) })
-        if (reason == "amount_mismatch") {
-            attempt.flagManualReview("AMOUNT_MISMATCH")
+        if (reason != null && reason in ISOLATED) {
+            attempt.flagManualReview(reason.uppercase())
             attempts.save(attempt)
             log.warn("결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}", attempt.id, cycle.id, reason)
             return
@@ -154,6 +166,53 @@ class ApplyChargeResultHandler(
         announceApproved(root, cycle, attempt, period)
     }
 
+    private fun approvedAfterDecline(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeApproved,
+        now: Instant,
+    ) {
+        val recorded = attempt.paymentKey
+        when {
+            result.amountKrw != attempt.amountKrw -> contradiction(root, attempt, "AMOUNT_MISMATCH")
+
+            result.partiallyCanceled -> contradiction(root, attempt, "PARTIALLY_CANCELED")
+
+            recorded != null && recorded != result.paymentKey -> {
+                log.warn(
+                    "결제 이중 승인 의심: workspaceId={}, attemptId={}, orderId={}, reason=APPROVAL_MISMATCH",
+                    root.workspaceId,
+                    attempt.id,
+                    attempt.orderId,
+                )
+                contradiction(root, attempt, "APPROVAL_MISMATCH")
+            }
+
+            recorded != null -> Unit
+
+            else -> {
+                val saved = attempts.save(
+                    attempt.apply {
+                        recordApprovalAfterDecline(result.paymentKey, result.approvedAt)
+                    },
+                )
+                if (refunds.findLatestByAttemptId(requireNotNull(saved.id)) != null) return
+                val reason = if (result.canceled) "canceled_at_pg" else APPROVED_AFTER_DECLINE
+                val refund = refunds.save(
+                    Refund.compensation(saved, newIdempotencyKey(), reason.uppercase(), now),
+                )
+                log.warn(
+                    "결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}, refundId={}",
+                    attempt.id,
+                    cycle.id,
+                    reason,
+                    refund.id,
+                )
+            }
+        }
+    }
+
     private fun withholdReason(
         root: Subscription,
         cycle: Cycle,
@@ -165,7 +224,11 @@ class ApplyChargeResultHandler(
         return when {
             result.amountKrw != attempt.amountKrw -> "amount_mismatch"
 
+            attempt.netCancelRequestedAt != null && result.partiallyCanceled -> "partially_canceled"
+
             !renewal && result.canceled -> "canceled_at_pg"
+
+            attempt.netCancelRequestedAt != null -> "net_cancel_requested"
 
             root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
 
@@ -417,18 +480,30 @@ class ApplyChargeResultHandler(
         now: Instant,
     ) {
         if (attempt.status != AttemptStatus.PROCESSING || attempt.claimGeneration != claimGeneration) return
-        attempt.markUnknown(properties.nextChargeLookupAt(attempt.firstDispatchedAt ?: now, now), code)
+        val firstUnknown = attempt.errorCode !in PENDING_CODES
+        val dispatchedAt = attempt.firstDispatchedAt ?: now
+        val lookupsEnded = now >= dispatchedAt + properties.netCancelWindow
+        val next = when {
+            lookupsEnded -> null
+            firstUnknown -> now
+            else -> properties.nextChargeLookupAt(dispatchedAt, now, fast = code == NOT_FOUND_CODE)
+        }
+        attempt.markUnknown(next, code)
+        if (lookupsEnded) attempt.flagManualReview()
         attempts.save(attempt)
-        metrics.charge(BillingMetrics.UNKNOWN)
-        log.warn(
-            "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}, reason={}",
-            root.workspaceId,
-            attempt.id,
-            attempt.orderId,
-            claimGeneration,
-            attempt.requiresManualReview,
-            code,
-        )
+        if (firstUnknown) {
+            metrics.charge(BillingMetrics.UNKNOWN)
+            log.warn(
+                "결제 승인 결과 불명: workspaceId={}, attemptId={}, orderId={}, attempt={}, manualReview={}, reason={}",
+                root.workspaceId,
+                attempt.id,
+                attempt.orderId,
+                claimGeneration,
+                attempt.requiresManualReview,
+                code,
+            )
+        }
+        if (lookupsEnded) log.warn("결제 승인 자동 확인 종료: attemptId={}, reason={}", attempt.id, code)
     }
 
     private fun settle(attempt: PaymentAttempt, now: Instant) {
@@ -459,6 +534,12 @@ class ApplyChargeResultHandler(
         const val NOT_FOUND_CODE = "PG_NOT_FOUND"
 
         private val PENDING_CODES = setOf(UNKNOWN_CODE, NOT_FOUND_CODE)
+
+        private val ISOLATED = setOf("amount_mismatch", "partially_canceled")
+
+        const val SUPERSEDED = "claim_superseded"
+
+        const val APPROVED_AFTER_DECLINE = "approved_after_decline"
 
         private const val PAYMENT_DECLINED_NOTIFICATION = "SUBSCRIPTION_PAYMENT_DECLINED"
     }

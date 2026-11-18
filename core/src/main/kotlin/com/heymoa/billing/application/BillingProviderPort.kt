@@ -21,7 +21,7 @@ interface BillingProviderPort {
     /** 결과를 잃어도 다시 부르지 않습니다. 카드 정보를 보관하지 않고 발급된 빌키를 다시 읽을 길이 없습니다. */
     fun issueBillingKey(request: IssueBillingKeyRequest): BillingKeyIssueResult
 
-    /** 시도마다 한 번만 부릅니다. PG 에 멱등키가 없어 같은 주문번호로 다시 보내지 않습니다. */
+    /** 시도마다 한 번만 부릅니다. 예외는 결과를 모르는 갱신의 같은 주문번호 1회 재전송이고, 그 중복 거절은 결과 불명입니다. */
     fun charge(request: ChargeRequest): ChargeResult
 
     /** [ChargeLookupResult.NotFound] 는 실패 확정이 아닙니다 — PG 가 아직 못 본 요청일 수 있습니다. */
@@ -58,6 +58,7 @@ data class CancelRequest(
     val approvedAt: Instant,
     val amountKrw: Long,
     val reasonCode: String,
+    val paymentKey: String,
 )
 
 data class FindCancelRequest(
@@ -65,6 +66,7 @@ data class FindCancelRequest(
     val orderId: String,
     val approvedAt: Instant,
     val amountKrw: Long,
+    val paymentKey: String,
 )
 
 enum class ProviderUnknownReason {
@@ -95,6 +97,7 @@ data class ChargeApproved(
     val amountKrw: Long,
     val receiptUrl: String? = null,
     val canceled: Boolean = false,
+    val partiallyCanceled: Boolean = false,
 ) : ChargeResult,
     ChargeLookupResult
 

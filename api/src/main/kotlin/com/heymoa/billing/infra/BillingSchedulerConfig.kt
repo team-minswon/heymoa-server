@@ -1,5 +1,6 @@
 package com.heymoa.billing.infra
 
+import com.heymoa.shared.infra.BILLING_CHARGE_RECOVER_SCHEDULER
 import com.heymoa.shared.infra.BILLING_EXECUTE_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RECOVER_SCHEDULER
 import com.heymoa.shared.infra.BILLING_RENEW_SCHEDULER
@@ -16,6 +17,9 @@ class BillingSchedulerConfig {
 
     @Bean(BILLING_RECOVER_SCHEDULER)
     fun billingRecoverScheduler(): ThreadPoolTaskScheduler = scheduler("billing-recover-")
+
+    @Bean(BILLING_CHARGE_RECOVER_SCHEDULER)
+    fun billingChargeRecoverScheduler(): ThreadPoolTaskScheduler = scheduler("billing-charge-recover-")
 
     @Bean(BILLING_RENEW_SCHEDULER)
     fun billingRenewScheduler(): ThreadPoolTaskScheduler = scheduler("billing-renew-")
