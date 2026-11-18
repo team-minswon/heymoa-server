@@ -186,7 +186,7 @@ class CheckListGapsHandlerIT(
         purchase()
         jdbcTemplate.update("UPDATE billing_payment_attempts SET approved_at = ?", at("2026-11-13T10:00:00+09:00"))
 
-        collect(fixed("2026-11-17T12:00:00+09:00"))
+        collect(fixed("2026-11-28T12:00:00+09:00"))
         assertThat(pg.findRequests.get()).isZero()
 
         source.nextResults[java.time.LocalDate.parse("2026-11-13")] = TransactionDayResult.Incomplete("SERVER_ERROR")

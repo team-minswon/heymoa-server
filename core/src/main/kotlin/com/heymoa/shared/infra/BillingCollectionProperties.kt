@@ -9,7 +9,7 @@ const val BILLING_RECONCILE_SCHEDULER = "billingReconcileScheduler"
 
 @ConfigurationProperties("billing.collection")
 data class BillingCollectionProperties(
-    val days: Int = 3,
+    val days: Int = 14,
     val lease: Duration = Duration.ofMinutes(2),
     val classifyBatchSize: Int = 100,
     val applyBatchSize: Int = 20,

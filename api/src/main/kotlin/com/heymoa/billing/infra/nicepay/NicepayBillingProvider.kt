@@ -294,7 +294,7 @@ class NicepayBillingProvider(
     /**
      * 신 API 문서에 없는 주소라 응답 모양은 샌드박스에서 본 것이 근거입니다. 거래 없는 날은 `9999` + `transactions=null` 입니다.
      * 한 줄은 원거래 하나의 지금 상태라 `cancelled` 는 승인과 전액 취소 둘로 펼칩니다. 승인의 원격 키는 `tid + ":paid"` 입니다(취소와 같은 키면 지문 충돌로 격리됩니다).
-     * `transactionAt` 은 날짜만 채워져 있어 시각은 그날 0시(KST)입니다.
+     * 목록은 승인일로 묶이고 `transactionAt` 은 날짜만 오며 취소된 줄은 취소일로 바뀌어(2026-11-18 샌드박스), 승인은 조회한 날, 취소는 그 날짜의 0시(KST)입니다.
      */
     fun listTransactions(scope: ProviderScope, day: LocalDate): TransactionDayResult {
         if (foreign("listTransactions", scope)) return TransactionDayResult.Incomplete("SCOPE_MISMATCH")
@@ -312,7 +312,7 @@ class NicepayBillingProvider(
                 val http = outcome as? Http
                     ?: return@run TransactionDayResult.Incomplete((outcome as Failed).reason.name, read.toList())
                 last = http
-                val page = when (val fetched = page(http)) {
+                val page = when (val fetched = page(http, day)) {
                     is Page -> fetched
                     is PageFailed -> return@run TransactionDayResult.Incomplete(fetched.reason, read.toList())
                 }
@@ -339,7 +339,7 @@ class NicepayBillingProvider(
         return result
     }
 
-    private fun page(http: Http): PageRead {
+    private fun page(http: Http, day: LocalDate): PageRead {
         val pagination = http.json?.get("pagination")
         if (http.status == OK && http.resultCode == NO_RESULT && pagination.long("count") == 0L) {
             return Page(emptyList(), hasMore = false, next = null)
@@ -351,7 +351,7 @@ class NicepayBillingProvider(
         val rows = http.json?.get("transactions")?.takeIf { it.isArray }
         val hasMore = pagination?.get("hasMore")?.takeIf { it.isBoolean }
         if (rows == null || hasMore == null) return PageFailed(UNREADABLE.name)
-        val read = (0 until rows.size()).map { toRemote(rows[it]) ?: return PageFailed(UNREADABLE.name) }.flatten()
+        val read = (0 until rows.size()).map { toRemote(rows[it], day) ?: return PageFailed(UNREADABLE.name) }.flatten()
         return Page(read, hasMore.asBoolean(), pagination.long("nextSequence"))
     }
 
@@ -361,7 +361,7 @@ class NicepayBillingProvider(
 
     private class PageFailed(val reason: String) : PageRead
 
-    private fun toRemote(node: JsonNode): List<RemoteTransaction>? {
+    private fun toRemote(node: JsonNode, day: LocalDate): List<RemoteTransaction>? {
         val tid = node.field("tid") ?: return null
         val original = node.field("originalTid") ?: tid
         val orderId = node.field("orderId") ?: return null
@@ -370,12 +370,13 @@ class NicepayBillingProvider(
         val currency = node.field("currency") ?: return null
         val at =
             node.field("transactionAt")?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
-        fun row(key: String, remoteStatus: String) =
-            RemoteTransaction(key, original, orderId, remoteStatus, amount, currency, at.atStartOfDay(KST).toInstant())
+        fun row(key: String, remoteStatus: String, on: LocalDate) =
+            RemoteTransaction(key, original, orderId, remoteStatus, amount, currency, on.atStartOfDay(KST).toInstant())
+        val approval = row(original + APPROVAL_KEY_SUFFIX, APPROVED, day)
         return when (status) {
-            "paid" -> listOf(row(original + APPROVAL_KEY_SUFFIX, APPROVED))
-            "cancelled" -> listOf(row(original + APPROVAL_KEY_SUFFIX, APPROVED), row(tid, CANCELED))
-            else -> listOf(row("$tid:$status", status))
+            "paid" -> listOf(approval)
+            "cancelled" -> listOf(approval, row(tid, CANCELED, at))
+            else -> listOf(row("$tid:$status", status, at))
         }
     }
 
