@@ -104,6 +104,10 @@ class PaymentAttemptEntity private constructor(
     var netCancelRequestedAt: Instant? = null
         protected set
 
+    @Column
+    var resentAt: Instant? = null
+        protected set
+
     fun reflect(model: PaymentAttempt) {
         status = model.status
         paymentKey = model.paymentKey
@@ -117,6 +121,7 @@ class PaymentAttemptEntity private constructor(
         errorCode = model.errorCode
         receiptUrl = model.receiptUrl
         netCancelRequestedAt = model.netCancelRequestedAt
+        resentAt = model.resentAt
     }
 
     fun toDomain(): PaymentAttempt = PaymentAttempt.restore(
@@ -146,6 +151,7 @@ class PaymentAttemptEntity private constructor(
         createdAt = createdAt,
         receiptUrl = receiptUrl,
         netCancelRequestedAt = netCancelRequestedAt,
+        resentAt = resentAt,
     )
 
     companion object {

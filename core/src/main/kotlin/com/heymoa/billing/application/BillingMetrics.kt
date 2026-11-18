@@ -30,6 +30,7 @@ class BillingMetrics(private val clock: Clock) {
         COLLECTION_DAY_OUTCOMES.forEach { registry.counter(COLLECTION_DAY_RESULTS, "outcome", it).increment(0.0) }
         COLLECTION_GAP_OUTCOMES.forEach { registry.counter(COLLECTION_GAP_RESULTS, "outcome", it).increment(0.0) }
         NET_CANCEL_OUTCOMES.forEach { registry.counter(NET_CANCEL_RESULTS, "outcome", it).increment(0.0) }
+        RESEND_OUTCOMES.forEach { registry.counter(CHARGE_RESEND_RESULTS, "outcome", it).increment(0.0) }
         TICKS.forEach { tick ->
             TICK_OUTCOMES.forEach { registry.counter(TICK_RUNS, "tick", tick, "outcome", it).increment(0.0) }
         }
@@ -47,6 +48,8 @@ class BillingMetrics(private val clock: Clock) {
     fun collectionGap(outcome: String) = registry.counter(COLLECTION_GAP_RESULTS, "outcome", outcome).increment()
 
     fun netCancel(outcome: String) = registry.counter(NET_CANCEL_RESULTS, "outcome", outcome).increment()
+
+    fun chargeResend(outcome: String) = registry.counter(CHARGE_RESEND_RESULTS, "outcome", outcome).increment()
 
     fun watched(counts: BillingWatchCounts) = BillingMetrics.counts.set(counts)
 
@@ -81,6 +84,7 @@ class BillingMetrics(private val clock: Clock) {
         const val COLLECTION_DAY_RESULTS = "billing.collection.day.results"
         const val COLLECTION_GAP_RESULTS = "billing.collection.gap.results"
         const val NET_CANCEL_RESULTS = "billing.net_cancel.results"
+        const val CHARGE_RESEND_RESULTS = "billing.charge.resend.results"
         const val WATCH_LAST_SUCCESS = "billing.watch.last_success_seconds"
         const val COLLECTION_LAST_SUCCESS = "billing.collection.last_success_seconds"
 
@@ -100,6 +104,7 @@ class BillingMetrics(private val clock: Clock) {
         const val CANCELED = "canceled"
         const val ALREADY_CANCELED = "already_canceled"
         const val NOT_FOUND = "not_found"
+        const val NOT_SENT = "not_sent"
 
         const val KIND_ATTEMPT = "attempt"
         const val KIND_REFUND = "refund"
@@ -120,6 +125,7 @@ class BillingMetrics(private val clock: Clock) {
         private val COLLECTION_DAY_OUTCOMES = listOf(DAY_COMPLETE, DAY_INCOMPLETE, DAY_EXPIRED)
         private val COLLECTION_GAP_OUTCOMES = listOf(GAP_FOUND, GAP_QUARANTINED)
         private val NET_CANCEL_OUTCOMES = listOf(CANCELED, ALREADY_CANCELED, NOT_FOUND, UNKNOWN)
+        private val RESEND_OUTCOMES = listOf(APPROVED, DECLINED, NOT_SENT, UNKNOWN)
         private val TICK_OUTCOMES = listOf("success", "failure")
     }
 }

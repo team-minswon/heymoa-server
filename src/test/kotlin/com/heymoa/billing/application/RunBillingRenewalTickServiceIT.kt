@@ -26,6 +26,8 @@ import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.fixture.BillingFixtures
+import com.heymoa.support.log.LogCapture
+import com.heymoa.support.metrics.MeterCapture
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
@@ -37,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -62,6 +65,7 @@ class RunBillingRenewalTickServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val transactionTemplate: TransactionTemplate,
     private val properties: BillingProperties,
+    private val pause: ChargeSendPause,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -822,20 +826,165 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
-    fun `갱신은 조회가 90초 뒤에도 못 찾음이어도 망취소하지 않고 결과 대기로 남는다`() {
+    fun `갱신은 60초 뒤에도 못 찾음이면 망취소 없이 같은 주문번호로 한 번만 다시 보내고 중복 거절이면 조회로 확정한다`() {
         val team = scenario.team()
-        val waiting = waitingRenewal(team, ScriptedBillingProvider.Charge.UNKNOWN_NO_EFFECT)
-        val subscriptionId = requireNotNull(waiting.root.id)
+        val lost = lostRenewal(team)
+        val charges = pg.chargeRequests.get()
 
-        listOf(2L, 5L, 30L).forEach { recoverBillingChargeTickService(waiting.end + Duration.ofMinutes(it)) }
+        MeterCapture().use { meters ->
+            LogCapture(ChargeAttemptHandler::class).use { log ->
+                listOf(30L, 60L, 180L, 600L).forEach {
+                    recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(it))
+                }
 
-        assertThat(pg.findRequests.get()).isEqualTo(3)
+                assertThat(log.lines("결제 갱신 같은 주문 재전송 완료")).singleElement().asString()
+                    .contains("attemptId=${lost.attemptId}", "result=ChargeUnknown")
+            }
+            assertThat(meters.counter(BillingMetrics.CHARGE_RESEND_RESULTS, "outcome", BillingMetrics.UNKNOWN))
+                .isEqualTo(1.0)
+        }
         assertThat(pg.netCancelRequests.get()).isZero()
-        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
-        assertThat(attempts.findAllByCycleId(requireNotNull(renewal.id)).single().status)
-            .isEqualTo(AttemptStatus.UNKNOWN)
-        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
-        assertThat(pg.chargeRequests.get()).isEqualTo(2)
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges + 1)
+        val sameOrder = pg.sentCharges.filter { it.orderId == lost.orderId }
+        assertThat(sameOrder).hasSize(2)
+        assertThat(sameOrder.map { it.amountKrw to it.billingKey.reveal() }.distinct()).hasSize(1)
+        val waiting = lostAttempt(lost)
+        assertThat(waiting.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(waiting.firstDispatchedAt).isEqualTo(lost.sent)
+        assertThat(waiting.resentAt).isNotNull()
+        assertThat(rootOf(lost).status).isEqualTo(SubscriptionStatus.ACTIVE)
+
+        pg.approvals[ScriptedBillingProvider.Effect(lost.orderId, waiting.amountKrw)] =
+            ChargeApproved("pay-original", Instant.now(), waiting.amountKrw)
+        recoverBillingChargeTickService(lost.sent + Duration.ofMinutes(20))
+
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(rootOf(lost).currentPeriod).isEqualTo(lost.waiting.root.nextPeriod())
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges + 1)
+    }
+
+    @Test
+    fun `다시 보낸 같은 주문번호가 승인되면 예정 기간으로 갱신한다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team)
+        pg.resend = ScriptedBillingProvider.Resend.APPROVE
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(60))
+
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.SUCCEEDED)
+        val renewed = rootOf(lost)
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.currentPeriod).isEqualTo(lost.waiting.root.nextPeriod())
+        assertThat(pg.approvals).hasSize(2)
+    }
+
+    @Test
+    fun `다시 보낸 요청이 카드 거절이어도 원 주문을 다시 조회해 승인이면 승인으로 반영하고 미납으로 보내지 않는다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team, ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        pg.lookupVisible = false
+        pg.resend = ScriptedBillingProvider.Resend.DECLINE
+        pg.onFindCharge = { if (pg.sentCharges.count { it.orderId == lost.orderId } >= 2) pg.lookupVisible = true }
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(60))
+
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(rootOf(lost).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(count("notifications WHERE type = '$PAYMENT_DECLINED'")).isZero()
+        assertThat(count("billing_payment_methods WHERE key_deletion_requested_at IS NOT NULL")).isZero()
+        assertThat(pg.approvals).hasSize(2)
+    }
+
+    @Test
+    fun `다시 보낸 요청이 카드 거절이고 원 주문도 없으면 그때 미납 유예로 들어가 알림을 내고 같은 카드 재시도를 예약한다`() {
+        val team = scenario.team(admins = 2)
+        val lost = lostRenewal(team)
+        pg.resend = ScriptedBillingProvider.Resend.DECLINE
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(60))
+
+        val failed = lostAttempt(lost)
+        assertThat(failed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(failed.errorCode).isEqualTo("3095")
+        val pastDue = rootOf(lost)
+        assertThat(pastDue.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(pastDue.autoRetryAt).isNotNull()
+        assertDeclinedNotified(team, failed.cycleId)
+    }
+
+    @Test
+    fun `다시 보낸 요청이 PG 에 닿지 않았으면 원 전송 기록을 지키고 결과 대기로 두며 다시 보내지 않는다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team)
+        pg.resend = ScriptedBillingProvider.Resend.NOT_SENT
+        val charges = pg.chargeRequests.get()
+
+        listOf(60L, 180L, 360L).forEach { recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(it)) }
+
+        val waiting = lostAttempt(lost)
+        assertThat(waiting.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(waiting.firstDispatchedAt).isEqualTo(lost.sent)
+        assertThat(waiting.resentAt).isNotNull()
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges + 1)
+        assertThat(pg.findRequests.get()).isEqualTo(3)
+    }
+
+    @Test
+    fun `재전송 의도를 남긴 뒤 죽었으면 다시 집어도 같은 주문번호를 또 보내지 않는다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET resent_at = ? WHERE id = ?",
+            Timestamp.from(lost.sent + Duration.ofSeconds(60)),
+            lost.attemptId,
+        )
+        val charges = pg.chargeRequests.get()
+
+        listOf(60L, 180L).forEach { recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(it)) }
+
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.UNKNOWN)
+    }
+
+    @Test
+    fun `첫 전송과 KST 날짜가 바뀌었으면 다시 보내지 않는다`() {
+        val team = scenario.team()
+        val beforeMidnight = LocalDate.now(
+            BillingAnchor.SEOUL,
+        ).atTime(23, 59, 30).atZone(BillingAnchor.SEOUL).toInstant()
+        val lost = lostRenewal(team, sent = beforeMidnight)
+        val charges = pg.chargeRequests.get()
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(61))
+
+        assertThat(pg.findRequests.get()).isEqualTo(1)
+        assertThat(pg.chargeRequests.get()).isEqualTo(charges)
+        assertThat(lostAttempt(lost).resentAt).isNull()
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.UNKNOWN)
+    }
+
+    @Test
+    fun `결제 수단이 바뀌었거나 청구가 멈췄거나 해지를 예약했거나 수동 확인이 걸렸으면 다시 보내지 않는다`() {
+        listOf(
+            "UPDATE billing_payment_methods SET status = 'RETIRED' WHERE id = " +
+                "(SELECT payment_method_id FROM billing_payment_attempts WHERE id = ?)",
+            "UPDATE billing_subscriptions SET accept_new_grants = false WHERE id = " +
+                "(SELECT subscription_id FROM billing_payment_attempts WHERE id = ?)",
+            "UPDATE billing_subscriptions SET cancel_at_period_end = true WHERE id = " +
+                "(SELECT subscription_id FROM billing_payment_attempts WHERE id = ?)",
+            "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
+        ).forEach { blocker ->
+            pause.recordSettled()
+            val lost = lostRenewal(scenario.team())
+            jdbcTemplate.update(blocker, lost.attemptId)
+            val charges = pg.chargeRequests.get()
+
+            recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(60))
+
+            assertThat(pg.chargeRequests.get()).`as`(blocker).isEqualTo(charges)
+            assertThat(lostAttempt(lost).resentAt).`as`(blocker).isNull()
+            assertThat(lostAttempt(lost).status).`as`(blocker).isEqualTo(AttemptStatus.UNKNOWN)
+        }
     }
 
     @Test
@@ -1088,6 +1237,34 @@ class RunBillingRenewalTickServiceIT(
             ChangeBillingSubscriptionCommand(team.workspaceId, team.adminId, "cancel-while-waiting", root.version),
         )
     }
+
+    private data class LostRenewal(
+        val waiting: WaitingRenewal,
+        val attemptId: String,
+        val orderId: String,
+        val sent: Instant,
+    )
+
+    private fun lostRenewal(
+        team: BillingScenario.Team,
+        charge: ScriptedBillingProvider.Charge = ScriptedBillingProvider.Charge.UNKNOWN_NO_EFFECT,
+        sent: Instant = LocalDate.now(BillingAnchor.SEOUL).atTime(12, 0).atZone(BillingAnchor.SEOUL).toInstant(),
+    ): LostRenewal {
+        val waiting = waitingRenewal(team, charge)
+        val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(waiting.root.id)))
+        val attempt = attempts.findAllByCycleId(requireNotNull(renewal.id)).single()
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET first_dispatched_at = ?, next_attempt_at = ? WHERE id = ?",
+            Timestamp.from(sent),
+            Timestamp.from(sent),
+            attempt.id,
+        )
+        return LostRenewal(waiting, requireNotNull(attempt.id), attempt.orderId, sent)
+    }
+
+    private fun lostAttempt(lost: LostRenewal) = requireNotNull(attempts.findById(lost.attemptId))
+
+    private fun rootOf(lost: LostRenewal) = requireNotNull(subscriptions.findById(requireNotNull(lost.waiting.root.id)))
 
     private fun endedInPast(root: Subscription): Instant {
         val end = requireNotNull(root.currentPeriod).start

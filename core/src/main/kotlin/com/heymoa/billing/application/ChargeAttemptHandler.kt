@@ -1,6 +1,7 @@
 package com.heymoa.billing.application
 
 import com.heymoa.billing.domain.AttemptStatus
+import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.CycleKind
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SecretText
@@ -11,6 +12,7 @@ import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 
 @Component
 class ChargeAttemptHandler(
@@ -117,10 +119,16 @@ class ChargeAttemptHandler(
         val port = registry.portFor(claimed.scope)
         val lookup = FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt)
         val found = port.findCharge(lookup)
-        if (netCancelable(claimed, found, dispatchedAt, clock.instant())) {
-            netCancel(claimed, port, lookup, found, clock)
-        } else {
-            results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
+        val now = clock.instant()
+        val kind = cycles.findById(claimed.cycleId)?.kind
+        when {
+            kind == CycleKind.PURCHASE && netCancelable(claimed, found, dispatchedAt, now) ->
+                netCancel(claimed, port, lookup, found, clock)
+
+            kind == CycleKind.RENEWAL && resendable(claimed, found, dispatchedAt, now) ->
+                resend(claimed, port, lookup, found, clock)
+
+            else -> results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, now)
         }
         return true
     }
@@ -136,11 +144,10 @@ class ChargeAttemptHandler(
             is ChargeApproved -> claimed.netCancelRequestedAt != null && !found.canceled && !found.partiallyCanceled
             else -> false
         }
-        return asked && withinNetCancel(dispatchedAt, now) &&
-            cycles.findById(claimed.cycleId)?.kind == CycleKind.PURCHASE
+        return asked && closing(dispatchedAt, now)
     }
 
-    private fun withinNetCancel(dispatchedAt: Instant, now: Instant): Boolean {
+    private fun closing(dispatchedAt: Instant, now: Instant): Boolean {
         val elapsed = Duration.between(dispatchedAt, now)
         return elapsed >= properties.netCancelAfter && elapsed < properties.netCancelWindow
     }
@@ -191,7 +198,7 @@ class ChargeAttemptHandler(
             transactionTemplate.execute {
                 val attempt = lockClaimed(claimed)
                 val now = clock.instant()
-                if (attempt == null || Duration.between(dispatchedAt, now) >= properties.netCancelWindow) {
+                if (attempt == null || !closing(dispatchedAt, now)) {
                     false
                 } else {
                     attempts.save(attempt.apply { requestNetCancel(now) })
@@ -199,6 +206,68 @@ class ChargeAttemptHandler(
                 }
             },
         )
+
+    private fun resendable(
+        claimed: PaymentAttempt,
+        found: ChargeLookupResult,
+        dispatchedAt: Instant,
+        now: Instant,
+    ): Boolean = found == ChargeLookupResult.NotFound && claimed.resentAt == null && closing(dispatchedAt, now) &&
+        sameSeoulDay(dispatchedAt, now)
+
+    private fun resend(
+        claimed: PaymentAttempt,
+        port: BillingProviderPort,
+        lookup: FindChargeRequest,
+        found: ChargeLookupResult,
+        clock: Clock,
+    ) {
+        val attemptId = requireNotNull(claimed.id)
+        val billingKey = transactionTemplate.execute { requestResend(claimed, clock.instant()) }
+        if (billingKey == null) {
+            results.apply(attemptId, claimed.claimGeneration, found, clock.instant())
+            return
+        }
+        val answer = port.charge(
+            ChargeRequest(claimed.scope, billingKey, claimed.orderId, claimed.orderName, claimed.amountKrw),
+        )
+        metrics.chargeResend(resendOutcome(answer))
+        log.info("결제 갱신 같은 주문 재전송 완료: attemptId={}, result={}", attemptId, answer.javaClass.simpleName)
+        val result = when (answer) {
+            is ChargeApproved -> answer
+            is ChargeDeclined -> port.findCharge(lookup).takeIf { it is ChargeApproved } ?: answer
+            is ChargeUnknown, is ChargeNotSent -> found
+        }
+        results.apply(attemptId, claimed.claimGeneration, result, clock.instant())
+    }
+
+    private fun requestResend(claimed: PaymentAttempt, now: Instant): SecretText? {
+        val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
+        val attempt = lockClaimed(claimed) ?: return null
+        val dispatchedAt = attempt.firstDispatchedAt ?: return null
+        val ciphertext = methods.findActiveBySubscriptionId(attempt.subscriptionId)
+            ?.takeIf { it.id == attempt.paymentMethodId }
+            ?.billingKeyCiphertext
+            ?: return null
+        val blocked = attempt.resentAt != null || !closing(dispatchedAt, now) || !sameSeoulDay(dispatchedAt, now) ||
+            root.haltedSince(
+                attempt.chargeGenerationSnapshot,
+            ) || root.cancelAtPeriodEnd || root.pastDueExpiredAt(now) ||
+            attempts.findAllByCycleId(attempt.cycleId).any { it.requiresManualReview }
+        if (blocked) return null
+        attempts.save(attempt.apply { recordResend(now) })
+        return secrets.decrypt(ciphertext)
+    }
+
+    private fun sameSeoulDay(a: Instant, b: Instant): Boolean =
+        LocalDate.ofInstant(a, BillingAnchor.SEOUL) == LocalDate.ofInstant(b, BillingAnchor.SEOUL)
+
+    private fun resendOutcome(answer: ChargeResult): String = when (answer) {
+        is ChargeApproved -> BillingMetrics.APPROVED
+        is ChargeDeclined -> BillingMetrics.DECLINED
+        is ChargeNotSent -> BillingMetrics.NOT_SENT
+        is ChargeUnknown -> BillingMetrics.UNKNOWN
+    }
 
     private fun undecided(
         found: ChargeLookupResult,
