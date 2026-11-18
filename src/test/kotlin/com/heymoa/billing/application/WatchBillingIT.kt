@@ -198,6 +198,23 @@ class WatchBillingIT(
     }
 
     @Test
+    fun `승인 사실이 남은 거절 시도는 살아 있는 환불이 없을 때만 묶이지 않은 승인으로 센다`() {
+        val (_, paid) = purchased(scenario.team())
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET status = 'FAILED', error_code = '3011' WHERE id = ?",
+            paid.id,
+        )
+        jdbcTemplate.update("DELETE FROM billing_entitlement_grants WHERE source_payment_attempt_id = ?", paid.id)
+        assertThat(counts().unboundApprovals).isEqualTo(1)
+
+        insertRefund(paid, "FAILED")
+        assertThat(counts().unboundApprovals).isEqualTo(1)
+
+        insertRefund(paid, "SUCCEEDED")
+        assertThat(counts().unboundApprovals).isZero()
+    }
+
+    @Test
     fun `승인 없는 PAID cycle 을 센다`() {
         val (_, paid) = purchased(scenario.team())
         jdbcTemplate.update("UPDATE billing_payment_attempts SET status = 'FAILED' WHERE id = ?", paid.id)

@@ -252,6 +252,32 @@ class ChargeAttemptHandlerIT(
         assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
     }
 
+    @Test
+    fun `망취소가 거래 없음으로 닫은 시도에 나중에 승인이 보이면 거절 그대로 두고 권한 없이 보상 환불한다`() {
+        val (team, sent) = lostPurchase(Charge.UNKNOWN_NO_EFFECT)
+        recoverBillingChargeTickService(sent + Duration.ofSeconds(60))
+        val closed = onlyAttempt(team)
+        assertThat(closed.errorCode).isEqualTo(ChargeAttemptHandler.NET_CANCEL_NOT_FOUND)
+        assertThat(closed.netCancelRequestedAt).isNotNull()
+        val approved = ChargeApproved("pay-late", Instant.now(), closed.amountKrw)
+        pg.approvals[ScriptedBillingProvider.Effect(closed.orderId, closed.amountKrw)] = approved
+
+        applyChargeResultHandler.apply(requireNotNull(closed.id), closed.claimGeneration, approved, Instant.now())
+        runBillingTickService(Instant.now() + PAUSE_OVER)
+
+        val after = onlyAttempt(team)
+        assertThat(after.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(after.errorCode).isEqualTo(ChargeAttemptHandler.NET_CANCEL_NOT_FOUND)
+        assertThat(after.requiresManualReview).isFalse()
+        assertThat(
+            jdbcTemplate.queryForMap("SELECT status, origin, reason_code FROM billing_refunds"),
+        ).containsEntry("status", RefundStatus.SUCCEEDED.name)
+            .containsEntry("origin", RefundOrigin.COMPENSATION.name)
+            .containsEntry("reason_code", "APPROVED_AFTER_DECLINE")
+        assertThat(count("billing_entitlement_grants")).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+    }
+
     private fun requestedNetCancel(team: BillingScenario.Team) = jdbcTemplate.update(
         "UPDATE billing_payment_attempts SET net_cancel_requested_at = now() WHERE id = ?",
         onlyAttempt(team).id,

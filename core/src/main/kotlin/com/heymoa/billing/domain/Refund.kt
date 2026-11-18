@@ -114,7 +114,7 @@ class Refund private constructor(
 
     companion object {
         fun compensation(attempt: PaymentAttempt, idempotencyKey: String, reasonCode: String, runAt: Instant): Refund {
-            check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
+            checkApproved(attempt)
             return Refund(
                 id = null,
                 subscriptionId = attempt.subscriptionId,
@@ -174,7 +174,7 @@ class Refund private constructor(
         }
 
         fun reconciliation(attempt: PaymentAttempt, transactionKey: String, canceledAt: Instant): Refund {
-            check(attempt.status == AttemptStatus.SUCCEEDED) { "승인되지 않은 시도는 환불할 수 없습니다: attemptId=${attempt.id}" }
+            checkApproved(attempt)
             return Refund(
                 id = null,
                 subscriptionId = attempt.subscriptionId,
@@ -199,6 +199,11 @@ class Refund private constructor(
                 createdAt = null,
             )
         }
+
+        private fun checkApproved(attempt: PaymentAttempt) =
+            check(attempt.paymentKey != null && attempt.approvedAt != null) {
+                "승인 사실이 없는 시도는 환불할 수 없습니다: attemptId=${attempt.id}"
+            }
 
         const val USER_REQUESTED = "USER_REQUESTED"
         const val EXTERNAL_CANCEL = "EXTERNAL_CANCEL"

@@ -58,6 +58,7 @@ data class CancelRequest(
     val approvedAt: Instant,
     val amountKrw: Long,
     val reasonCode: String,
+    val paymentKey: String,
 )
 
 data class FindCancelRequest(

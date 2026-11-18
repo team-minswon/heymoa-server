@@ -223,7 +223,7 @@ class NicepayBillingProviderIT {
         server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
         server.enqueue(json(CANCELLED))
 
-        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED"))
+        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID))
 
         assertThat(result).isInstanceOf(CancelUnknown::class.java)
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
@@ -321,7 +321,7 @@ class NicepayBillingProviderIT {
         server.enqueue(json(PAID))
         server.enqueue(json(CANCELLED))
 
-        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED"))
+        val result = provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID))
 
         assertThat(result).isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
         assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
@@ -345,7 +345,7 @@ class NicepayBillingProviderIT {
         }
 
         repeat(2) {
-            assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+            assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID)))
                 .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
         }
         assertThat(server.requestCount).isEqualTo(4)
@@ -357,7 +357,7 @@ class NicepayBillingProviderIT {
         server.enqueue(MockResponse().setResponseCode(500))
         server.enqueue(json(PAID))
 
-        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID)))
             .isInstanceOf(CancelUnknown::class.java)
     }
 
@@ -410,9 +410,24 @@ class NicepayBillingProviderIT {
     fun `이미 전액 취소된 결제의 취소는 취소를 보내지 않고 완료로 확정한다`() {
         server.enqueue(json(CANCELLED))
 
-        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "CANCELED_AT_PG")))
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "CANCELED_AT_PG", TID)))
             .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
         assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `취소 직전 다시 조회한 거래 번호가 기록된 결제 키와 다르면 취소를 보내지 않고 결과 불명이다`() {
+        server.enqueue(json(PAID.replace("\"tid\":\"$TID\"", "\"tid\":\"$OTHER_TID\"")))
+        server.enqueue(json(CANCELLED.replace("\"tid\":\"$TID\"", "\"tid\":\"$OTHER_TID\"")))
+
+        repeat(2) {
+            assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID)))
+                .isInstanceOf(CancelUnknown::class.java)
+        }
+        repeat(2) {
+            assertThat(server.takeRequest().path).isEqualTo("/v1/payments/find/$ORDER_ID?orderDate=20261111")
+        }
+        assertThat(server.requestCount).isEqualTo(2)
     }
 
     @Test
@@ -421,7 +436,7 @@ class NicepayBillingProviderIT {
         server.enqueue(json(failure("2015")))
         server.enqueue(json(CANCELLED))
 
-        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED")))
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID)))
             .isEqualTo(CancelCompleted(CANCEL_TID, Instant.parse("2026-11-12T01:00:00Z")))
         assertThat(server.requestCount).isEqualTo(3)
     }

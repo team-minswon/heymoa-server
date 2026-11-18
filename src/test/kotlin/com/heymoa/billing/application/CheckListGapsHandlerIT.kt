@@ -37,6 +37,7 @@ class CheckListGapsHandlerIT(
     private val pg: ScriptedBillingProvider,
     private val source: ScriptedTransactionSource,
     private val jdbcTemplate: JdbcTemplate,
+    private val applyChargeResultHandler: ApplyChargeResultHandler,
 ) : AbstractIntegrationTest() {
     private lateinit var adminId: String
 
@@ -145,6 +146,29 @@ class CheckListGapsHandlerIT(
         assertThat(attemptOf(attempt).requiresManualReview).isFalse()
         assertThat(requireNotNull(refunds.findById(requireNotNull(refund))).requiresManualReview).isFalse()
         assertThat(pg.cancelRequests.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `거절로 닫은 시도의 늦은 승인을 돌려준 보상 환불도 목록에 없으면 조회로 확인해 일치로 닫는다`() {
+        val team = scenario.team()
+        pg.nextCharge(ScriptedBillingProvider.Charge.DECLINE)
+        scenario.completed(team)
+        runBillingTickService()
+        val attemptId = jdbcTemplate.queryForObject("SELECT id FROM billing_payment_attempts", String::class.java)
+        val declined = requireNotNull(attempts.findById(requireNotNull(attemptId)))
+        assertThat(declined.status).isEqualTo(AttemptStatus.FAILED)
+        val approved = ChargeApproved("pay-late", Instant.now(), declined.amountKrw)
+        pg.approvals[ScriptedBillingProvider.Effect(declined.orderId, declined.amountKrw)] = approved
+        applyChargeResultHandler.apply(requireNotNull(declined.id), declined.claimGeneration, approved, Instant.now())
+        runBillingTickService(Instant.now() + Duration.ofMinutes(1))
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(declined.id)))
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+
+        collect(later())
+
+        assertThat(gapRows()).containsExactly(GapRow("REFUND", "FOUND", null))
+        assertThat(requireNotNull(refunds.findById(requireNotNull(refund.id))).requiresManualReview).isFalse()
+        assertThat(attemptOf(declined).requiresManualReview).isFalse()
     }
 
     @Test

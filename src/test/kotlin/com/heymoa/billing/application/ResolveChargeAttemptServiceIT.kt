@@ -42,6 +42,8 @@ class ResolveChargeAttemptServiceIT(
     private val jdbcTemplate: JdbcTemplate,
     private val fixtures: Fixtures,
     private val operators: Operators,
+    private val applyChargeResultHandler: ApplyChargeResultHandler,
+    private val refunds: RefundRepository,
 ) : AbstractIntegrationTest() {
     private lateinit var operatorId: String
 
@@ -201,6 +203,47 @@ class ResolveChargeAttemptServiceIT(
         }
             .isInstanceOf(NotOperatorException::class.java)
         assertThat(count("billing_operator_actions")).isZero()
+    }
+
+    @Test
+    fun `운영자가 미승인으로 닫은 시도에 나중에 승인이 보이면 권한 없이 보상 환불하고 수동 확인을 다시 세우지 않는다`() {
+        val team = scenario.team()
+        val attempt = reviewedFirstPurchase(team)
+        resolveChargeAttemptService(command(attempt, ChargeResolution.NOT_APPROVED, "resolve-na", pgKey = null))
+        val closed = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(closed.status).isEqualTo(AttemptStatus.FAILED)
+
+        applyChargeResultHandler.apply(
+            requireNotNull(closed.id),
+            closed.claimGeneration,
+            ChargeApproved(PG_KEY, Instant.now(), closed.amountKrw),
+            Instant.now(),
+        )
+
+        val after = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(after.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(after.errorCode).isEqualTo(closed.errorCode)
+        assertThat(after.paymentKey).isEqualTo(PG_KEY)
+        assertThat(after.requiresManualReview).isFalse()
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(attempt.id)))
+        assertThat(refund.reasonCode).isEqualTo("APPROVED_AFTER_DECLINE")
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))).isNull()
+        assertThat(counts().reviewAttempts).isZero()
+    }
+
+    @Test
+    fun `운영자가 미승인으로 닫은 시도를 승인으로 다시 확정하면 상태가 바뀌었다고 거절하고 환불도 만들지 않는다`() {
+        val team = scenario.team()
+        val attempt = reviewedFirstPurchase(team)
+        resolveChargeAttemptService(command(attempt, ChargeResolution.NOT_APPROVED, "resolve-na", pgKey = null))
+
+        assertThatThrownBy { resolveChargeAttemptService(command(attempt, ChargeResolution.APPROVED, "resolve-ok")) }
+            .isInstanceOf(BillingStateChangedException::class.java)
+
+        val after = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(after.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(after.paymentKey).isNull()
+        assertThat(refunds.findLatestByAttemptId(requireNotNull(attempt.id))).isNull()
     }
 
     @Test

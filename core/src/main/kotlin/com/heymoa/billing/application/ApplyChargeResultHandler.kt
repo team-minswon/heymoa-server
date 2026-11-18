@@ -108,7 +108,7 @@ class ApplyChargeResultHandler(
             }
 
             AttemptStatus.FAILED -> {
-                contradiction(root, attempt, "APPROVED_AFTER_DECLINE")
+                approvedAfterDecline(root, cycle, attempt, result, now)
                 return
             }
 
@@ -164,6 +164,53 @@ class ApplyChargeResultHandler(
             ),
         )
         announceApproved(root, cycle, attempt, period)
+    }
+
+    private fun approvedAfterDecline(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        result: ChargeApproved,
+        now: Instant,
+    ) {
+        val recorded = attempt.paymentKey
+        when {
+            result.amountKrw != attempt.amountKrw -> contradiction(root, attempt, "AMOUNT_MISMATCH")
+
+            result.partiallyCanceled -> contradiction(root, attempt, "PARTIALLY_CANCELED")
+
+            recorded != null && recorded != result.paymentKey -> {
+                log.warn(
+                    "결제 이중 승인 의심: workspaceId={}, attemptId={}, orderId={}, reason=APPROVAL_MISMATCH",
+                    root.workspaceId,
+                    attempt.id,
+                    attempt.orderId,
+                )
+                contradiction(root, attempt, "APPROVAL_MISMATCH")
+            }
+
+            recorded != null -> Unit
+
+            else -> {
+                val saved = attempts.save(
+                    attempt.apply {
+                        recordApprovalAfterDecline(result.paymentKey, result.approvedAt)
+                    },
+                )
+                if (refunds.findLatestByAttemptId(requireNotNull(saved.id)) != null) return
+                val reason = if (result.canceled) "canceled_at_pg" else APPROVED_AFTER_DECLINE
+                val refund = refunds.save(
+                    Refund.compensation(saved, newIdempotencyKey(), reason.uppercase(), now),
+                )
+                log.warn(
+                    "결제 승인 권한 반영 보류: attemptId={}, cycleId={}, reason={}, refundId={}",
+                    attempt.id,
+                    cycle.id,
+                    reason,
+                    refund.id,
+                )
+            }
+        }
     }
 
     private fun withholdReason(
@@ -491,6 +538,8 @@ class ApplyChargeResultHandler(
         private val ISOLATED = setOf("amount_mismatch", "partially_canceled")
 
         const val SUPERSEDED = "claim_superseded"
+
+        const val APPROVED_AFTER_DECLINE = "approved_after_decline"
 
         private const val PAYMENT_DECLINED_NOTIFICATION = "SUBSCRIPTION_PAYMENT_DECLINED"
     }

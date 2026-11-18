@@ -27,6 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.support.TransactionTemplate
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 
@@ -358,6 +359,152 @@ class ApplyChargeResultHandlerIT(
         assertThat(root.currentPaidCycleId).isNull()
         assertThat(root.currentPeriod).isNull()
     }
+
+    @Test
+    fun `거절로 닫은 첫 구매에 늦은 승인이 오면 시도는 거절 그대로 승인 사실만 남기고 권한 없이 보상 환불한다`() {
+        val declined = declinedPurchase()
+        val approved = lateApproval(declined, "pay-late")
+        pg.approvals[ScriptedBillingProvider.Effect(declined.orderId, declined.amountKrw)] = approved
+
+        LogCapture(ApplyChargeResultHandler::class).use { log ->
+            approveLate(declined, approved)
+            assertThat(log.lines("결제 승인 권한 반영 보류")).singleElement().asString()
+                .contains("attemptId=${declined.id}", "reason=approved_after_decline", "refundId=")
+            assertThat(log.lines("결제 결과 모순 격리")).isEmpty()
+        }
+
+        val recorded = attemptOf(declined)
+        assertThat(recorded.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(recorded.errorCode).isEqualTo(declined.errorCode)
+        assertThat(recorded.completedAt).isEqualTo(declined.completedAt)
+        assertThat(recorded.paymentKey).isEqualTo("pay-late")
+        assertThat(recorded.approvedAt).isEqualTo(approved.approvedAt)
+        assertThat(recorded.requiresManualReview).isFalse()
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(declined.id)))
+        assertThat(refund.status).isEqualTo(RefundStatus.PENDING)
+        assertThat(refund.origin).isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(refund.reasonCode).isEqualTo("APPROVED_AFTER_DECLINE")
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(declined.id))).isNull()
+
+        runBillingTickService(Instant.now() + Duration.ofMinutes(1))
+
+        assertThat(requireNotNull(refunds.findById(requireNotNull(refund.id))).status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(attemptOf(declined).status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(requireNotNull(cycles.findById(declined.cycleId)).status).isEqualTo(CycleStatus.ABANDONED)
+        assertThat(requireNotNull(subscriptions.findById(declined.subscriptionId)).status)
+            .isEqualTo(SubscriptionStatus.FREE)
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT payload->>'proEnded' FROM outbox_events WHERE event_type = 'PAYMENT_REFUNDED_MAIL_REQUESTED'",
+                String::class.java,
+            ),
+        ).isEqualTo("false")
+        assertThat(count("billing_entitlement_grants WHERE source_kind = 'PAID'")).isZero()
+    }
+
+    @Test
+    fun `거절로 닫은 시도의 늦은 승인이 이미 전액 취소돼 있으면 사유를 PG 취소로 남기고 취소 효과를 더 만들지 않는다`() {
+        val declined = declinedPurchase()
+        val approved = lateApproval(declined, "pay-late", canceled = true)
+        pg.approvals[ScriptedBillingProvider.Effect(declined.orderId, declined.amountKrw)] = approved
+        pg.cancels[CancelEffect(declined.orderId, declined.amountKrw)] = CancelCompleted("tx-outside", Instant.now())
+
+        approveLate(declined, approved)
+        runBillingTickService(Instant.now() + Duration.ofMinutes(1))
+
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(declined.id)))
+        assertThat(refund.reasonCode).isEqualTo("CANCELED_AT_PG")
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.remoteTransactionKey).isEqualTo("tx-outside")
+        assertThat(pg.cancels).hasSize(1)
+        assertThat(attemptOf(declined).status).isEqualTo(AttemptStatus.FAILED)
+    }
+
+    @Test
+    fun `거절로 닫은 시도의 늦은 승인이 금액이 다르거나 부분 취소거나 다른 결제 키면 돈을 움직이지 않고 격리한다`() {
+        val amount = declinedPurchase()
+        approveLate(amount, lateApproval(amount, "pay-amount", amount = amount.amountKrw + 1))
+        val partial = declinedPurchase()
+        approveLate(partial, lateApproval(partial, "pay-partial", partial = true))
+        val other = declinedPurchase()
+        approveLate(other, lateApproval(other, "pay-first"))
+
+        LogCapture(ApplyChargeResultHandler::class).use { log ->
+            approveLate(other, lateApproval(other, "pay-second"))
+            assertThat(log.lines("결제 이중 승인 의심")).singleElement().asString().contains("reason=APPROVAL_MISMATCH")
+        }
+
+        mapOf(amount to "AMOUNT_MISMATCH", partial to "PARTIALLY_CANCELED", other to "APPROVAL_MISMATCH")
+            .forEach { (attempt, code) ->
+                val isolated = attemptOf(attempt)
+                assertThat(isolated.status).`as`(code).isEqualTo(AttemptStatus.FAILED)
+                assertThat(isolated.requiresManualReview).`as`(code).isTrue()
+                assertThat(isolated.errorCode).`as`(code).isEqualTo(code)
+            }
+        assertThat(attemptOf(amount).paymentKey).isNull()
+        assertThat(attemptOf(partial).paymentKey).isNull()
+        assertThat(attemptOf(other).paymentKey).isEqualTo("pay-first")
+        assertThat(count("billing_refunds")).isEqualTo(1)
+    }
+
+    @Test
+    fun `같은 늦은 승인을 거듭 반영하거나 그 환불이 거절된 뒤 다시 반영해도 환불은 하나다`() {
+        val declined = declinedPurchase()
+        val approved = lateApproval(declined, "pay-late")
+        pg.approvals[ScriptedBillingProvider.Effect(declined.orderId, declined.amountKrw)] = approved
+
+        repeat(2) { approveLate(declined, approved) }
+        assertThat(count("billing_refunds")).isEqualTo(1)
+
+        pg.nextCancel(ScriptedBillingProvider.Cancel.REJECT)
+        runBillingTickService(Instant.now() + Duration.ofMinutes(1))
+        val rejected = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(declined.id)))
+        assertThat(rejected.status).isEqualTo(RefundStatus.FAILED)
+
+        approveLate(declined, approved)
+
+        assertThat(count("billing_refunds")).isEqualTo(1)
+        assertThat(attemptOf(declined).requiresManualReview).isFalse()
+    }
+
+    private fun declinedPurchase(): PaymentAttempt {
+        val team = scenario.team()
+        pg.nextCharge(Charge.DECLINE)
+        scenario.completed(team)
+        runBillingTickService()
+        val id = jdbcTemplate.queryForObject(
+            "SELECT a.id FROM billing_payment_attempts a JOIN billing_subscriptions s ON s.id = a.subscription_id " +
+                "WHERE s.workspace_id = ?",
+            String::class.java,
+            team.workspaceId,
+        )
+        return requireNotNull(attempts.findById(requireNotNull(id))).also {
+            assertThat(it.status).isEqualTo(AttemptStatus.FAILED)
+        }
+    }
+
+    private fun lateApproval(
+        attempt: PaymentAttempt,
+        paymentKey: String,
+        amount: Long = attempt.amountKrw,
+        canceled: Boolean = false,
+        partial: Boolean = false,
+    ) = ChargeApproved(
+        paymentKey,
+        Instant.now().truncatedTo(ChronoUnit.MICROS),
+        amount,
+        canceled = canceled,
+        partiallyCanceled = partial,
+    )
+
+    private fun approveLate(attempt: PaymentAttempt, approved: ChargeApproved) = applyChargeResultHandler.apply(
+        requireNotNull(attempt.id),
+        attemptOf(attempt).claimGeneration,
+        approved,
+        Instant.now(),
+    )
+
+    private fun attemptOf(attempt: PaymentAttempt) = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
 
     private fun assertCompensated(attempt: PaymentAttempt) {
         val settled = requireNotNull(attempts.findById(requireNotNull(attempt.id)))

@@ -128,6 +128,14 @@ class PaymentAttempt private constructor(
         return true
     }
 
+    fun recordApprovalAfterDecline(paymentKey: String, approvedAt: Instant) {
+        check(status == AttemptStatus.FAILED && (this.paymentKey == null || this.paymentKey == paymentKey)) {
+            "거절로 닫힌 시도에만 한 승인 사실을 덧붙입니다: status=$status, attemptId=$id"
+        }
+        this.paymentKey = paymentKey
+        this.approvedAt = approvedAt
+    }
+
     fun fail(errorCode: String, at: Instant) {
         moveTo(AttemptStatus.FAILED)
         this.errorCode = errorCode

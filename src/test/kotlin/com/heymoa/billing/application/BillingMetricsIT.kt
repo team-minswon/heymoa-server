@@ -363,6 +363,7 @@ class BillingMetricsIT(
         val ALERT_PHRASES = listOf(
             "결제 승인 결과 불명",
             "결제 승인 자동 확인 종료",
+            "결제 승인 권한 반영 보류",
             "결제 결과 모순 격리",
             "결제 환불 거절 격리",
             "결제 환불 결과 불명",

@@ -31,6 +31,7 @@ class CancelRefundHandler(
                 approvedAt = requireNotNull(original.approvedAt),
                 amountKrw = dispatched.amountKrw,
                 reasonCode = dispatched.reasonCode,
+                paymentKey = requireNotNull(original.paymentKey),
             ),
         )
         val lookup: CancelLookupResult = when (result) {

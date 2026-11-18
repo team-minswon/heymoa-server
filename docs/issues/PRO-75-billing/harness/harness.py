@@ -1145,7 +1145,7 @@ def n1(run):
                    check('시도', [a['status'] for a in db['attempts']], ['FAILED', 'SUCCEEDED']),
                    check('구독', db['subscription'][0]['status'], 'ACTIVE')],
         'limits': ['fake 의 「응답 없음」은 효과 전에 연결을 끊어 만든다(읽기 시간 초과 30초가 아니다). 시각은 운영값(5초 간격 조회, 60초 망취소)을 줄인 것이다',
-                   '망취소 「없음」 뒤에 PG 에 승인이 나타나는 경우(잔여 위험)는 이 시나리오가 보지 않는다 — 대사가 APPROVED_AFTER_DECLINE 으로 격리한다'],
+                   '망취소 「없음」 뒤에 PG 에 승인이 나타나는 경우(잔여 위험)는 이 시나리오가 보지 않는다 — 대사가 단건 조회로 확인하면 시도는 FAILED 그대로 자동 환불한다(APPROVED_AFTER_DECLINE, APP-1688)'],
     }
 
 

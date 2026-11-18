@@ -236,11 +236,13 @@ class NicepayBillingProvider(
             is Found -> found
             is NotFound -> return CancelUnknown(found.reason)
         }
-        canceled(original.json, request.amountKrw)?.let { return it }
         val tid = original.json.field("tid")
-        if (original.json.field("status") != "paid" || original.json.long("balanceAmt") != request.amountKrw ||
-            tid == null
-        ) {
+        if (tid != request.paymentKey) {
+            log.warn("나이스페이 취소 대상 거래 불일치: orderId={}, reason={}", request.orderId, "TID_MISMATCH")
+            return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
+        }
+        canceled(original.json, request.amountKrw)?.let { return it }
+        if (original.json.field("status") != "paid" || original.json.long("balanceAmt") != request.amountKrw) {
             return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
         val body = mapOf("reason" to request.reasonCode, "orderId" to request.orderId)

@@ -32,6 +32,7 @@ class ClassifyRemoteTransactionsHandlerIT(
     private val pg: ScriptedBillingProvider,
     private val source: ScriptedTransactionSource,
     private val jdbcTemplate: JdbcTemplate,
+    private val applyChargeResultHandler: ApplyChargeResultHandler,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() {
@@ -117,6 +118,39 @@ class ClassifyRemoteTransactionsHandlerIT(
         assertThat(staged("t1")).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
         assertThat(staged(canceled.transactionKey)).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
         assertThat(requireNotNull(attempts.findById(requireNotNull(attempt.id))).requiresManualReview).isFalse()
+        assertThat(subscriptionStatus(team)).isEqualTo(SubscriptionStatus.FREE)
+    }
+
+    @Test
+    fun `거절로 닫은 시도의 늦은 승인을 우리 보상 환불로 돌려줬으면 다음 대사의 승인과 취소는 조회 없이 모두 일치다`() {
+        val team = scenario.team()
+        pg.nextCharge(Charge.DECLINE)
+        val attempt = purchase(team)
+        assertThat(attempt.status).isEqualTo(AttemptStatus.FAILED)
+        val approved = ChargeApproved("pay-late", Instant.now(), attempt.amountKrw)
+        pg.approvals[ScriptedBillingProvider.Effect(attempt.orderId, attempt.amountKrw)] = approved
+        applyChargeResultHandler.apply(requireNotNull(attempt.id), attempt.claimGeneration, approved, Instant.now())
+        runBillingTickService(Instant.now() + Duration.ofMinutes(1))
+        val canceled = pg.cancels.values.single()
+        source.add("t1", recent(), "DONE", attempt.amountKrw, "pay-late", attempt.orderId)
+        source.add(
+            canceled.transactionKey,
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            attempt.amountKrw,
+            "pay-late",
+            attempt.orderId,
+        )
+        val finds = pg.findRequests.get()
+
+        collect()
+
+        assertThat(staged("t1")).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
+        assertThat(staged(canceled.transactionKey)).isEqualTo(Staged(RemoteTransactionStatus.MATCHED, null, attempt.id))
+        assertThat(pg.findRequests.get()).isEqualTo(finds)
+        val after = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(after.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(after.requiresManualReview).isFalse()
         assertThat(subscriptionStatus(team)).isEqualTo(SubscriptionStatus.FREE)
     }
 

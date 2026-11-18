@@ -1,6 +1,5 @@
 package com.heymoa.billing.application
 
-import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.RemoteTransaction
@@ -71,7 +70,7 @@ class ClassifyRemoteTransactionsHandler(
         return when (tx.status) {
             APPROVED -> when {
                 tx.amount != attempt.amountKrw -> quarantine(AMOUNT_MISMATCH)
-                attempt.status == AttemptStatus.SUCCEEDED -> Classification(MATCHED, null)
+                attempt.approvedAt != null -> Classification(MATCHED, null)
                 else -> Classification(PENDING_APPLY, UNKNOWN_APPROVAL)
             }
 
@@ -113,7 +112,7 @@ class ClassifyRemoteTransactionsHandler(
 
     private fun doubleApproval(remoteTransactionId: String, tx: RemoteTransaction, attempt: PaymentAttempt) {
         val sameOrder = tx.orderId == attempt.orderId
-        if (tx.status != APPROVED || attempt.status != AttemptStatus.SUCCEEDED || !sameOrder) return
+        if (tx.status != APPROVED || attempt.paymentKey == null || !sameOrder) return
         if (tx.paymentKey == attempt.paymentKey) return
         log.warn(
             "결제 이중 승인 의심: workspaceId={}, attemptId={}, orderId={}, reason=KEY_MISMATCH, remoteTransactionId={}",

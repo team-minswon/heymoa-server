@@ -414,7 +414,7 @@ class FakePgBillingProviderIT {
     private fun issue() =
         IssueBillingKeyRequest(scope, "0HZX2K7M9Q4AD", CardCredentials("4111111111111111", "12", "30", "800101", "12"))
 
-    private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST")
+    private fun cancel() = CancelRequest(scope, "order-1", APPROVED_AT, 9_900, "USER_REQUEST", "pay-1")
 
     private fun json(status: Int, body: String) =
         MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)

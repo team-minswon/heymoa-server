@@ -13,6 +13,8 @@ import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.EntitlementGrant
 import com.heymoa.billing.domain.GrantSourceKind
 import com.heymoa.billing.domain.GrantStatus
+import com.heymoa.billing.domain.PaymentAttempt
+import com.heymoa.billing.domain.RefundStatus
 import com.heymoa.billing.domain.SetupPurpose
 import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
@@ -66,6 +68,8 @@ class RunBillingRenewalTickServiceIT(
     private val transactionTemplate: TransactionTemplate,
     private val properties: BillingProperties,
     private val pause: ChargeSendPause,
+    private val applyChargeResultHandler: ApplyChargeResultHandler,
+    private val refunds: RefundRepository,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() = pg.reset()
@@ -1183,6 +1187,85 @@ class RunBillingRenewalTickServiceIT(
         assertThat(pg.chargeRequests.get()).isEqualTo(2)
         assertThat(attempts.findAllByCycleId(pastDue.renewalId).last().errorCode)
             .isEqualTo(ChargeAttemptHandler.CYCLE_UNDER_REVIEW)
+    }
+
+    @Test
+    fun `재청구가 승인된 뒤 거절로 닫은 앞 갱신 시도에 늦은 승인이 와도 그 시도만 환불하고 재청구가 결제한 회차·구독·지급·카드는 그대로다`() {
+        val team = scenario.team()
+        val pastDue = retryablePastDue(team)
+        val retryAt = requireNotNull(pastDue.root.autoRetryAt)
+        runBillingRenewalTickService(retryAt)
+        runBillingTickService(retryAt + TICK)
+        val (declined, retried) = attempts.findAllByCycleId(pastDue.renewalId)
+        assertThat(retried.status).isEqualTo(AttemptStatus.SUCCEEDED)
+
+        approveLate(declined, retryAt + Duration.ofMinutes(1))
+        runBillingTickService(retryAt + Duration.ofMinutes(2))
+
+        assertLateApprovalRefunded(declined)
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.PAID)
+        val root = requireNotNull(subscriptions.findById(requireNotNull(pastDue.root.id)))
+        assertThat(root.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(root.currentPaidCycleId).isEqualTo(pastDue.renewalId)
+        assertThat(
+            grants.findBySourcePaymentAttemptId(requireNotNull(retried.id))?.status,
+        ).isEqualTo(GrantStatus.ACTIVE)
+        assertThat(count("billing_payment_methods WHERE status = 'ACTIVE' AND key_deletion_requested_at IS NULL"))
+            .isEqualTo(1)
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT payload->>'proEnded' FROM outbox_events WHERE event_type = 'PAYMENT_REFUNDED_MAIL_REQUESTED'",
+                String::class.java,
+            ),
+        ).isEqualTo("false")
+    }
+
+    @Test
+    fun `거절로 닫은 갱신 시도에 늦은 승인이 와도 미납 유예와 자동 재시도 예약은 그대로이고 재시도가 새 주문번호로 승인된다`() {
+        val team = scenario.team()
+        val pastDue = retryablePastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val retryAt = requireNotNull(pastDue.root.autoRetryAt)
+        val declined = attempts.findAllByCycleId(pastDue.renewalId).single()
+
+        approveLate(declined, pastDue.end + Duration.ofMinutes(1))
+
+        val waiting = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(waiting.status).isEqualTo(SubscriptionStatus.PAST_DUE)
+        assertThat(waiting.autoRetryAt).isEqualTo(retryAt)
+        assertThat(waiting.autoRetries).isEqualTo(pastDue.root.autoRetries)
+        assertThat(requireNotNull(attempts.findById(requireNotNull(declined.id))).requiresManualReview).isFalse()
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.OPEN)
+
+        runBillingRenewalTickService(retryAt)
+        runBillingTickService(retryAt + TICK)
+
+        val renewed = requireNotNull(subscriptions.findById(subscriptionId))
+        assertThat(renewed.status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(renewed.currentPeriod).isEqualTo(pastDue.root.nextPeriod())
+        val tried = attempts.findAllByCycleId(pastDue.renewalId)
+        assertThat(tried.map { it.status }).containsExactly(AttemptStatus.FAILED, AttemptStatus.SUCCEEDED)
+        assertThat(tried[1].orderId).isNotEqualTo(declined.orderId)
+        assertLateApprovalRefunded(declined)
+        assertThat(requireNotNull(cycles.findById(pastDue.renewalId)).status).isEqualTo(CycleStatus.PAID)
+    }
+
+    private fun approveLate(declined: PaymentAttempt, at: Instant) {
+        val approved = ChargeApproved("pay-late-${declined.id}", at, declined.amountKrw)
+        pg.approvals[ScriptedBillingProvider.Effect(declined.orderId, declined.amountKrw)] = approved
+        val current = requireNotNull(attempts.findById(requireNotNull(declined.id)))
+        applyChargeResultHandler.apply(requireNotNull(current.id), current.claimGeneration, approved, at)
+    }
+
+    private fun assertLateApprovalRefunded(declined: PaymentAttempt) {
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(declined.id)))
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.reasonCode).isEqualTo("APPROVED_AFTER_DECLINE")
+        val after = requireNotNull(attempts.findById(requireNotNull(declined.id)))
+        assertThat(after.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(after.errorCode).isEqualTo(declined.errorCode)
+        assertThat(after.paymentKey).isEqualTo("pay-late-${declined.id}")
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(declined.id))).isNull()
     }
 
     private fun retryablePastDue(team: BillingScenario.Team, declines: Int = 1): PastDue {

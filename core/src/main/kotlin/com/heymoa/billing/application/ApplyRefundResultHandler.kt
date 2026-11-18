@@ -1,5 +1,6 @@
 package com.heymoa.billing.application
 
+import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingOutboxEvent
 import com.heymoa.billing.domain.Cycle
 import com.heymoa.billing.domain.CycleStatus
@@ -78,11 +79,12 @@ class ApplyRefundResultHandler(
     }
 
     internal fun settleMoney(root: Subscription, cycle: Cycle, refund: Refund, now: Instant) {
-        if (cycle.status == CycleStatus.PAID) cycles.save(cycle.apply { markRefunded() })
+        val paidCycle = attempts.findById(refund.paymentAttemptId)?.status == AttemptStatus.SUCCEEDED
+        if (paidCycle && cycle.status == CycleStatus.PAID) cycles.save(cycle.apply { markRefunded() })
         val grant = grants.findBySourcePaymentAttemptId(refund.paymentAttemptId)
             ?.takeIf { it.status == GrantStatus.ACTIVE }
             ?.also { grants.save(it.apply { revoke(now) }) }
-        val ended = root.currentPaidCycleId == cycle.id &&
+        val ended = paidCycle && root.currentPaidCycleId == cycle.id &&
             (root.status == SubscriptionStatus.ACTIVE || root.status == SubscriptionStatus.PAST_DUE)
         if (ended) {
             subscriptions.save(root.apply { end(SubscriptionClosedReason.REFUNDED) })
