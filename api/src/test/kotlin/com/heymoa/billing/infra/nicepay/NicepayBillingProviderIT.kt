@@ -530,6 +530,34 @@ class NicepayBillingProviderIT {
     }
 
     @Test
+    fun `승인한 날 목록에 날을 넘겨 취소된 줄이 오면 승인은 조회한 날로 두어 지문이 그대로이고 취소만 취소일이다`() {
+        server.enqueue(json(listed(row(1, "cancelled", OTHER_TID, at = "2026-11-18T00:00:00"))))
+
+        val result = provider.listTransactions(scope, DAY)
+
+        assertThat(result.transactions).containsExactly(
+            RemoteTransaction(
+                "$OTHER_TID:paid",
+                OTHER_TID,
+                "hm2",
+                "DONE",
+                24_900,
+                "KRW",
+                Instant.parse("2026-11-11T15:00:00Z"),
+            ),
+            RemoteTransaction(
+                OTHER_TID,
+                OTHER_TID,
+                "hm2",
+                "CANCELED",
+                24_900,
+                "KRW",
+                Instant.parse("2026-11-17T15:00:00Z"),
+            ),
+        )
+    }
+
+    @Test
     fun `조회결과 없음은 그날 거래가 없는 것이고 다 읽은 것이다`() {
         server.enqueue(json(EMPTY_DAY))
 
@@ -660,11 +688,11 @@ class NicepayBillingProviderIT {
             }
     }
 
-    private fun row(sequence: Int, status: String, tid: String) =
+    private fun row(sequence: Int, status: String, tid: String, at: String = "2026-11-12T00:00:00") =
         """{"sequence":$sequence,"originalTid":"$tid","tid":"$tid",""" +
             """"orderId":"${if (tid == TID) ORDER_ID else "hm2"}",""" +
             """"currency":"KRW","amount":24900,"method":"card","useEscrow":false,"transactionStatus":"$status",""" +
-            """"transactionAt":"2026-11-12T00:00:00"}"""
+            """"transactionAt":"$at"}"""
 
     private fun listed(vararg rows: String, hasMore: Boolean = false, next: Int = if (hasMore) rows.size + 1 else 0) =
         """{"resultCode":"0000","resultMsg":"Success","pagination":{"count":${rows.size},"hasMore":$hasMore,""" +

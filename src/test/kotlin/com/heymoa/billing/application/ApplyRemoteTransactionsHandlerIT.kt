@@ -13,6 +13,7 @@ import com.heymoa.billing.domain.Subscription
 import com.heymoa.billing.domain.SubscriptionClosedReason
 import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingCollectionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.PlatformTransactionManager
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -52,6 +54,7 @@ class ApplyRemoteTransactionsHandlerIT(
     private val source: ScriptedTransactionSource,
     private val jdbcTemplate: JdbcTemplate,
     private val transactionManager: PlatformTransactionManager,
+    private val collection: BillingCollectionProperties,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() {
@@ -280,6 +283,37 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(pg.cancelRequests.get()).isZero()
         assertThat(pg.findCancelRequests.get()).isEqualTo(1)
         assertThat(row("tx-ext-1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
+    fun `맞춘 승인이 며칠 뒤 같은 날짜 목록에 전액 취소로 나타나도 창 안이면 환불로 반영하고 권한을 거둔다`() {
+        val team = scenario.team()
+        val attempt = purchase(team)
+        val approvedAt = recent()
+        source.add("t1", approvedAt, "DONE", attempt.amountKrw, attempt.paymentKey, attempt.orderId)
+        collect()
+        assertThat(row("t1").status).isEqualTo(RemoteTransactionStatus.MATCHED)
+
+        val cancel = externalCancel(attempt, "tx-ext-late")
+        source.add(
+            "tx-ext-late",
+            approvedAt + Duration.ofMinutes(1),
+            "CANCELED",
+            attempt.amountKrw,
+            attempt.paymentKey,
+            attempt.orderId,
+        )
+        val later = Clock.offset(Clock.systemUTC(), Duration.ofDays(collection.days - 2L))
+        collectTransactions(later)
+        collectionTick(later)
+
+        val refund = requireNotNull(refunds.findLatestByAttemptId(requireNotNull(attempt.id)))
+        assertThat(refund.status).isEqualTo(RefundStatus.SUCCEEDED)
+        assertThat(refund.remoteTransactionKey).isEqualTo(cancel)
+        assertThat(
+            grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))?.status,
+        ).isEqualTo(GrantStatus.REVOKED)
+        assertThat(row("t1").status).isEqualTo(RemoteTransactionStatus.MATCHED)
     }
 
     @Test

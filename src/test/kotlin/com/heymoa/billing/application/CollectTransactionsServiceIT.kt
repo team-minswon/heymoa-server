@@ -9,6 +9,7 @@ import com.heymoa.billing.domain.RemoteApplyCode
 import com.heymoa.billing.domain.TransactionDays
 import com.heymoa.shared.domain.BillingMode
 import com.heymoa.shared.domain.BillingProvider
+import com.heymoa.shared.infra.BillingCollectionProperties
 import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
@@ -43,6 +44,7 @@ class CollectTransactionsServiceIT(
     private val billing: BillingFixtures,
     private val enforced: EnforcedBillingWorkspaces,
     private val jdbcTemplate: JdbcTemplate,
+    private val collection: BillingCollectionProperties,
 ) : AbstractIntegrationTest() {
     @BeforeEach
     fun reset() {
@@ -55,15 +57,15 @@ class CollectTransactionsServiceIT(
     fun verify() = source.verifyNoCallInTransaction()
 
     @Test
-    fun `오늘은 읽지 않고 어제부터 사흘을 최근 날부터 읽으며 어제는 한국 자정으로 정한다`() {
+    fun `오늘은 읽지 않고 어제부터 창 일수만큼 최근 날부터 읽으며 어제는 한국 자정으로 정한다`() {
         payment()
 
         collect(at("2026-11-12T23:59:59+09:00"))
-        assertThat(source.listedDays).containsExactly(day("2026-11-11"), day("2026-11-10"), day("2026-11-09"))
+        assertThat(source.listedDays).containsExactlyElementsOf(window(day("2026-11-11")))
 
         source.listedDays.clear()
         collect(at("2026-11-13T00:00:00+09:00"))
-        assertThat(source.listedDays).containsExactly(day("2026-11-12"), day("2026-11-11"), day("2026-11-10"))
+        assertThat(source.listedDays).containsExactlyElementsOf(window(day("2026-11-12")))
     }
 
     @Test
@@ -111,7 +113,7 @@ class CollectTransactionsServiceIT(
         tick()
 
         assertThat(dayResults(BillingMetrics.DAY_INCOMPLETE)).isEqualTo(incomplete + 1)
-        assertThat(dayResults(BillingMetrics.DAY_COMPLETE)).isEqualTo(complete + 5)
+        assertThat(dayResults(BillingMetrics.DAY_COMPLETE)).isEqualTo(complete + collection.days * 2 - 1)
         assertThat(stagedKeys()).containsExactly("t1", "t2")
         assertThat(readAt(day)).isNotNull()
         assertThat(applyCode("t1")).isEqualTo(RemoteApplyCode.EFFECT_APPLIED.name)
@@ -120,10 +122,11 @@ class CollectTransactionsServiceIT(
     }
 
     @Test
-    fun `한 번도 다 읽지 못한 날이 사흘 창 밖으로 밀려나면 더 읽지 않고 놓침으로 알리고 다 읽은 날은 알리지 않는다`() {
+    fun `한 번도 다 읽지 못한 날이 창 밖으로 밀려나면 더 읽지 않고 놓침으로 알리고 다 읽은 날은 알리지 않는다`() {
         payment()
         val now = at("2026-11-12T12:00:00+09:00")
-        source.nextResults[day("2026-11-09")] = TransactionDayResult.Incomplete("SERVER_ERROR")
+        val oldest = window(day("2026-11-11")).last()
+        source.nextResults[oldest] = TransactionDayResult.Incomplete("SERVER_ERROR")
         val expired = dayResults(BillingMetrics.DAY_EXPIRED)
         collect(now)
         assertThat(dayResults(BillingMetrics.DAY_EXPIRED)).isEqualTo(expired)
@@ -131,13 +134,13 @@ class CollectTransactionsServiceIT(
         source.listedDays.clear()
         collect(Clock.offset(now, Duration.ofDays(1)))
 
-        assertThat(source.listedDays).doesNotContain(day("2026-11-09"))
+        assertThat(source.listedDays).doesNotContain(oldest)
         assertThat(dayResults(BillingMetrics.DAY_EXPIRED)).isEqualTo(expired + 1)
-        assertThat(recordedDays()).doesNotContain(day("2026-11-09"))
+        assertThat(recordedDays()).doesNotContain(oldest)
 
         collect(Clock.offset(now, Duration.ofDays(2)))
         assertThat(dayResults(BillingMetrics.DAY_EXPIRED)).isEqualTo(expired + 1)
-        assertThat(recordedDays()).doesNotContain(day("2026-11-10"))
+        assertThat(recordedDays()).doesNotContain(oldest.plusDays(1))
     }
 
     @Test
@@ -255,6 +258,9 @@ class CollectTransactionsServiceIT(
     private fun at(iso: String): Clock = Clock.fixed(OffsetDateTime.parse(iso).toInstant(), ZoneOffset.UTC)
 
     private fun day(iso: String): LocalDate = LocalDate.parse(iso)
+
+    private fun window(yesterday: LocalDate): List<LocalDate> =
+        (0 until collection.days).map { yesterday.minusDays(it.toLong()) }
 
     private fun lastCollection(): Double? =
         Metrics.globalRegistry.find(BillingMetrics.COLLECTION_LAST_SUCCESS).gauge()?.value()
