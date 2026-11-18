@@ -372,7 +372,7 @@ class RecoverBillingChargeTickServiceIT(
         runBillingTickService(start)
         pg.lookupVisible = false
 
-        recoverBillingChargeTickService(start + Duration.ofSeconds(75))
+        recoverBillingChargeTickService(start + Duration.ofSeconds(45))
 
         assertThat(onlyAttempt().status).isEqualTo(AttemptStatus.UNKNOWN)
         assertThat(pg.chargeRequests.get()).isEqualTo(1)

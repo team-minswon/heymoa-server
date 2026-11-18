@@ -138,6 +138,9 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     var onFindCancel: () -> Unit = {}
 
+    @Volatile
+    var onNetCancel: () -> Unit = {}
+
     private val callsInTransaction = ConcurrentLinkedQueue<String>()
     private val foreignScopeCalls = ConcurrentLinkedQueue<String>()
 
@@ -197,6 +200,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         lookupFails = false
         onFindCharge = {}
         onFindCancel = {}
+        onNetCancel = {}
         callsInTransaction.clear()
         foreignScopeCalls.clear()
         nextCharges.clear()
@@ -367,6 +371,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         }
         netCancelRequests.incrementAndGet()
         sentNetCancels += request
+        onNetCancel()
         val approval = approvals.keys.firstOrNull { it.orderId == request.orderId }
         val natural = when {
             approval == null -> NetCancelResult.NotFound

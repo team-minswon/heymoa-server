@@ -28,6 +28,7 @@ class PaymentAttempt private constructor(
     errorCode: String?,
     val createdAt: Instant?,
     receiptUrl: String?,
+    netCancelRequestedAt: Instant?,
 ) {
     var status: AttemptStatus = status
         private set
@@ -53,6 +54,9 @@ class PaymentAttempt private constructor(
         private set
 
     var receiptUrl: String? = receiptUrl
+        private set
+
+    var netCancelRequestedAt: Instant? = netCancelRequestedAt
         private set
 
     init {
@@ -88,6 +92,13 @@ class PaymentAttempt private constructor(
         }
         moveTo(AttemptStatus.PENDING)
         leaseUntil = null
+    }
+
+    fun requestNetCancel(at: Instant) {
+        check(status == AttemptStatus.PROCESSING && firstDispatchedAt != null) {
+            "집어 둔 보낸 시도만 망취소합니다: status=$status, attemptId=$id"
+        }
+        netCancelRequestedAt = netCancelRequestedAt ?: at
     }
 
     fun succeed(paymentKey: String, approvedAt: Instant, at: Instant, receiptUrl: String? = null) {
@@ -195,6 +206,7 @@ class PaymentAttempt private constructor(
                 errorCode = null,
                 createdAt = null,
                 receiptUrl = null,
+                netCancelRequestedAt = null,
             )
         }
 
@@ -224,11 +236,13 @@ class PaymentAttempt private constructor(
             errorCode: String?,
             createdAt: Instant,
             receiptUrl: String?,
+            netCancelRequestedAt: Instant?,
         ): PaymentAttempt = PaymentAttempt(
             id, subscriptionId, cycleId, contractId, scope, paymentMethodId, methodVersion,
             attemptNumber, orderId, amountKrw, currency, orderName, chargeGenerationSnapshot,
             status, paymentKey, approvedAt, claimGeneration, firstDispatchedAt, completedAt,
             nextAttemptAt, leaseUntil, requiresManualReview, errorCode, createdAt, receiptUrl,
+            netCancelRequestedAt,
         )
     }
 }

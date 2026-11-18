@@ -97,7 +97,8 @@ class BillingPropertiesTest :
                     BillingProperties(netCancelAfter = Duration.ofHours(1), netCancelWindow = Duration.ofHours(1))
                 }
                 BillingProperties().run {
-                    netCancelAfter shouldBe Duration.ofSeconds(90)
+                    netCancelAfter shouldBe Duration.ofSeconds(60)
+                    chargeFastLookupInterval shouldBe Duration.ofSeconds(5)
                     netCancelWindow shouldBe Duration.ofHours(1)
                 }
             }

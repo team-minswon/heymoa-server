@@ -95,6 +95,7 @@ data class ChargeApproved(
     val amountKrw: Long,
     val receiptUrl: String? = null,
     val canceled: Boolean = false,
+    val partiallyCanceled: Boolean = false,
 ) : ChargeResult,
     ChargeLookupResult
 

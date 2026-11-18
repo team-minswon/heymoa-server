@@ -203,6 +203,33 @@ class ResolveChargeAttemptServiceIT(
         assertThat(count("billing_operator_actions")).isZero()
     }
 
+    @Test
+    fun `망취소 의도가 남은 첫 구매를 운영자가 승인으로 확정하면 권한 없이 보상 환불로 돌려준다`() {
+        val team = scenario.team()
+        val attempt = reviewedFirstPurchase(team)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET net_cancel_requested_at = now() WHERE id = ?",
+            attempt.id,
+        )
+
+        resolveChargeAttemptService(command(attempt, ChargeResolution.APPROVED, "resolve-net-cancel"))
+
+        val settled = requireNotNull(attempts.findById(requireNotNull(attempt.id)))
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
+        assertThat(settled.requiresManualReview).isFalse()
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))).isNull()
+        assertThat(requireNotNull(subscriptions.findById(attempt.subscriptionId)).status)
+            .isEqualTo(SubscriptionStatus.FREE)
+        assertThat(
+            jdbcTemplate.queryForMap(
+                "SELECT origin, reason_code, status FROM billing_refunds WHERE payment_attempt_id = ?",
+                attempt.id,
+            ),
+        ).containsEntry("origin", "COMPENSATION").containsEntry("reason_code", "NET_CANCEL_REQUESTED")
+            .containsEntry("status", "PENDING")
+    }
+
     private fun reviewedFirstPurchase(team: BillingScenario.Team): PaymentAttempt {
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         scenario.completed(team)

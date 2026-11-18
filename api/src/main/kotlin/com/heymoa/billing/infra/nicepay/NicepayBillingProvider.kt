@@ -214,7 +214,8 @@ class NicepayBillingProvider(
                     }
                     if (!it.success || !it.orderIdIs(request.orderId)) return@classify null
                     when (it.json.field("status")) {
-                        "paid", "partialCancelled" -> approved(it.json)
+                        "paid" -> approved(it.json)
+                        "partialCancelled" -> approved(it.json)?.copy(partiallyCanceled = true)
                         "cancelled" -> approved(it.json)?.copy(canceled = true)
                         "failed" -> ChargeDeclined(PAYMENT_FAILED)
                         else -> null

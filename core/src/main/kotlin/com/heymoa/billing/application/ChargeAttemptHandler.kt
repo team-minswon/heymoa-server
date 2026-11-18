@@ -24,6 +24,7 @@ class ChargeAttemptHandler(
     private val pause: ChargeSendPause,
     private val properties: BillingProperties,
     private val transactionTemplate: TransactionTemplate,
+    private val metrics: BillingMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -116,50 +117,99 @@ class ChargeAttemptHandler(
         val port = registry.portFor(claimed.scope)
         val lookup = FindChargeRequest(claimed.scope, claimed.orderId, dispatchedAt)
         val found = port.findCharge(lookup)
-        val result = if (found == ChargeLookupResult.NotFound &&
-            netCancelable(claimed, dispatchedAt, clock.instant())
-        ) {
-            netCancel(claimed, port, lookup) ?: found
+        if (netCancelable(claimed, found, dispatchedAt, clock.instant())) {
+            netCancel(claimed, port, lookup, found, clock)
         } else {
-            found
+            results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())
         }
-        results.apply(requireNotNull(claimed.id), claimed.claimGeneration, result, clock.instant())
         return true
     }
 
-    private fun netCancelable(claimed: PaymentAttempt, dispatchedAt: Instant, now: Instant): Boolean {
-        val elapsed = Duration.between(dispatchedAt, now)
-        return elapsed >= properties.netCancelAfter && elapsed < properties.netCancelWindow &&
+    private fun netCancelable(
+        claimed: PaymentAttempt,
+        found: ChargeLookupResult,
+        dispatchedAt: Instant,
+        now: Instant,
+    ): Boolean {
+        val asked = when (found) {
+            ChargeLookupResult.NotFound -> true
+            is ChargeApproved -> claimed.netCancelRequestedAt != null && !found.canceled && !found.partiallyCanceled
+            else -> false
+        }
+        return asked && withinNetCancel(dispatchedAt, now) &&
             cycles.findById(claimed.cycleId)?.kind == CycleKind.PURCHASE
+    }
+
+    private fun withinNetCancel(dispatchedAt: Instant, now: Instant): Boolean {
+        val elapsed = Duration.between(dispatchedAt, now)
+        return elapsed >= properties.netCancelAfter && elapsed < properties.netCancelWindow
     }
 
     private fun netCancel(
         claimed: PaymentAttempt,
         port: BillingProviderPort,
         lookup: FindChargeRequest,
-    ): ChargeLookupResult? {
+        found: ChargeLookupResult,
+        clock: Clock,
+    ) {
+        val attemptId = requireNotNull(claimed.id)
+        if (!requestNetCancel(claimed, lookup.dispatchedAt, clock)) {
+            log.info("결제 망취소 건너뜀: attemptId={}, reason={}", attemptId, ApplyChargeResultHandler.SUPERSEDED)
+            return
+        }
         val answer = port.netCancel(NetCancelRequest(claimed.scope, claimed.orderId))
+        metrics.netCancel(netCancelOutcome(answer))
         log.info(
             "결제 망취소 응답 완료: attemptId={}, orderId={}, result={}",
-            claimed.id,
+            attemptId,
             claimed.orderId,
             answer.javaClass.simpleName,
         )
-        return when (answer) {
-            NetCancelResult.NotFound -> ChargeDeclined(NET_CANCEL_NOT_FOUND)
+        val missed = found == ChargeLookupResult.NotFound
+        val result = when (answer) {
+            NetCancelResult.NotFound -> if (missed) ChargeDeclined(NET_CANCEL_NOT_FOUND) else undecided(found)
 
             NetCancelResult.Canceled, NetCancelResult.AlreadyCanceled -> {
-                log.warn(
-                    "결제 망취소 승인 발견: attemptId={}, orderId={}, result={}",
-                    claimed.id,
-                    claimed.orderId,
-                    answer.javaClass.simpleName,
-                )
-                port.findCharge(lookup).takeIf { it is ChargeApproved && it.canceled }
+                if (missed) {
+                    log.warn(
+                        "결제 망취소 승인 발견: attemptId={}, orderId={}, result={}",
+                        attemptId,
+                        claimed.orderId,
+                        answer.javaClass.simpleName,
+                    )
+                }
+                port.findCharge(lookup).takeIf { it is ChargeApproved && it.canceled } ?: undecided(found)
             }
 
-            is NetCancelResult.Unknown -> null
+            is NetCancelResult.Unknown -> undecided(found, answer.reason)
         }
+        results.apply(attemptId, claimed.claimGeneration, result, clock.instant(), requireCurrentClaim = true)
+    }
+
+    private fun requestNetCancel(claimed: PaymentAttempt, dispatchedAt: Instant, clock: Clock): Boolean =
+        requireNotNull(
+            transactionTemplate.execute {
+                val attempt = lockClaimed(claimed)
+                val now = clock.instant()
+                if (attempt == null || Duration.between(dispatchedAt, now) >= properties.netCancelWindow) {
+                    false
+                } else {
+                    attempts.save(attempt.apply { requestNetCancel(now) })
+                    true
+                }
+            },
+        )
+
+    private fun undecided(
+        found: ChargeLookupResult,
+        reason: ProviderUnknownReason = ProviderUnknownReason.UNREADABLE_RESPONSE,
+    ): ChargeLookupResult = if (found == ChargeLookupResult.NotFound) found else ChargeUnknown(reason)
+
+    private fun netCancelOutcome(answer: NetCancelResult): String = when (answer) {
+        NetCancelResult.Canceled -> BillingMetrics.CANCELED
+        NetCancelResult.AlreadyCanceled -> BillingMetrics.ALREADY_CANCELED
+        NetCancelResult.NotFound -> BillingMetrics.NOT_FOUND
+        is NetCancelResult.Unknown -> BillingMetrics.UNKNOWN
     }
 
     private sealed interface Preparation {

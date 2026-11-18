@@ -145,6 +145,27 @@ class ApplyRemoteTransactionsHandlerIT(
     }
 
     @Test
+    fun `망취소 의도가 남은 결과 불명 시도를 대사가 승인으로 확정하면 권한 없이 보상 환불로 닫는다`() {
+        val team = scenario.team()
+        val attempt = unknownPurchase(team)
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET net_cancel_requested_at = now() WHERE id = ?",
+            attempt.id,
+        )
+
+        collect()
+
+        val settled = attemptOf(attempt)
+        assertThat(settled.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(settled.errorCode).isEqualTo(PaymentAttempt.COMPENSATION_REQUIRED)
+        assertThat(paidGrants()).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+        assertThat(requireNotNull(refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id))).origin)
+            .isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
     fun `자동 조회가 1시간에 멈춘 결과 불명 시도도 대사가 목록의 승인을 단건 조회로 확정한다`() {
         val team = scenario.team()
         val attempt = unknownPurchase(team)

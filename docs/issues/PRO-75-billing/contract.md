@@ -67,7 +67,7 @@
 - 결과 TX: subscription `FOR UPDATE` → cycle → attempt/refund → grant. workspace 를 나중에 잠그지 않는다.
 - 이탈 구독자: 이미 workspace 가 잠긴 TX 안에서 subscription 을 잠근다(명령과 같은 순서).
 - 외부 HTTP 는 어떤 TX·행 잠금 안에서도 하지 않는다. `claim TX(상태→PROCESSING, claim_generation+1, lease_until) → HTTP → 결과 TX(claim_generation 일치 확인)`.
-- 결과 TX 는 claim_generation 이 달라도 **PG 가 확정한 사실(승인·거절)** 은 버리지 않는다. 이미 같은 사실이 반영됐으면 무효과로 끝낸다.
+- 결과 TX 는 claim_generation 이 달라도 **PG 가 확정한 사실(승인·거절)** 은 버리지 않는다. 이미 같은 사실이 반영됐으면 무효과로 끝낸다. 예외는 망취소 뒤의 결과다 — 지금 claim 세대일 때만 반영한다(「첫 구매 망취소」, APP-1687).
 - `…ForUpdate` 저장소는 잠근 뒤의 DB 상태를 돌려준다(이미 관리 중인 엔티티는 다시 읽는다). 결과 TX 는 root 를 잠그기 전에 엔티티를 올리지 않고 식별자만 읽는다 (APP-1556, codex 1회차 1번).
 
 ### DB 가 강제하는 것 / 서비스 잠금이 강제하는 것
@@ -142,7 +142,7 @@
 
 ## 보상 환불 (COMPENSATION, APP-1557)
 
-- 언제: 승인이 확정됐지만 권한을 줄 수 없을 때 — 청구 세대 변경·새 권한 금지(이탈·강등·공간 삭제가 먼저 커밋), cycle 이 이미 닫힘, root 가 이미 유료, **첫 구매의 승인이 PG 에서 이미 전액 취소됨**(조회의 `canceled`, 사유 `CANCELED_AT_PG`, 2026-11-14 — 망취소나 우리 밖 취소). 금액 불일치는 제외(수동 확인). 이미 취소된 결제의 보상 환불은 PG 에 취소를 다시 보내지 않고 끝난다 — 나이스페이 어댑터는 취소 전 주문 조회가 전액 취소면 그것으로 완료하고(조회와 취소 사이에 취소돼 취소가 거절되면 조회로 확정한다), fake 는 409 `CANCEL_UNAVAILABLE` 뒤 조회로 확정한다. 환불은 SUCCEEDED, 환불 완료 메일은 자동 취소 문장이다. 갱신의 `canceled` 는 아직 보지 않는다(지금처럼 승인으로 반영).
+- 언제: 승인이 확정됐지만 권한을 줄 수 없을 때 — 청구 세대 변경·새 권한 금지(이탈·강등·공간 삭제가 먼저 커밋), cycle 이 이미 닫힘, root 가 이미 유료, **첫 구매의 승인이 PG 에서 이미 전액 취소됨**(조회의 `canceled`, 사유 `CANCELED_AT_PG`, 2026-11-14 — 망취소나 우리 밖 취소), **망취소 의도가 남은 시도의 승인**(사유 `NET_CANCEL_REQUESTED`, 2026-11-19 APP-1687 — 「첫 구매 망취소」 6번). 금액 불일치와 의도 있는 시도의 부분 취소는 제외(수동 확인). 이미 취소된 결제의 보상 환불은 PG 에 취소를 다시 보내지 않고 끝난다 — 나이스페이 어댑터는 취소 전 주문 조회가 전액 취소면 그것으로 완료하고(조회와 취소 사이에 취소돼 취소가 거절되면 조회로 확정한다), fake 는 409 `CANCEL_UNAVAILABLE` 뒤 조회로 확정한다. 환불은 SUCCEEDED, 환불 완료 메일은 자동 취소 문장이다. 갱신의 `canceled` 는 아직 보지 않는다(지금처럼 승인으로 반영).
 - **집행 목록에서 빠진 것은 보상 조건이 아니다.** 목록은 새 시작만 막는다 — 이미 보낸 승인을 조회가 확인하면 위 조건에 걸리지 않는 한 권한을 그대로 주고, 그 구독의 갱신·환불도 목록과 무관하게 이어 간다. 결과 TX 의 지급 조건에 집행 여부를 넣지 않았다 (codex 3회차 2번, APP-1582).
 - 결과 TX(`ApplyChargeResultHandler`): attempt SUCCEEDED + cycle PAID(열려 있었으면) + grant 미지급 + refund PENDING(원 attempt·contract·scope·금액 고정, 행을 가리는 새 멱등키 — PG 로는 보내지 않는다, `next_attempt_at=now`). 같은 승인에 효과 슬롯의 환불이 있으면 재사용.
 - worker(`CancelRefundHandler`): 실행 tick 이 PENDING 을, 복구 tick 이 리스 지난 PROCESSING·예정 시각이 된 UNKNOWN 을 집는다. claim TX → `cancel`(TX 밖, 원 승인의 주문번호·승인 시각) → 결과 TX. 복구는 `findCancel` 부터, 못 찾음이면 다시 보낸다(「PG 포트」의 복구).
@@ -212,13 +212,15 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 - **수동 확인이 선 승인은 결제(첫 전송) 뒤 24시간 안에 운영자가 확정한다.** 고객 화면과 메일이 「늦어도 24시간 안에 알려 드립니다」라고 말한다. 대기 건이 있는 동안 감시가 `결제 이상 감지` ERROR 를 `billing.watch.repeat-every`(1시간)마다 다시 남기므로 기한을 넘기는 건은 그 경보로 드러난다. 기한이 지나도 서버가 스스로 닫지는 않는다(자동 종결과 갱신 결과 대기 지급의 상한은 사람이 기한 안에 보지 못하는 규모가 될 때 함께 넣는다 — 근거는 결제 폴더 `조사/V07` 5절).
 - **보류한 것과 다시 볼 조건**: 같은 주문번호 자동 재전송은 나이스페이가 주문번호 중복 검사의 범위(처리 중 요청 포함 여부·날짜 범위)를 답하거나 운영 시험으로 확인될 때 다시 본다. 웹훅도 하지 않는다. 망취소는 첫 구매에만 쓴다(2026-11-14, 아래 절).
 
-## 첫 구매 망취소 (2026-11-14, APP-1600)
+## 첫 구매 망취소 (2026-11-14, APP-1600 · 2026-11-19 60초·의도 기록, APP-1687)
 
 나이스페이 주문 조회는 **실패한 승인을 보여 주지 않는다**(404 `U107`). 그래서 응답을 잃은 거절은 조회로 끝내 확정되지 않고, 전에는 모두 10분 뒤 수동 확인으로 사람이 닫았으며 그동안 첫 구매 고객은 다시 살 수 없었다. 첫 구매만 망취소로 닫는다(`ChargeAttemptHandler.recover`).
 
 1. 승인 요청 → 응답 유실(읽기 시간 초과 30초 등) → UNKNOWN. 다시 보내지 않는다(그대로).
 2. 조회: 결과 불명 직후 곧바로, 그 뒤 첫 전송 기준 5초 간격으로 망취소 시각까지(「없음」일 때), 그 뒤 3·6·10분, 10분 간격(「PG 포트」, APP-1687). 승인·거절이면 지금처럼 반영하고 끝. 없음·불명이면 UNKNOWN, 다음 조회.
-3. **망취소 조건**(모두): 회차가 `PURCHASE` · 이번 조회가 「없다」는 답(NotFound — 불명이 아니다) · 첫 전송 뒤 `billing.net-cancel-after`(PT90S) 이상 · `billing.net-cancel-window`(PT1H) 미만. 같은 복구 회차·같은 claim 에서 그 주문번호로 망취소를 부른다.
+3. **망취소 조건**(모두): 회차가 `PURCHASE` · 이번 조회가 「없다」는 답(NotFound — 불명이 아니다), 또는 망취소 의도가 남은 시도의 조회가 취소되지 않은 승인(아래 6번) · 첫 전송 뒤 `billing.net-cancel-after`(PT60S, 2026-11-14~19 는 PT90S) 이상 · `billing.net-cancel-window`(PT1H) 미만. 같은 복구 회차·같은 claim 에서 그 주문번호로 망취소를 부른다.
+   - **의도 기록**(APP-1687): 망취소 HTTP **직전** 짧은 TX 에서 시도를 잠그고 지금 claim 세대·PROCESSING·창 안을 다시 본 뒤 `billing_payment_attempts.net_cancel_requested_at`(처음 시각을 남긴다, `V20261119_0315`)을 커밋한다. 세대가 다르면(다른 작업자가 가져감) 보내지 않고 INFO `결제 망취소 건너뜀: attemptId, reason=claim_superseded`. HTTP 도중 죽어도 의도는 남는다.
+   - **응답 반영도 세대를 본다**: 망취소 뒤의 결과(없음 → 거절, 다시 조회의 취소된 승인, 불명)는 결과 TX 에서 지금 claim 세대·PROCESSING 일 때만 반영하고, 아니면 INFO `결제 승인 결과 무시: attemptId, attempt, reason=claim_superseded` 로 버린다 — 가져간 작업자가 저장된 의도로 다시 조회·망취소한다(「잠금 순서」의 예외).
 
 | 요청 | 답 | 처리 |
 | --- | --- | --- |
@@ -228,16 +230,17 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 | | 불명(시간 초과·5xx·`2020` 유효 시간 초과·해석 불가) | UNKNOWN. 창 안이면 다음 회차가 조회 → 망취소를 되풀이한다 |
 | 다시 조회 `findCharge` | 취소된 승인 / 그 밖 | 보상 환불 길 / UNKNOWN |
 
-4. 창(1시간)이 지나면 망취소하지 않는다. 조회는 10분 간격으로 이어 가고 수동 확인(`unknown-alert-after` 10분, 운영자 확정)은 그대로다 — 10분에 선 수동 확인은 그 뒤 망취소가 닫으면 확정 사실로 내려간다.
-5. 갱신은 망취소하지 않는다 — 망취소가 성공하면 정상 결제가 취소되고 구독이 끝나는데, 다시 청구하는 길이 따로 필요하다. 조회 일정만 바뀐다.
+4. 창(1시간)이 지나면 망취소하지 않고 자동 조회도 멈춘다(「PG 포트」의 「자동 처리는 첫 전송 뒤 1시간까지만」). 수동 확인(`unknown-alert-after` 10분, 운영자 확정)은 그대로다 — 10분에 선 수동 확인은 그 뒤 망취소가 닫으면 확정 사실로 내려간다.
+5. 갱신은 망취소하지 않는다 — 망취소가 성공하면 정상 결제가 취소되고 구독이 끝나는데, 다시 청구하는 길이 따로 필요하다. 갱신은 같은 주문번호 1회 재전송으로 닫는다(「갱신」).
+6. **망취소 의도가 있는 시도의 승인은 권한을 주지 않는다**(APP-1687): 조회·거래 대사·운영자 확정 어느 길로 승인이 와도 결과 TX 가 보상 환불(사유 `NET_CANCEL_REQUESTED`, 「보상 환불」)로 보낸다. 의도 커밋 직후 HTTP 전에 죽었거나 취소 응답만 잃은 경우가 여기 걸린다. 복구 조회가 의도 있는 시도에서 취소되지 않은 승인(`paid`)을 보면 창 안이면 망취소를 다시 보내고(세대 확인), 창 밖이면 승인으로 반영해 이 규칙으로 보상 환불한다. 조회가 부분 취소(`partialCancelled`, 어댑터의 `ChargeApproved.partiallyCanceled`)면 망취소·지급·환불 없이 수동 확인(`PARTIALLY_CANCELED`)으로 격리한다 — 전액 취소인 보상 환불이 맞지 않는다. 의도 있는 시도의 망취소 「없음」은 조회가 「없음」이었을 때만 거절로 닫고, 조회가 승인이었으면 UNKNOWN 으로 두고 다음 회차가 다시 본다.
 
-**값과 근거**: 읽기 시간 초과 30초는 나이스페이 문서(`common_preparations.md` 「타임아웃 정보」)다. 여유 60초는 우리 판단이다 — 조회 일정이 망취소 시각을 반드시 한 번 본다(APP-1687). 1시간은 나이스페이 망취소의 유효 시간이다(넘으면 `2020`).
+**값과 근거**: 읽기 시간 초과 30초는 나이스페이 문서(`common_preparations.md` 「타임아웃 정보」)다. 여기에 조회 30초를 더한 60초(「타임아웃 30초 + 조회 30초」, 2026-11-19 결정)는 우리 판단이다 — 그 사이 5초 간격 조회가 처리 중이던 승인을 먼저 찾고, 조회 일정이 망취소 시각을 반드시 한 번 본다(APP-1687). 1시간은 나이스페이 망취소의 유효 시간이다(넘으면 `2020`).
 
 **`U107` 의 뜻**: 「지금 승인된 것이 없다」이고 **뒤의 승인을 막지 않는다**(샌드박스 2026-11-13·14, 겹쳐 보낸 경우 포함 — 「없음」 뒤 같은 주문번호의 승인이 다시 됐다). 그래서 남는 위험이 있다: **「없음」으로 닫은 뒤 PG 에 승인이 나타나는 경우**. 거래 대사가 그 승인을 닫힌 시도의 늦은 승인으로 격리하고(`APPROVED_AFTER_DECLINE`, 수동 확인), 운영자는 나이스페이 관리자 화면에서 그 거래를 취소한 뒤 대사 행을 「확인함」으로 처리한다(「결과 불명·늦은 승인을 다루는 원칙」과 같다).
 
-로그: 망취소마다 INFO `결제 망취소 응답 완료: attemptId, orderId, result`(`NotFound`·`Canceled`·`AlreadyCanceled`·`Unknown`), 취소함·이미 취소면 WARN `결제 망취소 승인 발견: attemptId, orderId, result`(조회가 승인을 놓쳤다는 뜻). PG 코드·빌링키는 싣지 않는다. 어댑터 경계 줄 `나이스페이 응답 분류 완료: op=netCancel, …` 이 HTTP 상태·`resultCode` 를 남긴다. 망취소가 없는 PG(포트 기본 구현 null)는 3번을 건너뛴다.
+로그: 망취소마다 INFO `결제 망취소 응답 완료: attemptId, orderId, result`(`NotFound`·`Canceled`·`AlreadyCanceled`·`Unknown`), 조회가 「없음」이었는데 취소함·이미 취소면 WARN `결제 망취소 승인 발견: attemptId, orderId, result`(조회가 승인을 놓쳤다는 뜻). 지표 `billing.net_cancel.results{outcome}`(「지표와 알림용 로그」). PG 코드·빌링키는 싣지 않는다. 어댑터 경계 줄 `나이스페이 응답 분류 완료: op=netCancel, …` 이 HTTP 상태·`resultCode` 를 남긴다. 망취소가 없는 PG(포트 기본 구현 null)는 3번을 건너뛴다.
 
-시험: `ChargeAttemptHandlerIT`(90초 전 미호출·없음·취소함·이미 취소·불명과 창·바깥 취소), `RunBillingRenewalTickServiceIT`(갱신 미호출), `ClassifyRemoteTransactionsHandlerIT`(보상 환불로 닫은 승인·취소 행이 일치), `NicepayBillingProviderIT`·`FakePgBillingProviderIT`·`test_fake_pg.py`(어댑터), 하네스 N1(없음 → 닫힘 → 다시 구매).
+시험: `ChargeAttemptHandlerIT`(60초 전 미호출·30초 직후 승인·없음·취소함·이미 취소·불명과 창·바깥 취소·의도 전 세대 변경 미전송·응답 중 세대 변경 무시·의도 뒤 승인의 창 안 재망취소와 창 밖 보상 환불·부분 취소 격리), `ResolveChargeAttemptServiceIT`·`ApplyRemoteTransactionsHandlerIT`(의도 있는 시도의 운영자·대사 승인 → 보상 환불), `RunBillingRenewalTickServiceIT`(갱신 미호출), `ClassifyRemoteTransactionsHandlerIT`(보상 환불로 닫은 승인·취소 행이 일치), `NicepayBillingProviderIT`·`FakePgBillingProviderIT`·`test_fake_pg.py`(어댑터), 하네스 N1(없음 → 닫힘 → 다시 구매).
 
 ## 기간
 
@@ -361,7 +364,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 | ~~`billing.early-charge-lookups`~~ | — | APP-1687 에서 지웠다(아래 둘로 바꿈) |
 | `billing.charge-fast-lookup-interval` | PT5S | (2026-11-19, APP-1687) PG 가 「없다」고 답한 결과 불명 승인을 `net-cancel-after` 까지 이 간격으로 본다(첫 전송 기준). 0·음수이거나 `net-cancel-after` 이상이면 기동 실패 |
 | `billing.tick.charge-recover-interval` | PT5S | (2026-11-19, APP-1687) 결제 승인 복구 tick 간격(「worker」 ⑥) |
-| `billing.net-cancel-after` | PT90S | (2026-11-14) 첫 구매의 조회가 「없음」일 때 이만큼 지난 뒤부터 망취소(「첫 구매 망취소」). 읽기 시간 초과 30초 + 여유 60초 |
+| `billing.net-cancel-after` | PT60S | (2026-11-14, 2026-11-19 APP-1687 에서 PT90S → PT60S) 첫 구매의 조회가 「없음」일 때 이만큼 지난 뒤부터 망취소(「첫 구매 망취소」). 읽기 시간 초과 30초 + 조회 30초. `unknown-recheck` × 3 보다 짧아야 기동한다 |
 | `billing.net-cancel-window` | PT1H | (2026-11-14) 망취소를 부르는 마지막 때(나이스페이 망취소 유효 시간). `net-cancel-after` 이하면 기동 실패 |
 | `billing.tick.watch-interval` | PT30S | (2026-11-13) 감시 tick 간격 — 수동 확인이 서기까지의 허용 지연이다 |
 
@@ -525,6 +528,7 @@ curl -s -b "access_token=<운영자 쿠키>" -H 'Content-Type: application/json'
 | `billing.unknown.oldest_age_seconds` | 게이지 | 없음 | UNKNOWN 승인·환불 중 가장 이른 첫 전송(`first_dispatched_at`, 없으면 `created_at`) 뒤 경과 초. 없으면 0 |
 | `billing.manual_review.count` | 게이지 | `kind` = `attempt`·`refund`·`key_deletion` | 수동 확인 플래그가 선 승인·환불, 삭제 수동 확인 수단 |
 | `billing.collection.day.results` | 카운터 | `outcome` = `complete`·`incomplete`·`expired` | 거래 수집이 날 하나를 읽을 때마다 `complete`(그날 전부) 또는 `incomplete`(덜 읽음 — 다음 수집이 다시 읽는다) 하나. `expired` 는 한 번도 다 읽지 못한 날이 읽는 창 밖으로 밀려나 더 읽지 않게 된 것(같은 날 ERROR `거래 수집 날짜 놓침`) |
+| `billing.net_cancel.results` | 카운터 | `outcome` = `canceled`·`already_canceled`·`not_found`·`unknown` | (APP-1687) 첫 구매 망취소의 답마다 하나(「첫 구매 망취소」). 세대가 바뀌어 보내지 않은 것은 세지 않는다 |
 | `billing.collection.gap.results` | 카운터 | `outcome` = `found`·`quarantined` | (APP-1658) 반대 방향 확인이 후보(목록에 짝이 없는 우리 SUCCEEDED 승인·환불) 하나를 닫을 때마다 하나. `found` 는 목록에는 없지만 단건 조회가 같은 사실을 확인한 것(목록 누락), `quarantined` 는 수동 확인을 세운 것(같은 때 수동 확인 게이지가 오른다). 결과 불명으로 적지 못한 후보는 세지 않는다 |
 | `billing.tick.runs` | 카운터 | `tick` = `execute`·`recover`·`charge_recover`(APP-1687)·`renew`·`collect`·`apply`·`watch`, `outcome` = `success`·`failure` | tick 이 한 번 돌 때마다 하나. 건수 0 인 tick 은 로그가 없으니 이것이 하트비트다 |
 | `billing.watch.last_success_seconds` | 게이지 | 없음(인스턴스별 계열) | (2026-11-13) 결제 이상 감시가 **끝까지 성공한** 마지막 시각(epoch 초). 중간에 실패하면 옮기지 않고, 0 건이어도 성공이면 옮긴다. 기동 뒤 한 번도 성공하지 않았으면 NaN |

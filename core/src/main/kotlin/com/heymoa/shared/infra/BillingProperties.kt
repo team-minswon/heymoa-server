@@ -17,8 +17,8 @@ data class BillingProperties(
     val unknownRecheck: Duration = Duration.ofMinutes(1),
     val unknownAlertAfter: Duration = Duration.ofMinutes(10),
     val chargeFastLookupInterval: Duration = Duration.ofSeconds(5),
-    /** 승인 읽기 시간 초과(나이스페이 문서 30초)에 여유 60초를 더했습니다. 이보다 이르면 처리 중인 승인을 「없다」로 닫을 수 있습니다. */
-    val netCancelAfter: Duration = Duration.ofSeconds(90),
+    /** 승인 읽기 시간 초과(나이스페이 문서 30초)에 조회 30초를 더했습니다. 이보다 이르면 처리 중인 승인을 「없다」로 닫을 수 있습니다. */
+    val netCancelAfter: Duration = Duration.ofSeconds(60),
     /** 나이스페이는 승인 뒤 1시간이 지난 망취소를 받지 않습니다. */
     val netCancelWindow: Duration = Duration.ofHours(1),
     val recoveryClaimLimit: Long = 20,

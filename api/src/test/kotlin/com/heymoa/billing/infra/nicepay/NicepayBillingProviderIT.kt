@@ -362,14 +362,15 @@ class NicepayBillingProviderIT {
     }
 
     @Test
-    fun `승인 조회가 전액 취소된 거래를 찾으면 취소 표시를 단 승인이고 부분 취소는 표시하지 않는다`() {
+    fun `승인 조회가 전액 취소된 거래를 찾으면 취소 표시를, 부분 취소된 거래면 부분 취소 표시를 단 승인이다`() {
         server.enqueue(json(CANCELLED))
         server.enqueue(json(PAID.replace("\"paid\"", "\"partialCancelled\"")))
 
         assertThat(provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)))
             .isEqualTo(ChargeApproved(TID, APPROVED_AT, 24_900, canceled = true))
-        assertThat((provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)) as ChargeApproved).canceled)
-            .isFalse()
+        val partial = provider.findCharge(FindChargeRequest(scope, ORDER_ID, SENT_AT)) as ChargeApproved
+        assertThat(partial.partiallyCanceled).isTrue()
+        assertThat(partial.canceled).isFalse()
     }
 
     @Test
