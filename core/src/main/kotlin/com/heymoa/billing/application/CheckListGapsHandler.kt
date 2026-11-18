@@ -112,7 +112,13 @@ class CheckListGapsHandler(
     private fun lookupRefund(candidate: ListGapCandidate, refund: Refund): Verdict? {
         val attempt = requireNotNull(attempts.findById(refund.paymentAttemptId))
         val request =
-            FindCancelRequest(refund.scope, attempt.orderId, requireNotNull(attempt.approvedAt), refund.amountKrw)
+            FindCancelRequest(
+                refund.scope,
+                attempt.orderId,
+                requireNotNull(attempt.approvedAt),
+                refund.amountKrw,
+                requireNotNull(attempt.paymentKey),
+            )
         return when (val found = registry.portFor(refund.scope).findCancel(request)) {
             is CancelCompleted ->
                 if (found.transactionKey ==

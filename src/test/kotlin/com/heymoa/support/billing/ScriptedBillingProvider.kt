@@ -335,9 +335,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         if (foreign("cancel", request.scope)) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         cancelRequests.incrementAndGet()
         sentCancels += request
-        if (approvalOn(request.orderId, request.approvedAt) ==
-            null
-        ) {
+        if (approvalOn(request.orderId, request.approvedAt)?.paymentKey != request.paymentKey) {
             return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         }
         val existing = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
@@ -370,7 +368,9 @@ class ScriptedBillingProvider : BillingProviderPort {
         sentFindCancels += request
         val visible = cancelLookupVisible
         onFindCancel()
-        if (!visible || approvalOn(request.orderId, request.approvedAt) == null) return CancelLookupResult.NotFound
+        val approval = approvalOn(request.orderId, request.approvedAt)
+        if (!visible || approval == null) return CancelLookupResult.NotFound
+        if (approval.paymentKey != request.paymentKey) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         val found = cancels.entries.firstOrNull { it.key.orderId == request.orderId }
             ?: return CancelLookupResult.NotFound
         if (found.key.amountKrw != request.amountKrw) return CancelUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)

@@ -46,7 +46,13 @@ class CancelRefundHandler(
         if (claimed.firstDispatchedAt == null) return cancel(claimed, clock)
         val original = originalOf(claimed)
         val found = registry.portFor(claimed.scope).findCancel(
-            FindCancelRequest(claimed.scope, original.orderId, requireNotNull(original.approvedAt), claimed.amountKrw),
+            FindCancelRequest(
+                claimed.scope,
+                original.orderId,
+                requireNotNull(original.approvedAt),
+                claimed.amountKrw,
+                requireNotNull(original.paymentKey),
+            ),
         )
         if (found == CancelLookupResult.NotFound && !claimed.requiresManualReview) return cancel(claimed, clock)
         results.apply(requireNotNull(claimed.id), claimed.claimGeneration, found, clock.instant())

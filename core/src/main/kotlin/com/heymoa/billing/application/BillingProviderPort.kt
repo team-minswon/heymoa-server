@@ -66,6 +66,7 @@ data class FindCancelRequest(
     val orderId: String,
     val approvedAt: Instant,
     val amountKrw: Long,
+    val paymentKey: String,
 )
 
 enum class ProviderUnknownReason {

@@ -25,6 +25,7 @@ import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.SteppedClock
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.fixture.BillingFixtures
@@ -917,6 +918,31 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
+    fun `다시 보낸 요청이 카드 거절인데 원 주문 재조회가 PG 에 닿지 못하면 거절로 닫지 않고 결과 불명으로 조회를 잇는다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team)
+        pg.resend = ScriptedBillingProvider.Resend.DECLINE
+        pg.onFindCharge = { pg.lookupFails = pg.sentCharges.count { it.orderId == lost.orderId } >= 2 }
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(60))
+
+        val waiting = lostAttempt(lost)
+        assertThat(waiting.status).isEqualTo(AttemptStatus.UNKNOWN)
+        assertThat(waiting.resentAt).isNotNull()
+        assertThat(rootOf(lost).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(count("notifications WHERE type = '$PAYMENT_DECLINED'")).isZero()
+
+        pg.onFindCharge = {}
+        pg.lookupFails = false
+        pg.approvals[ScriptedBillingProvider.Effect(lost.orderId, waiting.amountKrw)] =
+            ChargeApproved("pay-original", Instant.now(), waiting.amountKrw)
+        recoverBillingChargeTickService(lost.sent + Duration.ofMinutes(20))
+
+        assertThat(lostAttempt(lost).status).isEqualTo(AttemptStatus.SUCCEEDED)
+        assertThat(pg.sentCharges.count { it.orderId == lost.orderId }).isEqualTo(2)
+    }
+
+    @Test
     fun `다시 보낸 요청이 PG 에 닿지 않았으면 원 전송 기록을 지키고 결과 대기로 두며 다시 보내지 않는다`() {
         val team = scenario.team()
         val lost = lostRenewal(team)
@@ -968,7 +994,7 @@ class RunBillingRenewalTickServiceIT(
     }
 
     @Test
-    fun `결제 수단이 바뀌었거나 청구가 멈췄거나 해지를 예약했거나 수동 확인이 걸렸으면 다시 보내지 않는다`() {
+    fun `결제 수단이 바뀌었거나 청구가 멈췄거나 해지를 예약했거나 수동 확인이 걸렸거나 구독이 끝났거나 회차가 닫혔으면 다시 보내지 않는다`() {
         listOf(
             "UPDATE billing_payment_methods SET status = 'RETIRED' WHERE id = " +
                 "(SELECT payment_method_id FROM billing_payment_attempts WHERE id = ?)",
@@ -977,6 +1003,10 @@ class RunBillingRenewalTickServiceIT(
             "UPDATE billing_subscriptions SET cancel_at_period_end = true WHERE id = " +
                 "(SELECT subscription_id FROM billing_payment_attempts WHERE id = ?)",
             "UPDATE billing_payment_attempts SET requires_manual_review = true WHERE id = ?",
+            "UPDATE billing_subscriptions SET status = 'ENDED', closed_reason = 'REFUNDED' WHERE id = " +
+                "(SELECT subscription_id FROM billing_payment_attempts WHERE id = ?)",
+            "UPDATE billing_cycles SET status = 'ABANDONED' WHERE id = " +
+                "(SELECT cycle_id FROM billing_payment_attempts WHERE id = ?)",
         ).forEach { blocker ->
             pause.recordSettled()
             val lost = lostRenewal(scenario.team())
@@ -988,6 +1018,37 @@ class RunBillingRenewalTickServiceIT(
             assertThat(pg.chargeRequests.get()).`as`(blocker).isEqualTo(charges)
             assertThat(lostAttempt(lost).resentAt).`as`(blocker).isNull()
             assertThat(lostAttempt(lost).status).`as`(blocker).isEqualTo(AttemptStatus.UNKNOWN)
+        }
+    }
+
+    @Test
+    fun `재전송 직전의 KST 날짜와 1시간 창은 구독·시도 잠금을 잡은 뒤의 시각으로 다시 본다`() {
+        val midnight = LocalDate.now(BillingAnchor.SEOUL).plusDays(1).atStartOfDay(BillingAnchor.SEOUL).toInstant()
+        val noon = LocalDate.now(BillingAnchor.SEOUL).atTime(12, 0).atZone(BillingAnchor.SEOUL).toInstant()
+        listOf(
+            Triple(midnight - properties.netCancelAfter - TICK, midnight - TICK, midnight + TICK),
+            Triple(noon, noon + properties.netCancelWindow - TICK, noon + properties.netCancelWindow + TICK),
+        ).forEach { (sent, at, afterLocks) ->
+            pause.recordSettled()
+            val lost = lostRenewal(scenario.team(), sent = sent)
+            val clock = SteppedClock(at)
+            val charges = pg.chargeRequests.get()
+
+            val tick = transactionTemplate.execute {
+                jdbcTemplate.queryForList(
+                    "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
+                    lost.waiting.root.id,
+                )
+                val tick = CompletableFuture.supplyAsync { recoverBillingChargeTickService(clock) }
+                awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate))
+                clock.now = afterLocks
+                tick
+            }
+            requireNotNull(tick).get(20, TimeUnit.SECONDS)
+
+            assertThat(pg.chargeRequests.get()).`as`(sent.toString()).isEqualTo(charges)
+            assertThat(lostAttempt(lost).resentAt).`as`(sent.toString()).isNull()
+            assertThat(lostAttempt(lost).status).`as`(sent.toString()).isEqualTo(AttemptStatus.UNKNOWN)
         }
     }
 
@@ -1218,6 +1279,32 @@ class RunBillingRenewalTickServiceIT(
                 String::class.java,
             ),
         ).isEqualTo("false")
+    }
+
+    @Test
+    fun `거절로 닫은 앞 갱신 시도의 늦은 승인 환불이 결과 불명이어도 재청구가 결제한 구독은 다음 갱신 회차를 연다`() {
+        val team = scenario.team()
+        val pastDue = retryablePastDue(team)
+        val subscriptionId = requireNotNull(pastDue.root.id)
+        val retryAt = requireNotNull(pastDue.root.autoRetryAt)
+        runBillingRenewalTickService(retryAt)
+        runBillingTickService(retryAt + TICK)
+        val (declined, retried) = attempts.findAllByCycleId(pastDue.renewalId)
+        assertThat(retried.status).isEqualTo(AttemptStatus.SUCCEEDED)
+        pg.nextCancel(ScriptedBillingProvider.Cancel.LOSE_RESPONSE)
+        approveLate(declined, retryAt + Duration.ofMinutes(1))
+        runBillingTickService(retryAt + Duration.ofMinutes(2))
+        assertThat(refunds.findLatestByAttemptId(requireNotNull(declined.id))?.status).isEqualTo(RefundStatus.UNKNOWN)
+        assertThat(attempts.existsUnsettledBySubscriptionId(subscriptionId)).isFalse()
+
+        val nextEnd = requireNotNull(requireNotNull(subscriptions.findById(subscriptionId)).currentPeriod).end
+        runBillingRenewalTickService(nextEnd)
+
+        val next = requireNotNull(cycles.findOpenBySubscriptionId(subscriptionId))
+        assertThat(next.kind).isEqualTo(CycleKind.RENEWAL)
+        assertThat(next.id).isNotEqualTo(pastDue.renewalId)
+        assertThat(requireNotNull(subscriptions.findById(subscriptionId)).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(refunds.findLatestByAttemptId(requireNotNull(declined.id))?.status).isEqualTo(RefundStatus.UNKNOWN)
     }
 
     @Test

@@ -126,6 +126,31 @@ class CancelRefundHandlerIT(
     }
 
     @Test
+    fun `PG 의 거래 번호가 기록된 결제 키와 다르면 취소를 보내지 않고 복구 조회가 그 거래의 취소를 봐도 환불을 닫지 않는다`() {
+        val team = scenario.team(admins = 2)
+        val start = Instant.now()
+        pg.nextCharge(Charge.HOLD)
+        scenario.completed(team)
+        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now().coerceAtLeast(start)) }
+        pg.awaitHeld()
+        val (effect, approved) = pg.approvals.entries.single().toPair()
+        pg.approvals[effect] = approved.copy(paymentKey = "pay-other")
+        pg.cancels[ScriptedBillingProvider.CancelEffect(effect.orderId, effect.amountKrw)] =
+            CancelCompleted("tx-other", start)
+        leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
+        pg.release()
+        tick.get(20, TimeUnit.SECONDS)
+        assertThat(onlyAttempt().paymentKey).isEqualTo(approved.paymentKey)
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
+
+        recoverBillingTickService(start + Duration.ofMinutes(5))
+
+        assertThat(onlyRefund().status).isEqualTo(RefundStatus.UNKNOWN)
+        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(pg.cancels.values.map { it.transactionKey }).containsExactly("tx-other")
+    }
+
+    @Test
     fun `리스가 지나 둘째 작업자가 겹쳐도 취소 효과는 하나이고 두 결과 TX 가 root 잠금에 줄 서도 한 번만 반영한다`() {
         val team = scenario.team(admins = 2)
         val start = Instant.now()

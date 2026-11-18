@@ -102,11 +102,14 @@ class ApplyRemoteTransactionsHandler(
 
     private fun applyCancel(claim: ApplyClaim, attempt: PaymentAttempt, clock: Clock) {
         val approvedAt = attempt.approvedAt
-        val found = if (approvedAt == null) {
+        val paymentKey = attempt.paymentKey
+        val found = if (approvedAt == null || paymentKey == null) {
             null
         } else {
             registry.portFor(attempt.scope)
-                .findCancel(FindCancelRequest(attempt.scope, attempt.orderId, approvedAt, attempt.amountKrw))
+                .findCancel(
+                    FindCancelRequest(attempt.scope, attempt.orderId, approvedAt, attempt.amountKrw, paymentKey),
+                )
         }
         finish(claim, clock) { root, now ->
             when (found) {

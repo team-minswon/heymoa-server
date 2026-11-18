@@ -414,6 +414,34 @@ class ApplyRemoteTransactionsHandlerIT(
     }
 
     @Test
+    fun `단건 취소 조회의 거래 번호가 우리 결제 키와 다르면 그 취소로 환불을 닫지 않고 권한과 구독을 그대로 둔다`() {
+        val team = scenario.team()
+        val attempt = purchase(team)
+        pg.approvals.replaceAll { _, approved -> approved.copy(paymentKey = "pay-other") }
+        externalCancel(attempt, "tx-ext-1")
+        source.add("t1", recent(), "DONE", attempt.amountKrw, attempt.paymentKey, attempt.orderId)
+        source.add(
+            "tx-ext-1",
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            attempt.amountKrw,
+            attempt.paymentKey,
+            attempt.orderId,
+        )
+
+        collect()
+
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(
+            grants.findBySourcePaymentAttemptId(requireNotNull(attempt.id))?.status,
+        ).isEqualTo(GrantStatus.ACTIVE)
+        assertThat(pg.cancelRequests.get()).isZero()
+        assertThat(pg.findCancelRequests.get()).isEqualTo(1)
+        assertThat(row("tx-ext-1").status).isNotEqualTo(RemoteTransactionStatus.APPLIED)
+    }
+
+    @Test
     fun `맞춘 승인이 며칠 뒤 같은 날짜 목록에 전액 취소로 나타나도 창 안이면 환불로 반영하고 권한을 거둔다`() {
         val team = scenario.team()
         val attempt = purchase(team)

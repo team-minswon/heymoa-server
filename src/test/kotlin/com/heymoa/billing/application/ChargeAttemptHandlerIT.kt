@@ -253,6 +253,23 @@ class ChargeAttemptHandlerIT(
     }
 
     @Test
+    fun `망취소 의도가 남은 시도의 조회 금액이 원장과 다르면 망취소·지급·환불 없이 금액 모순으로 격리한다`() {
+        val (team, sent) = lostPurchase(Charge.LOSE_RESPONSE)
+        requestedNetCancel(team)
+        pg.approvals.replaceAll { _, approved -> approved.copy(amountKrw = approved.amountKrw + 1) }
+
+        recoverBillingChargeTickService(sent + Duration.ofMinutes(2))
+
+        val isolated = onlyAttempt(team)
+        assertThat(isolated.requiresManualReview).isTrue()
+        assertThat(isolated.errorCode).isEqualTo("AMOUNT_MISMATCH")
+        assertThat(pg.netCancelRequests.get()).isZero()
+        assertThat(count("billing_entitlement_grants")).isZero()
+        assertThat(count("billing_refunds")).isZero()
+        assertThat(rootOf(team).status).isEqualTo(SubscriptionStatus.FREE)
+    }
+
+    @Test
     fun `망취소가 거래 없음으로 닫은 시도에 나중에 승인이 보이면 거절 그대로 두고 권한 없이 보상 환불한다`() {
         val (team, sent) = lostPurchase(Charge.UNKNOWN_NO_EFFECT)
         recoverBillingChargeTickService(sent + Duration.ofSeconds(60))

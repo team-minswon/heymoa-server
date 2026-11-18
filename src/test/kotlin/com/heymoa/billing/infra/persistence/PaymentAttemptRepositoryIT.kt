@@ -142,6 +142,25 @@ class PaymentAttemptRepositoryIT(
         assertThat(attempts.existsUnsettledBySubscriptionId(root.subscriptionId)).isTrue()
     }
 
+    @Test
+    fun `복구 tick 은 id 순이 아니라 리스 끝·다음 조회 시각이 이른 시도부터 한 건씩 집는다`() {
+        val now = Instant.now().plusSeconds(1)
+        val ids = List(3) {
+            val root = billing.root()
+            requireNotNull(billing.attempt(billing.cycle(root), billing.method(root)).id)
+        }.sorted()
+        attempts.claimDue(now, now.plusSeconds(10), 10)
+        listOf(ids[2] to now.plusSeconds(5), ids[0] to now.plusSeconds(20)).forEach { (id, nextAt) ->
+            attempts.save(requireNotNull(attempts.findById(id)).apply { markUnknown(nextAt, "TIMEOUT") })
+        }
+
+        val order = List(3) {
+            attempts.claimRecoverable(now.plusSeconds(30), now.plusSeconds(90), 1).single().id
+        }
+
+        assertThat(order).containsExactly(ids[2], ids[1], ids[0])
+    }
+
     private fun insertAttempt(subscriptionId: String, cycleId: String, contractId: String, methodId: String) {
         jdbcTemplate.update(
             """

@@ -431,6 +431,21 @@ class NicepayBillingProviderIT {
     }
 
     @Test
+    fun `취소 조회와 취소 응답 뒤 확인 조회도 거래 번호가 기록된 결제 키와 다르면 완료로 읽지 않는다`() {
+        val foreign = CANCELLED.replace("\"tid\":\"$TID\"", "\"tid\":\"$OTHER_TID\"")
+        server.enqueue(json(foreign))
+        server.enqueue(json(PAID))
+        server.enqueue(json(failure("2015")))
+        server.enqueue(json(foreign))
+
+        assertThat(provider.findCancel(FindCancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, TID)))
+            .isInstanceOf(CancelUnknown::class.java)
+        assertThat(provider.cancel(CancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, "USER_REQUESTED", TID)))
+            .isInstanceOf(CancelUnknown::class.java)
+        assertThat(server.requestCount).isEqualTo(4)
+    }
+
+    @Test
     fun `조회 뒤 그 사이 취소돼 취소가 이미 취소로 거절되면 조회로 완료를 확정한다`() {
         server.enqueue(json(PAID))
         server.enqueue(json(failure("2015")))
@@ -445,7 +460,7 @@ class NicepayBillingProviderIT {
     fun `취소 조회는 결제 상태면 아직 취소 아님, 전액 취소면 완료다`() {
         server.enqueue(json(PAID))
         server.enqueue(json(CANCELLED))
-        val request = FindCancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900)
+        val request = FindCancelRequest(scope, ORDER_ID, APPROVED_AT, 24_900, TID)
 
         assertThat(provider.findCancel(request)).isEqualTo(CancelLookupResult.NotFound)
         assertThat(provider.findCancel(request)).isInstanceOf(CancelCompleted::class.java)

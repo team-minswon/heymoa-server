@@ -3,8 +3,10 @@ package com.heymoa.billing.application
 import com.heymoa.billing.domain.AttemptStatus
 import com.heymoa.billing.domain.BillingAnchor
 import com.heymoa.billing.domain.CycleKind
+import com.heymoa.billing.domain.CycleStatus
 import com.heymoa.billing.domain.PaymentAttempt
 import com.heymoa.billing.domain.SecretText
+import com.heymoa.billing.domain.SubscriptionStatus
 import com.heymoa.shared.infra.BillingProperties
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -141,7 +143,11 @@ class ChargeAttemptHandler(
     ): Boolean {
         val asked = when (found) {
             ChargeLookupResult.NotFound -> true
-            is ChargeApproved -> claimed.netCancelRequestedAt != null && !found.canceled && !found.partiallyCanceled
+
+            is ChargeApproved ->
+                claimed.netCancelRequestedAt != null && !found.canceled &&
+                    !found.partiallyCanceled && found.amountKrw == claimed.amountKrw
+
             else -> false
         }
         return asked && closing(dispatchedAt, now)
@@ -223,7 +229,7 @@ class ChargeAttemptHandler(
         clock: Clock,
     ) {
         val attemptId = requireNotNull(claimed.id)
-        val billingKey = transactionTemplate.execute { requestResend(claimed, clock.instant()) }
+        val billingKey = transactionTemplate.execute { requestResend(claimed, clock) }
         if (billingKey == null) {
             results.apply(attemptId, claimed.claimGeneration, found, clock.instant())
             return
@@ -235,21 +241,29 @@ class ChargeAttemptHandler(
         log.info("결제 갱신 같은 주문 재전송 완료: attemptId={}, result={}", attemptId, answer.javaClass.simpleName)
         val result = when (answer) {
             is ChargeApproved -> answer
-            is ChargeDeclined -> port.findCharge(lookup).takeIf { it is ChargeApproved } ?: answer
+
+            is ChargeDeclined -> when (val again = port.findCharge(lookup)) {
+                is ChargeApproved, is ChargeUnknown -> again
+                is ChargeDeclined, ChargeLookupResult.NotFound -> answer
+            }
+
             is ChargeUnknown, is ChargeNotSent -> found
         }
         results.apply(attemptId, claimed.claimGeneration, result, clock.instant())
     }
 
-    private fun requestResend(claimed: PaymentAttempt, now: Instant): SecretText? {
+    private fun requestResend(claimed: PaymentAttempt, clock: Clock): SecretText? {
         val root = requireNotNull(subscriptions.findByIdForUpdate(claimed.subscriptionId))
+        val cycle = cycles.findByIdForUpdate(claimed.cycleId)
         val attempt = lockClaimed(claimed) ?: return null
+        val now = clock.instant()
         val dispatchedAt = attempt.firstDispatchedAt ?: return null
         val ciphertext = methods.findActiveBySubscriptionId(attempt.subscriptionId)
             ?.takeIf { it.id == attempt.paymentMethodId }
             ?.billingKeyCiphertext
             ?: return null
         val blocked = attempt.resentAt != null || !closing(dispatchedAt, now) || !sameSeoulDay(dispatchedAt, now) ||
+            root.status !in RESENDABLE_ROOTS || cycle?.status != CycleStatus.OPEN ||
             root.haltedSince(
                 attempt.chargeGenerationSnapshot,
             ) || root.cancelAtPeriodEnd || root.pastDueExpiredAt(now) ||
@@ -306,5 +320,7 @@ class ChargeAttemptHandler(
         const val CYCLE_UNDER_REVIEW = "CYCLE_UNDER_REVIEW"
 
         const val NET_CANCEL_NOT_FOUND = "NET_CANCEL_NOT_FOUND"
+
+        private val RESENDABLE_ROOTS = setOf(SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE)
     }
 }
