@@ -15,10 +15,10 @@
 - 결제 운영 명령 다섯과 문의 답변 서비스는 서비스 안에서도 판정을 한 번 더 한다(`NotOperatorException` → 같은 404).
 - `/mcp` 쪽 권한은 이 판정과 무관하다.
 
-## 조회 둘
+## 조회 셋
 
-두 목록 모두 커서는 `(createdAt, id)` 쌍이다. `afterCreatedAt` 과 `afterXxxId` 를 함께 보내고, 하나만 오면 처음부터다. `limit` 기본 100, 1~500.
-응답의 `hasMore` 가 true 면 `nextCreatedAt`·`nextXxxId` 를 다음 요청에 그대로 넘긴다.
+목록 모두 커서는 `(createdAt, id)` 쌍이다. `afterCreatedAt` 과 `afterXxxId`(워크스페이스 사용량은 `afterId`)를 함께 보내고, 하나만 오면 처음부터다. `limit` 기본 100, 1~500.
+응답의 `hasMore` 가 true 면 `nextCreatedAt`·`nextXxxId`(`nextId`)를 다음 요청에 그대로 넘긴다.
 
 ### `GET /v1/admin/users`
 
@@ -39,6 +39,18 @@
 
 전체 문의, 접수 최신순. 선택 인자 `answered`(true = 답한 것만, false = 답하지 않은 것만).
 항목: `feedbackId`·`kind`·`message`·`createdAt`·`answer`·`answeredAt`·`answerSeenAt`, 문의한 사용자의 `userId`·`name`·`email`.
+
+### `GET /v1/admin/workspaces/usage`
+
+삭제 중이 아닌 워크스페이스, 생성 최신순. 워크스페이스와 멤버를 질의 둘로 읽고(멤버는 `workspace_id IN (쪽의 id)`), 사용량만 워크스페이스마다 계산한다.
+
+| 항목 | 뜻 |
+|---|---|
+| `workspaceId`·`name`·`createdAt` | `workspaces` 의 값 |
+| `usage` | `GET /v1/workspaces/{id}/billing/usage` 와 같은 계산·같은 모양. `RecordingUsageQueryHandler` 한 곳이 두 경로의 계산을 맡고 멤버 확인만 다르다(사용자 화면은 멤버, 이 조회는 운영자) |
+| `members[]` | `userId`·`name`·`email`·`role`·`joinedAt`(워크스페이스 참여 시각), 참여 순. 탈퇴한 사용자는 없다 |
+
+참여자별 이번 기간 녹음 분은 싣지 않는다. 사용량 장부(`billing_usage_sessions`)가 사용자별이 아니라 세션별이고, 기간이 워크스페이스마다 달라 따로 계산하면 `usage` 와 갈라질 수 있다.
 
 ## 감사 로그
 
