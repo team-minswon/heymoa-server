@@ -73,7 +73,8 @@ class ResolveChargeAttemptService(
         }
         val settled = requireNotNull(attempts.findByIdForUpdate(command.attemptId))
         val agrees = if (approved) {
-            settled.status == AttemptStatus.SUCCEEDED && settled.paymentKey == command.pgTransactionKey
+            settled.status != AttemptStatus.PROCESSING && settled.status != AttemptStatus.UNKNOWN &&
+                settled.paymentKey == command.pgTransactionKey
         } else {
             settled.status == AttemptStatus.FAILED
         }

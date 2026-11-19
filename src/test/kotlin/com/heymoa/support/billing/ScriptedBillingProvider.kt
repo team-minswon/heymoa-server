@@ -46,7 +46,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** 나이스페이 모양의 시험 PG 입니다. 멱등키가 없고, PG 에 닿은 같은 주문번호의 두 번째 승인은 원 결과를 돌려주지 않고 불명입니다([resend] 로 바꿉니다). */
+/** 나이스페이 모양의 시험 PG 입니다. 멱등키가 없고, PG 에 닿은 같은 주문번호의 두 번째 승인은 원 결과를 돌려주지 않고 불명입니다. */
 class ScriptedBillingProvider : BillingProviderPort {
     enum class Charge {
         APPROVE,
@@ -62,12 +62,6 @@ class ScriptedBillingProvider : BillingProviderPort {
 
         HOLD,
 
-        NOT_SENT,
-    }
-
-    enum class Resend {
-        APPROVE,
-        DECLINE,
         NOT_SENT,
     }
 
@@ -147,9 +141,6 @@ class ScriptedBillingProvider : BillingProviderPort {
     @Volatile
     var onNetCancel: () -> Unit = {}
 
-    @Volatile
-    var resend: Resend? = null
-
     private val callsInTransaction = ConcurrentLinkedQueue<String>()
     private val foreignScopeCalls = ConcurrentLinkedQueue<String>()
 
@@ -210,7 +201,6 @@ class ScriptedBillingProvider : BillingProviderPort {
         onFindCharge = {}
         onFindCancel = {}
         onNetCancel = {}
-        resend = null
         callsInTransaction.clear()
         foreignScopeCalls.clear()
         nextCharges.clear()
@@ -280,7 +270,7 @@ class ScriptedBillingProvider : BillingProviderPort {
         ) {
             return ChargeNotSent(ProviderUnknownReason.CONNECTION)
         }
-        if (!reachedOrders.add(request.orderId)) return resent(request)
+        if (!reachedOrders.add(request.orderId)) return ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
         return when (script) {
             Charge.APPROVE, Charge.NOT_SENT -> effect(request)
 
@@ -297,13 +287,6 @@ class ScriptedBillingProvider : BillingProviderPort {
                 check(released.await(30, TimeUnit.SECONDS)) { "HOLD 주문이 풀리지 않았습니다" }
             }
         }
-    }
-
-    private fun resent(request: ChargeRequest): ChargeResult = when (resend) {
-        Resend.APPROVE -> effect(request)
-        Resend.DECLINE -> ChargeDeclined("3095", retryable = true)
-        Resend.NOT_SENT -> ChargeNotSent(ProviderUnknownReason.CONNECTION)
-        null -> ChargeUnknown(ProviderUnknownReason.UNREADABLE_RESPONSE)
     }
 
     override fun findCharge(request: FindChargeRequest): ChargeLookupResult {

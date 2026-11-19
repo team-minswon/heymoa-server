@@ -273,6 +273,38 @@ class ResolveChargeAttemptServiceIT(
             .containsEntry("status", "PENDING")
     }
 
+    @Test
+    fun `망취소 의도가 남은 갱신을 운영자가 승인으로 확정하면 그 시도를 닫아 환불하고 같은 회차에 새 주문번호로 다시 청구한다`() {
+        val team = scenario.team()
+        scenario.completed(team)
+        runBillingTickService()
+        val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))
+        val end = requireNotNull(root.currentPeriod).end
+        runBillingRenewalTickService(end)
+        pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewal = flagged(requireNotNull(root.id))
+        jdbcTemplate.update(
+            "UPDATE billing_payment_attempts SET net_cancel_requested_at = now() WHERE id = ?",
+            renewal.id,
+        )
+
+        resolveChargeAttemptService(command(renewal, ChargeResolution.APPROVED, "resolve-renewal-net-cancel"))
+
+        val closed = requireNotNull(attempts.findById(requireNotNull(renewal.id)))
+        assertThat(closed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(closed.errorCode).isEqualTo(ApplyChargeResultHandler.NET_CANCELED)
+        assertThat(closed.paymentKey).isEqualTo(PG_KEY)
+        assertThat(requireNotNull(refunds.findLatestByAttemptId(requireNotNull(renewal.id))).reasonCode)
+            .isEqualTo("NET_CANCEL_REQUESTED")
+        val next = attempts.findAllByCycleId(renewal.cycleId).single { it.id != renewal.id }
+        assertThat(next.status).isEqualTo(AttemptStatus.PENDING)
+        assertThat(next.orderId).isNotEqualTo(renewal.orderId)
+        assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
+            .isEqualTo(SubscriptionStatus.ACTIVE)
+        assertThat(count("notifications WHERE type = 'SUBSCRIPTION_PAYMENT_DECLINED'")).isZero()
+    }
+
     private fun reviewedFirstPurchase(team: BillingScenario.Team): PaymentAttempt {
         pg.nextCharge(Charge.UNKNOWN_NO_EFFECT)
         scenario.completed(team)

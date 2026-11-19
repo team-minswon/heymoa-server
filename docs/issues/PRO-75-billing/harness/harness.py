@@ -378,7 +378,7 @@ def http_and_effects(led):
 
 
 # 망취소 시각은 unknown-recheck × 3 보다 앞이어야 하고 빠른 조회 간격은 그보다 짧아야 기동한다(APP-1687). 단위를 2초로 줄였으니 같이 줄인다.
-# 이 시나리오들의 승인 장애는 효과 뒤 응답 유실·보류뿐이라 조회가 승인을 찾고 망취소·갱신 재전송에 닿지 않는다(N1 만 망취소를 본다).
+# 이 시나리오들의 승인 장애는 효과 뒤 응답 유실·보류뿐이라 조회가 승인을 찾고 망취소에 닿지 않는다(N1 만 망취소를 본다).
 # 승인 복구는 전용 tick(charge-recover-interval)이 하고 recover-interval 은 환불·키 삭제·등록 만료만 돈다
 COMMON_ARGS = ['--billing.lease=PT8S', '--billing.unknown-recheck=PT2S', '--billing.tick.execute-interval=PT1S',
                '--billing.tick.recover-interval=PT2S', '--billing.tick.charge-recover-interval=PT2S',

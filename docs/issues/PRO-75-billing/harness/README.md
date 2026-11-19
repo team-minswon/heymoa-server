@@ -428,4 +428,4 @@ R1 에 `PT4S` 를 더했습니다 — R1 의 조회 시각(4s·12s·경계 14s)�
 | `N1-20261114T040939Z-87fb09` | pass | 2·2·9·0·0·1 | 1·0 | 조회 세 번 없음 → 망취소 없음 → `FAILED/NET_CANCEL_NOT_FOUND`·미승인 메일 의도 1 → 다시 사서 ACTIVE |
 
 열다섯 모두 `reachedTarget=true` 이고 로그 비밀값·패턴은 0건입니다. N1 은 fake 의 「없음」만 봅니다 — 망취소가 승인을 찾는 경우(취소함·이미 취소)와
-「없음」 뒤 늦은 승인은 `ChargeAttemptHandlerIT`·contract 「첫 구매 망취소」가 맡습니다.
+「없음」 뒤 늦은 승인은 `ChargeAttemptHandlerIT`·contract 「결과 불명 승인의 망취소」가 맡습니다.
