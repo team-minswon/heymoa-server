@@ -114,6 +114,20 @@ class ApplyChargeResultHandler(
 
             else -> settle(attempt, now)
         }
+        if (cycle.kind == CycleKind.RENEWAL && attempt.netCancelRequestedAt != null &&
+            result.amountKrw == attempt.amountKrw && !result.partiallyCanceled
+        ) {
+            attempt.fail(NET_CANCELED, now)
+            attempts.save(attempt)
+            val reason = if (result.canceled) CANCELED_AT_PG else NET_CANCEL_REQUESTED
+            approvedAfterDecline(root, cycle, attempt, result, now, reason)
+            if (cycle.status ==
+                CycleStatus.OPEN
+            ) {
+                rechargeOrClose(root, cycle, attempt, ChargeDeclined(NET_CANCELED), now)
+            }
+            return
+        }
         attempt.succeed(result.paymentKey, result.approvedAt, now, result.receiptUrl)
         metrics.charge(BillingMetrics.APPROVED)
         val renewal = cycle.kind == CycleKind.RENEWAL
@@ -172,6 +186,7 @@ class ApplyChargeResultHandler(
         attempt: PaymentAttempt,
         result: ChargeApproved,
         now: Instant,
+        reason: String = if (result.canceled) CANCELED_AT_PG else APPROVED_AFTER_DECLINE,
     ) {
         val recorded = attempt.paymentKey
         when {
@@ -198,7 +213,6 @@ class ApplyChargeResultHandler(
                     },
                 )
                 if (refunds.findLatestByAttemptId(requireNotNull(saved.id)) != null) return
-                val reason = if (result.canceled) "canceled_at_pg" else APPROVED_AFTER_DECLINE
                 val refund = refunds.save(
                     Refund.compensation(saved, newIdempotencyKey(), reason.uppercase(), now),
                 )
@@ -226,9 +240,9 @@ class ApplyChargeResultHandler(
 
             attempt.netCancelRequestedAt != null && result.partiallyCanceled -> "partially_canceled"
 
-            !renewal && result.canceled -> "canceled_at_pg"
+            !renewal && result.canceled -> CANCELED_AT_PG
 
-            attempt.netCancelRequestedAt != null -> "net_cancel_requested"
+            attempt.netCancelRequestedAt != null -> NET_CANCEL_REQUESTED
 
             root.chargeGeneration != attempt.chargeGenerationSnapshot || !root.acceptNewGrants -> "charges_halted"
 
@@ -335,8 +349,31 @@ class ApplyChargeResultHandler(
                         )
                     }
                 }
-                if (cycle.status == CycleStatus.OPEN) closeDeclined(root, cycle, attempt, result, now)
+                if (cycle.status != CycleStatus.OPEN) return
+                if (cycle.kind == CycleKind.RENEWAL && result.code == ChargeAttemptHandler.NET_CANCEL_NOT_FOUND) {
+                    rechargeOrClose(root, cycle, attempt, result, now)
+                } else {
+                    closeDeclined(root, cycle, attempt, result, now)
+                }
             }
+        }
+    }
+
+    private fun rechargeOrClose(
+        root: Subscription,
+        cycle: Cycle,
+        closed: PaymentAttempt,
+        result: ChargeDeclined,
+        now: Instant,
+    ) {
+        val recharged = attempts.findAllByCycleId(requireNotNull(cycle.id))
+            .any { it.id != closed.id && it.errorCode in UNSETTLED_CLOSES }
+        if (recharged) {
+            closeDeclined(root, cycle, closed, result.copy(retryable = true), now)
+        } else if (!continuesInto(root, requireNotNull(cycle.scheduledPeriod)) ||
+            !chargeAgain(root, cycle, closed, now, newerOnly = false)
+        ) {
+            closeDeclined(root, cycle, closed, result, now)
         }
     }
 
@@ -366,7 +403,7 @@ class ApplyChargeResultHandler(
         } else {
             val firstDecline = root.status == SubscriptionStatus.ACTIVE
             if (firstDecline) root.markPastDue(now + properties.pastDueGrace)
-            val handedOver = chargeNewerCard(root, cycle, attempt, now)
+            val handedOver = chargeAgain(root, cycle, attempt, now, newerOnly = true)
             retrying = !handedOver && scheduleAutoRetry(root, attempt, result, now)
             if (!retrying) root.clearAutoRetry()
             subscriptions.save(root)
@@ -417,9 +454,15 @@ class ApplyChargeResultHandler(
         return true
     }
 
-    private fun chargeNewerCard(root: Subscription, cycle: Cycle, attempt: PaymentAttempt, now: Instant): Boolean {
-        val newer = methods.findActiveBySubscriptionId(requireNotNull(root.id))
-            ?.takeIf { it.id != attempt.paymentMethodId && it.contractId == root.activeContractId }
+    private fun chargeAgain(
+        root: Subscription,
+        cycle: Cycle,
+        attempt: PaymentAttempt,
+        now: Instant,
+        newerOnly: Boolean,
+    ): Boolean {
+        val method = methods.findActiveBySubscriptionId(requireNotNull(root.id))
+            ?.takeIf { (!newerOnly || it.id != attempt.paymentMethodId) && it.contractId == root.activeContractId }
             ?: return false
         if (root.cancelAtPeriodEnd || !root.acceptNewGrants) return false
         val tried = attempts.findAllByCycleId(requireNotNull(cycle.id))
@@ -427,7 +470,7 @@ class ApplyChargeResultHandler(
         val next = attempts.save(
             PaymentAttempt.prepare(
                 cycle = cycle,
-                method = newer,
+                method = method,
                 attemptNumber = (tried.maxOfOrNull { it.attemptNumber } ?: 0) + 1,
                 orderId = newOrderId(),
                 orderName = properties.plan.orderName,
@@ -435,13 +478,24 @@ class ApplyChargeResultHandler(
                 runAt = now,
             ),
         )
-        log.info(
-            "결제 갱신 새 카드 청구 예약 완료: workspaceId={}, cycleId={}, attemptId={}, declinedAttemptId={}",
-            root.workspaceId,
-            cycle.id,
-            next.id,
-            attempt.id,
-        )
+        if (newerOnly) {
+            log.info(
+                "결제 갱신 새 카드 청구 예약 완료: workspaceId={}, cycleId={}, attemptId={}, declinedAttemptId={}",
+                root.workspaceId,
+                cycle.id,
+                next.id,
+                attempt.id,
+            )
+        } else {
+            log.info(
+                "결제 갱신 재청구 예약 완료: workspaceId={}, cycleId={}, attemptId={}, closedAttemptId={}, reason={}",
+                root.workspaceId,
+                cycle.id,
+                next.id,
+                attempt.id,
+                attempt.errorCode,
+            )
+        }
         return true
     }
 
@@ -540,6 +594,14 @@ class ApplyChargeResultHandler(
         const val SUPERSEDED = "claim_superseded"
 
         const val APPROVED_AFTER_DECLINE = "approved_after_decline"
+
+        const val NET_CANCELED = "NET_CANCELED"
+
+        private const val CANCELED_AT_PG = "canceled_at_pg"
+
+        private const val NET_CANCEL_REQUESTED = "net_cancel_requested"
+
+        private val UNSETTLED_CLOSES = setOf(ChargeAttemptHandler.NET_CANCEL_NOT_FOUND, NET_CANCELED)
 
         private const val PAYMENT_DECLINED_NOTIFICATION = "SUBSCRIPTION_PAYMENT_DECLINED"
     }
