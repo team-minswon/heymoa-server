@@ -1,7 +1,7 @@
 # presentation 이 infra 를 import 하는 것 — ModuleBoundaryRuleTest 가 읽는다. 줄이기만 하고 늘리지 않는다.
 # 형식: <소스 루트 기준 파일> <import 전체 이름> 같은-모듈-내(<api|realtime>)
-# 남은 줄은 모두 presentation 과 그 infra 타입이 같은 모듈에 함께 남는 것(APP-980, I19)이라 코드를 바꾸지 않고 표시한다.
-# 괄호는 최종 소속이다 — realtime 이면 파일과 import 대상이 모두 realtime 모듈 소스에 있고, api 면 둘 다 realtime 모듈 밖이다(APP-1001).
+# 남은 줄은 모두 presentation 과 그 infra 타입이 같은 모듈에 함께 남는 것이라 코드를 바꾸지 않고 표시한다.
+# 괄호는 최종 소속이다 — realtime 이면 파일과 import 대상이 모두 realtime 모듈 소스에 있고, api 면 둘 다 realtime 모듈 밖이다.
 # 모듈 경계를 넘는 것(포트로 끊거나 공용 계층으로 올린 것)은 지웠다. 근거표는 docs/issues/APP-980-presentation-infra-direct-deps/plan.md.
 com/heymoa/agentchat/presentation/api/AgentChatTurnEventsController.kt com.heymoa.agentchat.infra.AgentChatExecutorConfig.Companion.AGENT_CHAT_SUBSCRIPTION_EXECUTOR 같은-모듈-내(api)
 com/heymoa/agentdelegation/presentation/mcp/McpSecurityConfig.kt com.heymoa.agentdelegation.infra.oauth.AgentOAuthEndpoints 같은-모듈-내(api)

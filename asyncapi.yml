@@ -74,7 +74,7 @@ servers:
       STOMP WebSocket endpoint. HTTP upgrade 요청에는 인증(연결 티켓 또는 access_token cookie)과
       서버 CORS allowlist에 포함된 Origin header가 모두 필요하다.
 
-      인증 (APP-1546):
+      인증:
       - **`ticket` 쿼리가 있으면 티켓만 본다.** 같이 온 cookie는 읽지 않는다 — 만료된 cookie가 붙어 와도 티켓이 우선한다.
         티켓은 `POST /v1/realtime/tickets` 가 발급하는 수명 30초 JWT(aud `ws`)이고, 연결 시도마다 새로 받는다.
         만료·변조·다른 용도 티켓이나 티켓 자리의 access token은 upgrade 요청이 401로 거절된다.
@@ -137,7 +137,7 @@ channels:
       바인딩된 STOMP session과 destination의 sessionId가 다르면 error(INVALID_CLIENT_MESSAGE)로
       종료된다 — audio·stop 모두 같다.
 
-      **조각이 자기 자리를 싣는다** (APP-415·416). `chunkSeq` 는 몇 번째인가이고
+      **조각이 자기 자리를 싣는다**. `chunkSeq` 는 몇 번째인가이고
       `captureSamples` 는 언제인가다 — 번호만으로는 백그라운드로 못 잡은 20초가 안 보인다.
       번호는 12, 13 으로 멀쩡히 이어진다. 둘 중 하나라도 없거나 수가 아니면
       error(INVALID_AUDIO_FRAME)로 종료된다.
@@ -283,7 +283,7 @@ operations:
       **한 응답이 발화 끝을 담고 있으면 final이 먼저 나가고, 남은 글자가 있으면 다음 발화의
       partial이 뒤따른다.** 순서가 반대이면 그 partial은 끝나는 발화의 utteranceId를 달게 되고,
       client가 final에서 살아 있는 partial을 비우므로 다음 발화의 첫 글자가 화면에서 사라진다.
-      이 순서를 안 적어 두어 실제로 그렇게 나갔다 (APP-477).
+      이 순서를 안 적어 두어 실제로 그렇게 나갔다.
     channel:
       $ref: '#/channels/transcriptionEvents'
     messages:
@@ -508,7 +508,7 @@ components:
           overlap:
             type: boolean
             description: |
-              `true` 면 두 스트림 겹치기다(APP-728, 실험). **이 소켓을 곧바로 닫지 않는다** — reattach 직후부터 조각을 두 소켓
+              `true` 면 두 스트림 겹치기다(실험). **이 소켓을 곧바로 닫지 않는다** — reattach 직후부터 조각을 두 소켓
               모두에 보내고, 서버가 닫을 때까지 이 소켓의 partial·final 도 받는다. 이 소켓이 조각을 거절하거나 겹치기 시작 때
               못 보낸 조각이 있으면 곧바로 닫는다(서버는 받은 끝에서 자른다). 없거나 `false` 면 지금처럼 이 소켓을 버린다.
       examples:
@@ -587,7 +587,7 @@ components:
       title: 저장이 완료된 확정 전사 segment
       summary: DB 저장 성공 후 sequence 오름차순으로 전송된다.
       description: |
-        `transcriptionSessionId` 를 뺐다 (APP-414). 있는 동안 web 이 그것을 세션 경계로 삼아
+        `transcriptionSessionId` 를 뺐다. 있는 동안 web 이 그것을 세션 경계로 삼아
         타임라인을 이어 붙였는데, **브라우저는 중지한 시간도 끊긴 구간의 길이도 모른다.**
 
         `sequence` 의 범위가 세션 안 → **노트 안**으로 바뀌었고, `startedAtMs`·`endedAtMs` 의
@@ -629,7 +629,7 @@ components:
             type: string
             nullable: true
             minLength: 1
-            description: PRO-32 가 회의 뒤에 채운다. 실시간에는 항상 null 이다.
+            description: 회의 뒤 화자 분리가 채운다. 실시간에는 항상 null 이다.
             example: null
       examples:
         - name: final

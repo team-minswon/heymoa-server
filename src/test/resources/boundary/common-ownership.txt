@@ -2,7 +2,7 @@
 # 형식: <common 기준 파일 경로> <소속> <소비자>
 # 소속: shared(공용 계층) · persistence(영속) · api(api 소속) · assembly(조립 모듈 소속)
 # 소비자: 이 파일을 쓰는 곳을 쉼표로(공백 없이). 소속이 assembly 면 둘 이상의 모듈에 걸치는 구성이라 소비자를 꼭 적는다.
-# 소속은 위치가 아니라 분류다 — 로거를 선언한 클래스는 패키지를 옮기지 않으므로 이 표가 소속을 표시한다. shared 는 core 모듈에 물리적으로 있다(아웃바운드 HTTP 로깅은 APP-990 에서 옮겼다).
+# 소속은 위치가 아니라 분류다 — 로거를 선언한 클래스는 패키지를 옮기지 않으므로 이 표가 소속을 표시한다. shared 는 core 모듈에 물리적으로 있다(아웃바운드 HTTP 로깅도 옮겼다).
 # 판정: 소비자가 api 쪽(presentation/api·외부 클라이언트)뿐이면 api, 도메인 domain·application·infra 가 함께 읽으면 shared 나 persistence,
 # api 와 realtime 에 걸치면 assembly 다(realtime 소비자는 realtime 모듈의 소스가 읽는 구성).
 # AuthProperties·afterCommit·DbConstraint·TestTraffic 은 여러 소비자가 읽는 application 의 도구라 common 밖(shared)으로 옮겼다.

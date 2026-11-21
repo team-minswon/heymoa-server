@@ -581,7 +581,7 @@ class WorkspaceMemberControllerDocsTest : AbstractDocsTest() {
         .content("""{"workspaceName":"${DocsFixtures.WORKSPACE_NAME}"}""")
 
     private fun leaveFields() = fieldWithPath("workspaceName")
-        .description("확인으로 입력한 워크스페이스 이름. 지금 이름과 앞뒤 공백만 걷고 정확히 같아야 한다(PRO-69)")
+        .description("확인으로 입력한 워크스페이스 이름. 지금 이름과 앞뒤 공백만 걷고 정확히 같아야 한다")
         .docsField(JsonFieldType.STRING, maxLength = 200)
 
     private fun performRename(body: String) = mockMvc.perform(

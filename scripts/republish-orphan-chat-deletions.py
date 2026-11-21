@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""server 에서 지워졌는데 ai 체크포인트에 남은 채팅을 `CHAT_DELETED` 재발행으로 한 번 정리한다(APP-1416).
+"""server 에서 지워졌는데 ai 체크포인트에 남은 채팅을 `CHAT_DELETED` 재발행으로 한 번 정리한다.
 
     scripts/republish-orphan-chat-deletions.py count   # 남은 채팅 thread 수만 센다. 아무것도 안 쓴다(기본)
     scripts/republish-orphan-chat-deletions.py apply   # 그 chat id 마다 server 아웃박스에 CHAT_DELETED 를 쓴다
     scripts/republish-orphan-chat-deletions.py verify  # 다시 센다. 아웃박스가 다 나간 뒤 0 이어야 한다
 
-생긴 까닭: APP-1379(ai 가 CHAT_DELETED 를 소비) 전에 server 가 지운 채팅의 체크포인트가 ai 에 남았다. 지금은 대화를 지우는 길이
-하나(APP-1415)라 새로 생기지 않는다.
+생긴 까닭: ai 가 CHAT_DELETED 를 소비하기 전에 server 가 지운 채팅의 체크포인트가 ai 에 남았다. 지금은 대화를 지우는 길이
+하나라 새로 생기지 않는다.
 
 - 채팅 thread = ai `checkpoints`·`checkpoint_blobs`·`checkpoint_writes` 의 `thread_id` 중 TSID(Crockford base32 13자, I·L·O·U
   없음)인 것. ai 는 TSID 가 아닌 chatId 를 거절해 DLQ 로 보내므로 재발행 대상에서 뺀다. 회의 연결 그래프의 thread(`{noteId}:{이름}`)도

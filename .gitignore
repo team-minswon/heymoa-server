@@ -53,7 +53,7 @@ out/
 .superpowers/
 
 # 리팩터 전후 계약을 대조하려고 만드는 로컬 스냅샷(생성물 사본·빌드 로그).
-# git add -A 가 이것을 APP-414 커밋에 넣는 사고가 있었다.
+# git add -A 가 이것을 커밋에 넣는 사고가 있었다.
 .refactor-baseline/
 
 # JVM 힙 덤프. gradle 이 Metaspace 로 죽으면 수백 MB 짜리가 루트에 떨어진다

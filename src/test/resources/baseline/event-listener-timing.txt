@@ -1,4 +1,4 @@
-# 이벤트 처리 시점 기준선 (APP-969, PRO-57-I05)
+# 이벤트 처리 시점 기준선
 #
 # 읽는 시험: EventListenerTimingBaselineTest. 소스(RepoLayout)에서 읽은 값과 줄 단위로 맞댄다.
 # 키는 클래스와 이벤트의 단순 이름이라 패키지·경로가 바뀌어도(모듈 이동) 같은 줄이 나와야 한다.
@@ -73,11 +73,11 @@ afterCommit | CreateWorkspaceInvitationService#expireStalePending | tx=UNDECLARE
 afterCommit | RegisterFeedbackAnswerService#invoke | tx=ANNOT
 afterCommit | InvitationPendingHandler#require | tx=UNDECLARED(헬퍼 계약 - 호출 서비스의 트랜잭션 안이면 커밋 뒤 안 롤백이면 안 돔, 지표라 되돌릴 것이 없음)
 afterCommit | ResolveOAuthUserHandler#resolve | tx=ANNOT
-# 로그인 성공 로그만 커밋 뒤로 옮깁니다. 리스너 순서에 영향이 없고 단순 로그이므로 재시도하지 않습니다(APP-1351).
+# 로그인 성공 로그만 커밋 뒤로 옮깁니다. 리스너 순서에 영향이 없고 단순 로그이므로 재시도하지 않습니다.
 afterCommit | IssueSessionHandler#issue | tx=ANNOT
 afterCommit | ProductEvents#record | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(분석 사건이라 되돌릴 것이 없음))
 afterCommit | CreateAgentChatService#invoke | tx=ANNOT
-# 대화 삭제(APP-1409) — 삭제 로그와 도는 턴의 취소 키. 롤백되면 안 돈다.
+# 대화 삭제 — 삭제 로그와 도는 턴의 취소 키. 롤백되면 안 돈다.
 afterCommit | DeleteAgentChatService#invoke | tx=ANNOT
 afterCommit | RenameAgentChatService#invoke | tx=ANNOT
 afterCommit | AgentChatDeletionHandler#delete | tx=ANNOT
@@ -90,33 +90,33 @@ afterCommit | MeetingAnalysisLifecycleLog#rejected | tx=UNDECLARED(헬퍼 계약
 afterCommit | MeetingReviewLifecycleLog#saved | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | MeetingReviewLifecycleLog#enriched | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | ReceiveMeetingAnalysisCallbackService#invoke | tx=ANNOT
-afterCommit | RecordExpiredAnalysisRequestsHandler#record | tx=UNDECLARED(노트마다 트랜잭션을 나눔(APP-1397) - 호출자가 트랜잭션을 열었으면 그 커밋 뒤, 아니면 노트마다 커밋된 뒤 즉시. 지표라 되돌릴 것이 없음)
+afterCommit | RecordExpiredAnalysisRequestsHandler#record | tx=UNDECLARED(노트마다 트랜잭션을 나눔 - 호출자가 트랜잭션을 열었으면 그 커밋 뒤, 아니면 노트마다 커밋된 뒤 즉시. 지표라 되돌릴 것이 없음)
 afterCommit | SettleAgentChatTurnHandler#appendAfterCommit | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | SettleAgentChatTurnHandler#settle | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | ToolApprovals#resolve | tx=ANNOT
-afterCommit | UserEventHints#publishAfterCommit | tx=UNDECLARED(헬퍼 계약 - 원천 서비스의 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(힌트는 큐에 넣기만 하고 유실을 허용한다, APP-1343))
+afterCommit | UserEventHints#publishAfterCommit | tx=UNDECLARED(헬퍼 계약 - 원천 서비스의 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(힌트는 큐에 넣기만 하고 유실을 허용한다))
 afterCommit | TranscriptionMetrics#reattachAbandoned | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionInterrupted | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | TranscriptionMetrics#sessionSealed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
-# 화자 분리 SLI 카운터(APP-1538)는 커밋된 집음·종결·수신만 셉니다. 롤백되면 같은 사건이 다시 일어나 그때 셉니다.
+# 화자 분리 SLI 카운터는 커밋된 집음·종결·수신만 셉니다. 롤백되면 같은 사건이 다시 일어나 그때 셉니다.
 afterCommit | DiarizationMetrics#claimed | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | DiarizationMetrics#concluded | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | DiarizationMetrics#resultReceived | tx=UNDECLARED(헬퍼 계약 - 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 트랜잭션 밖이면 즉시 실행(지표·로그라 되돌릴 것이 없음))
 afterCommit | StartTranscriptionSessionService#start | tx=UNDECLARED(TransactionTemplate 안 - 커밋 뒤 롤백이면 안 돔, 운영 알림 로그라 되돌릴 것이 없고 실패는 삼킴)
-afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
+afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | AutoEndPausedMeetingService#endOne | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
 afterCommit | ChangeMarketingConsentService#invoke | tx=ANNOT
 afterCommit | ChangeNotificationMutesService#invoke | tx=ANNOT
 afterCommit | ChangeNotificationPreferenceService#invoke | tx=ANNOT
 afterCommit | MarkAllNotificationsReadService#invoke | tx=ANNOT
-afterCommit | NotificationDispatcher#on | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | PausedMeetingFollowupHandler#autoEndSkipped | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | PausedMeetingFollowupHandler#close | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | PausedMeetingFollowupHandler#skipped | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | QueuePausedMeetingMailsService#queue | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
+afterCommit | NotificationDispatcher#on | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | PausedMeetingFollowupHandler#autoEndSkipped | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | PausedMeetingFollowupHandler#close | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | PausedMeetingFollowupHandler#skipped | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | QueuePausedMeetingMailsService#queue | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
 afterCommit | ResetNotificationSettingsService#invoke | tx=ANNOT
-afterCommit | SendPausedMeetingMailService#defer | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
-afterCommit | SendPausedMeetingMailService#hold | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음 - APP-1359)
+afterCommit | SendPausedMeetingMailService#defer | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
+afterCommit | SendPausedMeetingMailService#hold | tx=UNDECLARED(헬퍼 계약 - 부르는 쪽(TransactionTemplate·@Transactional 서비스) 트랜잭션 안이면 커밋 뒤 롤백이면 안 돔, 지표·로그라 되돌릴 것이 없음)
 afterCommit | SendPausedMeetingMailService#invoke | tx=ANNOT
 async-enable | OutboxKickExecutorConfig
 publish | AppendRelationEventsService#publish | RelationChangedEvent | tx=UNDECLARED(private 이고 호출자 invoke 가 @Transactional. 발행 쪽 트랜잭션 안에서 SYNC 리스너가 돈다)
@@ -125,9 +125,9 @@ publish | ApproveMeetingReviewHandler#invoke | MeetingReviewConfirmedEvent | tx=
 publish | CaptureMeetingAnalysisRequestHandler#capture | MeetingAnalysisRequestCapturedEvent | tx=UNDECLARED(private 이고 호출자 invoke·automatic·retryable 이 @Transactional(REQUIRES_NEW))
 publish | CreateDiarizationJobOnMeetingEnd#createIfAudioRetained | DiarizationJobCreatedEvent | tx=UNDECLARED(SYNC 리스너가 부르는 연쇄 발행이라 종료·봉인 이벤트를 낸 트랜잭션 안. 받는 쪽은 커밋 뒤 조립 깨움)
 publish | CreateWorkspaceInvitationService#notifyInvitee | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 초대 생성과 같은 트랜잭션에서 행을 넣는다)
-publish | ApplyChargeResultHandler#notifyDeclined | NotificationRequested | tx=UNDECLARED(private 이고 호출자 apply 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 거절 반영과 같은 트랜잭션에서 행을 넣는다 - APP-1623)
-publish | RenewSubscriptionHandler#notifyEndedUnpaid | NotificationRequested | tx=UNDECLARED(private 이고 호출자 renew 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 미납 종료와 같은 트랜잭션에서 행을 넣는다 - APP-1560·APP-1623)
-publish | HaltBillingOnResponsibleLeft#notifyBillingStopped | NotificationRequested | tx=UNDECLARED(private 이고 멤버십 변경 TX 안의 동기 리스너 halt 에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 청구 중단과 같은 트랜잭션에서 행을 넣는다 - APP-1588)
+publish | ApplyChargeResultHandler#notifyDeclined | NotificationRequested | tx=UNDECLARED(private 이고 호출자 apply 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 거절 반영과 같은 트랜잭션에서 행을 넣는다)
+publish | RenewSubscriptionHandler#notifyEndedUnpaid | NotificationRequested | tx=UNDECLARED(private 이고 호출자 renew 가 TransactionTemplate 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 미납 종료와 같은 트랜잭션에서 행을 넣는다)
+publish | HaltBillingOnResponsibleLeft#notifyBillingStopped | NotificationRequested | tx=UNDECLARED(private 이고 멤버십 변경 TX 안의 동기 리스너 halt 에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 청구 중단과 같은 트랜잭션에서 행을 넣는다)
 publish | RegisterFeedbackAnswerService#notify | NotificationRequested | tx=UNDECLARED(private 이고 @Transactional invoke 안에서만 부른다. 받는 쪽은 NotificationDispatcher 동기 리스너라 답변 등록과 같은 트랜잭션에서 행을 넣는다)
 publish | CreateWorkspaceService#invoke | WorkspaceCreatedEvent | tx=ANNOT
 publish | ConcludeDiarizationJobHandler#complete | DiarizationCompletedEvent | tx=ANNOT
@@ -158,7 +158,7 @@ sync-register | AfterCommit#afterCommit
 sync-register | AfterCommit#afterCompletion
 
 # 리스너가 둘 이상인 이벤트의 실행 순서와 영향 판단
-order | ContextClosedEvent | AgentChatStreamPump[SYNC]@Order(2147483646), EventStreamRegistry[SYNC]@Order(2147483646), TranscriptionDrainScheduler[SYNC]@Order(2147483647) | @Order 로 고정 | 영향 있음 - 드레인은 최대 25초 막고 채팅 펌프·이벤트 스트림 레지스트리는 닫기 창을 기록만 하므로 둘이 먼저여야 열린 SSE 가 드레인 동안 닫기 예약을 받는다. 펌프와 레지스트리 사이 순서는 서로의 상태를 읽지 않아 상관없다(APP-1331). 펌프 LOWEST_PRECEDENCE-1, 드레인 LOWEST_PRECEDENCE 로 고정했고 ShutdownListenerOrderTest 가 지킨다(APP-966)
+order | ContextClosedEvent | AgentChatStreamPump[SYNC]@Order(2147483646), EventStreamRegistry[SYNC]@Order(2147483646), TranscriptionDrainScheduler[SYNC]@Order(2147483647) | @Order 로 고정 | 영향 있음 - 드레인은 최대 25초 막고 채팅 펌프·이벤트 스트림 레지스트리는 닫기 창을 기록만 하므로 둘이 먼저여야 열린 SSE 가 드레인 동안 닫기 예약을 받는다. 펌프와 레지스트리 사이 순서는 서로의 상태를 읽지 않아 상관없다. 펌프 LOWEST_PRECEDENCE-1, 드레인 LOWEST_PRECEDENCE 로 고정했고 ShutdownListenerOrderTest 가 지킨다
 order | LoadBalancerDrainingEvent | AgentChatStreamPump[SYNC], EventStreamRegistry[SYNC], NoteTopicSubscriptionInterceptor[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 펌프·이벤트 스트림 레지스트리는 닫기 창 값을 적고 인터셉터는 구독 소켓 닫기를 예약할 뿐 서로의 상태를 읽지 않는다
 order | SessionDisconnectEvent | NoteTopicSubscriptionInterceptor[SYNC], TranscriptionStompController[SYNC] | 빈 등록 순서에 기댐 | 영향 없음 - 노트 구독 목록 정리와 전사 부착 해제는 서로 다른 상태를 지운다
 order | NoteMeetingEndedEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 화자 분리 잡 생성(같은 트랜잭션)이 단계로 항상 먼저다. 커밋 뒤 셋(이벤트 스트림 힌트, 노트 토픽 발행, 분석 요청 전달)은 서로의 상태를 읽지 않는다. 발행 지점이 템플릿 트랜잭션 안이라 fallback 은 타지 않는다
@@ -166,26 +166,26 @@ order | MeetingAnalysisChangedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLB
 order | NoteAudioSealedAfterMeetingEndEvent | CreateDiarizationJobOnMeetingEnd[SYNC] > NoteChangedHintListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 잡 생성은 같은 트랜잭션이고 분석 요청은 커밋 뒤라 잡 행이 보인다. 커밋 뒤 이벤트 스트림 힌트는 큐에 넣기만 하고 분석 요청 전달의 상태를 읽지 않는다
 order | RelationChangedEvent | ApplyLateMeetingRelationsHandler[SYNC] > NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 단계로 고정 | 영향 없음 - 승인 지식 반영(같은 트랜잭션)이 먼저고 화면 알림은 커밋 뒤다. 발행 지점이 @Transactional 이라 fallback 은 타지 않는다
 order | TranscriptAnalysisRunCompletedEvent | RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT], TranscriptAnalysisPublishScheduler[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 분석 요청 전달과 발행 kick 은 서로 다른 일이고 둘 다 커밋 뒤 배경 작업이다. 발행 kick 은 tick 이 줍는다
-order | WorkspaceMembershipEndedEvent | DeleteAgentChatsOnMembershipEnded[SYNC], HaltBillingOnResponsibleLeft[SYNC], RevokeAgentDelegationsOnMembershipEnded[SYNC], RevokeToolConnectionsOnMembershipEnded[SYNC] > MembershipEndedHintListener[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 대화·결제 청구 중단(PRO-75)·위임·도구 연동은 서로 다른 테이블이고 같은 트랜잭션·워크스페이스 락 안이다. 한쪽이 실패하면 전체가 롤백된다. 멤버십 힌트(APP-1343)는 단계로 늘 커밋 뒤라 락을 쥔 동안 Valkey 를 기다리지 않고 롤백된 이탈은 내지 않는다
-order | DiarizationCompletedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
-order | NoteMeetingStartedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
-order | NoteMeetingStateEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
-order | NoteRecordingStartedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
-order | NoteRecordingStoppedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다(APP-1331)
+order | WorkspaceMembershipEndedEvent | DeleteAgentChatsOnMembershipEnded[SYNC], HaltBillingOnResponsibleLeft[SYNC], RevokeAgentDelegationsOnMembershipEnded[SYNC], RevokeToolConnectionsOnMembershipEnded[SYNC] > MembershipEndedHintListener[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 대화·결제 청구 중단·위임·도구 연동은 서로 다른 테이블이고 같은 트랜잭션·워크스페이스 락 안이다. 한쪽이 실패하면 전체가 롤백된다. 멤버십 힌트는 단계로 늘 커밋 뒤라 락을 쥔 동안 Valkey 를 기다리지 않고 롤백된 이탈은 내지 않는다
+order | DiarizationCompletedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], RequestMeetingAnalysisOnMeetingSettled[AFTER_COMMIT] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다
+order | NoteMeetingStartedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다
+order | NoteMeetingStateEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다
+order | NoteRecordingStartedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다
+order | NoteRecordingStoppedEvent | NoteChangedHintListener[AFTER_COMMIT+FALLBACK], NoteTopicEventListener[AFTER_COMMIT+FALLBACK] | 빈 등록 순서에 기댐 | 영향 없음 - 이벤트 스트림 힌트(NoteChangedHintListener)는 큐에 넣기만 하고 다른 리스너의 상태를 읽지 않는다
 
 
 # 커밋 뒤·비동기 리스너의 재시도 경로
 retry | DiarizationAssemblyKick | DiarizationJobCreatedEvent | SCHEDULED:DiarizationScheduler#wakeAssembly
-retry | MembershipEndedHintListener | WorkspaceMembershipEndedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 연결의 30~60초 권한 재확인이 정본이다(APP-1343)
-retry | NoteChangedHintListener | DiarizationCompletedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
-retry | NoteChangedHintListener | DiarizationFailedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
-retry | NoteChangedHintListener | MeetingAnalysisChangedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
-retry | NoteChangedHintListener | MeetingReviewConfirmedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
-retry | NoteChangedHintListener | NoteAudioSealedAfterMeetingEndEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
-retry | NoteChangedHintListener | NoteMeetingStateEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다(APP-1331)
+retry | MembershipEndedHintListener | WorkspaceMembershipEndedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 연결의 30~60초 권한 재확인이 정본이다
+retry | NoteChangedHintListener | DiarizationCompletedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
+retry | NoteChangedHintListener | DiarizationFailedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
+retry | NoteChangedHintListener | MeetingAnalysisChangedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
+retry | NoteChangedHintListener | MeetingReviewConfirmedEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
+retry | NoteChangedHintListener | NoteAudioSealedAfterMeetingEndEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
+retry | NoteChangedHintListener | NoteMeetingStateEvent | NONE:재시도하지 않는다. 힌트는 유실을 허용한다 — 재연결 때의 전체 다시 읽기와 안전망 폴링이 메운다
 retry | NoteTopicEventListener | NoteTopicEvent | NONE:재시도하지 않는다. 실패는 WARN 으로 남기고 버린다(runCatching)
 retry | OutboxCommitKick | OutboxEventSaved | SCHEDULED:OutboxPublishScheduler#publish
-retry | RequestAnalysisReadyNotificationOnReviewable | MeetingAnalysisChangedEvent | NONE:재시도하지 않는다. 실패는 WARN 으로 남기고 버린다(알림 하나를 잃는 것을 허용하고 소급 스위퍼를 두지 않는다, PRO-67 I22)
+retry | RequestAnalysisReadyNotificationOnReviewable | MeetingAnalysisChangedEvent | NONE:재시도하지 않는다. 실패는 WARN 으로 남기고 버린다(알림 하나를 잃는 것을 허용하고 소급 스위퍼를 두지 않는다)
 retry | RequestMeetingAnalysisOnMeetingSettled | DiarizationCompletedEvent | MANUAL:RequestMeetingAnalysisService
 retry | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRelationsFailedEvent | MANUAL:RequestMeetingAnalysisService
 retry | RequestMeetingAnalysisOnMeetingSettled | MeetingAnalysisRequestCapturedEvent | MANUAL:RequestMeetingAnalysisService

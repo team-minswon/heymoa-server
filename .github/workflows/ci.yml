@@ -1,6 +1,6 @@
 name: CI
 
-# 2026-08-01에 사용량 한도로 껐다가 2026-09-01에 되살렸습니다 (APP-532). 2026-09-27 에 다시
+# 2026-08-01에 사용량 한도로 껐다가 2026-09-01에 되살렸습니다. 2026-09-27 에 다시
 # 월 무료 2,000분을 넘겨(9월 2,394분, 대부분 이 저장소) 러너 스위치를 달았습니다 — `build` 잡 주석.
 #
 # **push에도 겁니다.** PR로 안 들어오는 커밋이 있고, PR이 초록이어도 머지 뒤 dev가
@@ -12,11 +12,11 @@ name: CI
 # `needs:`가 한 워크플로 안에서만 걸려 둘이 서로를 모른 채 동시에 출발했고, **테스트가
 # 빨간불인 커밋의 이미지도 ECR에 올라갔습니다.** 그러면 태그 목록이 「되돌릴 수 있는
 # 지점의 목록」이 아니게 됩니다. 지금은 배포가 손이라 사람이 한 번 거르지만, Fargate에
-# 붙으면(APP-534) 그 사람이 사라집니다. 그래서 cd.yml을 이 파일의 두 번째 잡으로 접었습니다.
+# 붙으면 그 사람이 사라집니다. 그래서 cd.yml을 이 파일의 두 번째 잡으로 접었습니다.
 on:
+  # 문서만 바뀐 커밋은 PR·push 모두 돌지 않습니다. 그 커밋에는 이미지가 없으므로 배포·되돌리기는
+  # 내용이 같은 직전 코드 커밋의 SHA 로 합니다.
   pull_request:
-    # PR 만 거릅니다. push 는 커밋마다 이미지가 하나씩 있어야 그 SHA 로 배포·되돌리기가 되므로
-    # 문서만 바뀐 커밋도 굽습니다.
     paths-ignore:
       - "**/*.md"
       - "docs/**"
@@ -24,6 +24,9 @@ on:
     branches:
       - dev
       - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   workflow_dispatch:
 
 # 잡마다 따로 줍니다. `build`는 OIDC가 필요 없고 `image`는 커버리지 코멘트가 필요 없는데,
@@ -75,17 +78,17 @@ jobs:
             exit 1
           fi
 
-      # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다(APP-718). 느려서 꺼 둡니다 — 빨간 테스트인
+      # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다. 느려서 꺼 둡니다 — 빨간 테스트인
       # 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
       # 되살리기: `gh variable set CI_TESTS -b true -R team-minswon/heymoa-server`
-      # 포맷 검사와 빌드를 한 번의 Gradle 호출로 묶습니다(APP-1053). 호출마다 6개 프로젝트를 다시 구성하는 비용이
+      # 포맷 검사와 빌드를 한 번의 Gradle 호출로 묶습니다. 호출마다 6개 프로젝트를 다시 구성하는 비용이
       # 있고, 모듈별 spotless 가 컴파일과 병렬로 돕니다. 포맷이 틀리면 빌드도 실패합니다.
       - name: Check formatting and build
         run: ./gradlew --parallel spotlessCheck ${{ vars.CI_TESTS == 'true' && 'build' || 'bootJar' }}
 
-      # 이미지 잡이 도커 안에서 다시 컴파일하지 않고 이것을 굽습니다(APP-745). `build` 도 `bootJar` 를
+      # 이미지 잡이 도커 안에서 다시 컴파일하지 않고 이것을 굽습니다. `build` 도 `bootJar` 를
       # 거치므로 CI_TESTS 와 상관없이 있습니다. `-plain` 은 실행 jar 가 아닙니다.
-      # 🔴 아티팩트가 아니라 Actions 캐시로 넘깁니다(APP-1052). 아티팩트는 조직 월 저장공간 0.5GB(GB·시간)를
+      # 🔴 아티팩트가 아니라 Actions 캐시로 넘깁니다. 아티팩트는 조직 월 저장공간 0.5GB(GB·시간)를
       # 쓰는데 jar 110MB 가 판마다 쌓여 10월에 포함분의 2배를 넘겼고, 넘으면 이 업로드가 죽어 이미지가 안 나갑니다.
       # 캐시는 저장소당 10GB 별도 한도이고 오래된 것부터 밀립니다. 키가 커밋 SHA 라 덮어쓸 일이 없습니다.
       - name: Save boot jar
@@ -110,7 +113,7 @@ jobs:
         continue-on-error: true # 관측용입니다. 게이트는 spotlessCheck·build뿐입니다
         run: ./gradlew koverXmlReport
 
-      # 하한을 걸지 않습니다 — 숫자로 막으면 단언 없는 테스트로 숫자를 올리게 됩니다(APP-308).
+      # 하한을 걸지 않습니다 — 숫자로 막으면 단언 없는 테스트로 숫자를 올리게 됩니다.
       # 릴리스된 v1.8.0까지 `coverage-counter-type`이 없어(README는 미출시 main 기준) 숫자는 instruction 고정입니다.
       # 그래서 제목에 단위를 적습니다. BRANCH는 안 나오므로 넣지 않았습니다.
       - name: Comment coverage on PR
@@ -128,7 +131,7 @@ jobs:
           min-coverage-changed-files: 0
 
   # dev·main에 들어온 것을 이미지로 굽고 ECR에 올립니다. **배포는 아직 손입니다** —
-  # 이 잡이 하는 일은 「되돌릴 수 있는 이미지를 남기는 것」까지입니다 (APP-532).
+  # 이 잡이 하는 일은 「되돌릴 수 있는 이미지를 남기는 것」까지입니다.
   image:
     name: Build and push image
     # 🔴 **이 두 줄이 파일을 합친 이유입니다.**
@@ -218,7 +221,7 @@ jobs:
       - name: Build and push
         if: steps.exists.outputs.found == 'false'
         uses: docker/build-push-action@v6
-        # 판마다 `*.dockerbuild` 빌드 기록 아티팩트(보관 90일)가 쌓여 Actions 저장공간 0.5GB 를 갉는다(APP-1051).
+        # 판마다 `*.dockerbuild` 빌드 기록 아티팩트(보관 90일)가 쌓여 Actions 저장공간 0.5GB 를 갉는다.
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:

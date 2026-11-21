@@ -41,7 +41,7 @@ class RealtimeTicketControllerDocsTest : AbstractDocsTest() {
                         .tag("Realtime")
                         .summary("실시간 소켓 연결 티켓 발급")
                         .description(
-                            "`/ws/transcriptions` 에 붙기 직전에 받아 `?ticket=` 쿼리로 붙인다(APP-1546). 수명 30초, " +
+                            "`/ws/transcriptions` 에 붙기 직전에 받아 `?ticket=` 쿼리로 붙인다. 수명 30초, " +
                                 "저장하지 않는다. 쿠키가 없거나 만료면 401 이라 기존 갱신 경로를 탄다.",
                         )
                         .responseSchema(Schema("RealtimeTicketResponse")),
