@@ -5,6 +5,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Issue
+import com.heymoa.support.concurrent.onNewThread
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -36,7 +37,7 @@ class ExpireBillingSetupsHandlerIT(
         val issuingTeam = scenario.team()
         val issuing = scenario.create(issuingTeam)
         pg.nextIssue(Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(issuingTeam, issuing.setupId) }
+        val submitted = onNewThread { scenario.submit(issuingTeam, issuing.setupId) }
         pg.awaitHeld()
 
         assertThat(expireBillingSetupsHandler.expire(Instant.now() + Duration.ofMinutes(1))).isEqualTo(0)
@@ -54,7 +55,7 @@ class ExpireBillingSetupsHandlerIT(
         val team = scenario.team()
         val issuing = scenario.create(team)
         pg.nextIssue(Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, issuing.setupId) }
+        val submitted = onNewThread { scenario.submit(team, issuing.setupId) }
         pg.awaitHeld()
 
         recoverBillingTickService(Instant.now() + Duration.ofMinutes(3))

@@ -29,6 +29,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.BillingFixtures
 import com.heymoa.support.log.LogCapture
 import com.heymoa.workspace.application.DeleteWorkspaceService
@@ -250,8 +251,8 @@ class RunBillingRenewalTickServiceIT(
 
         val racing = transactionTemplate.execute {
             jdbcTemplate.queryForList("SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE", root.id)
-            val first = CompletableFuture.supplyAsync { runBillingRenewalTickService(end) }
-            val second = CompletableFuture.supplyAsync { runBillingRenewalTickService(end) }
+            val first = onNewThread { runBillingRenewalTickService(end) }
+            val second = onNewThread { runBillingRenewalTickService(end) }
             awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
             first to second
         }
@@ -766,10 +767,10 @@ class RunBillingRenewalTickServiceIT(
         val racing = transactionTemplate.execute {
             jdbcTemplate.queryForList("SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE", subscriptionId)
             val tasks = listOf(
-                CompletableFuture.supplyAsync { runCatching { runBillingTickService(end + TICK) } },
-                CompletableFuture.supplyAsync { runCatching { cancelBillingSubscriptionService(change("cancel")) } },
-                CompletableFuture.supplyAsync { runCatching { resumeBillingSubscriptionService(change("resume")) } },
-                CompletableFuture.supplyAsync {
+                onNewThread { runCatching { runBillingTickService(end + TICK) } },
+                onNewThread { runCatching { cancelBillingSubscriptionService(change("cancel")) } },
+                onNewThread { runCatching { resumeBillingSubscriptionService(change("resume")) } },
+                onNewThread {
                     runCatching { scenario.create(team, purpose = SetupPurpose.REPLACE) }
                 },
             )
@@ -1155,7 +1156,7 @@ class RunBillingRenewalTickServiceIT(
         val newPayer = team.adminIds.last()
         val setupId = scenario.create(team, newPayer, purpose = SetupPurpose.REPLACE).setupId
         pg.nextIssue(ScriptedBillingProvider.Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, setupId, newPayer) }
+        val submitted = onNewThread { scenario.submit(team, setupId, newPayer) }
         pg.awaitHeld()
 
         pg.nextCharge(ScriptedBillingProvider.Charge.UNKNOWN_THEN_DECLINED)

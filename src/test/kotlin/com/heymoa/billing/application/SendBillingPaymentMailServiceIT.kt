@@ -24,6 +24,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedBillingProvider.Effect
 import com.heymoa.support.billing.ScriptedTransactionSource
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.outbox.OutboxDrain
 import com.heymoa.user.application.UserRepository
@@ -163,7 +164,7 @@ class SendBillingPaymentMailServiceIT(
         val team = scenario.team(admins = 2)
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now()) }
+        val tick = onNewThread { runBillingTickService(Instant.now()) }
         pg.awaitHeld()
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
         pg.release()

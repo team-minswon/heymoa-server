@@ -22,6 +22,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedTransactionSource
 import com.heymoa.support.concurrent.commitBehind
+import com.heymoa.support.concurrent.onNewThread
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -342,7 +343,7 @@ class ApplyRemoteTransactionsHandlerIT(
             blocked = { collectionTick(at) },
             beforeCommit = {
                 second =
-                    CompletableFuture.supplyAsync {
+                    onNewThread {
                         collectionTick(at + Duration.ofMinutes(10))
                     }.get(10, TimeUnit.SECONDS)
             },
@@ -373,7 +374,7 @@ class ApplyRemoteTransactionsHandlerIT(
             }
         }
 
-        val old = CompletableFuture.supplyAsync { collectionTick(at) }
+        val old = onNewThread { collectionTick(at) }
         check(oldHeld.await(10, TimeUnit.SECONDS))
         collectionTick(at + Duration.ofMinutes(10))
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.PENDING_APPLY, null, 3))

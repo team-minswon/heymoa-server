@@ -2,6 +2,7 @@ package com.heymoa.analysis.application
 
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.Fixtures
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
@@ -23,7 +24,7 @@ class CreateMeetingReviewHandlerIT(
         val barrier = CyclicBarrier(2)
 
         val created = (1..2).map {
-            CompletableFuture.supplyAsync {
+            onNewThread {
                 barrier.await()
                 TransactionTemplate(transactions).execute { create.ensure(f.noteId).id }
             }

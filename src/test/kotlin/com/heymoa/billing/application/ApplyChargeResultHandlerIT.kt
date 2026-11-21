@@ -18,6 +18,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedTransactionSource
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.log.LogCapture
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -66,7 +67,7 @@ class ApplyChargeResultHandlerIT(
         val team = scenario.team()
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val worker = CompletableFuture.supplyAsync { runBillingTickService() }
+        val worker = onNewThread { runBillingTickService() }
         pg.awaitHeld()
         val attempt = onlyAttempt()
         assertThat(attempt.status).isEqualTo(AttemptStatus.PROCESSING)
@@ -77,7 +78,7 @@ class ApplyChargeResultHandlerIT(
                 "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
                 attempt.subscriptionId,
             )
-            val unknown = CompletableFuture.runAsync {
+            val unknown = onNewThread {
                 applyChargeResultHandler.apply(
                     requireNotNull(attempt.id),
                     attempt.claimGeneration,
@@ -130,7 +131,7 @@ class ApplyChargeResultHandlerIT(
                         subscriptionId,
                     )
                     val both = List(2) {
-                        CompletableFuture.runAsync {
+                        onNewThread {
                             applyChargeResultHandler.apply(
                                 requireNotNull(attempt.id),
                                 attempt.claimGeneration,
@@ -311,7 +312,7 @@ class ApplyChargeResultHandlerIT(
         val end = requireNotNull(rootOf(team).currentPeriod).end
         runBillingRenewalTickService(end)
         pg.nextCharge(Charge.HOLD)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(end + Duration.ofSeconds(1)) }
+        val tick = onNewThread { runBillingTickService(end + Duration.ofSeconds(1)) }
         pg.awaitHeld()
         jdbcTemplate.update(
             "UPDATE billing_subscriptions SET current_period_end = current_period_end + interval '1 day' WHERE id = ?",
@@ -339,7 +340,7 @@ class ApplyChargeResultHandlerIT(
         val team = scenario.team()
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService() }
+        val tick = onNewThread { runBillingTickService() }
         pg.awaitHeld()
         jdbcTemplate.update(
             "UPDATE billing_subscriptions SET status = 'ACTIVE', plan_code = 'PRO' WHERE workspace_id = ?",

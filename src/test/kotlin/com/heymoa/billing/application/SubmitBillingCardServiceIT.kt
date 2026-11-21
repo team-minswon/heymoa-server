@@ -23,6 +23,7 @@ import com.heymoa.support.billing.RecordedProductEvents
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.billing.ScriptedBillingProvider.Issue
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.BillingFixtures
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
@@ -125,7 +126,7 @@ class SubmitBillingCardServiceIT(
         val created = scenario.create(team)
         pg.nextIssue(Issue.HOLD)
 
-        val first = CompletableFuture.supplyAsync { scenario.submit(team, created.setupId) }
+        val first = onNewThread { scenario.submit(team, created.setupId) }
         pg.awaitHeld()
         val second = scenario.submit(team, created.setupId)
         pg.release()
@@ -256,7 +257,7 @@ class SubmitBillingCardServiceIT(
         val team = scenario.team()
         val held = scenario.create(team)
         pg.nextIssue(Issue.HOLD)
-        val first = CompletableFuture.supplyAsync { scenario.submit(team, held.setupId) }
+        val first = onNewThread { scenario.submit(team, held.setupId) }
         pg.awaitHeld()
         repeat(5) { assertThat(scenario.submit(team, held.setupId).setupStatus).isEqualTo(SetupStatus.ISSUING) }
         pg.release()
@@ -334,7 +335,7 @@ class SubmitBillingCardServiceIT(
         val end = requireNotNull(root.currentPeriod).end
         val created = scenario.create(team, team.adminIds[1], purpose = SetupPurpose.REPLACE)
         pg.nextIssue(Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, created.setupId, team.adminIds[1]) }
+        val submitted = onNewThread { scenario.submit(team, created.setupId, team.adminIds[1]) }
         pg.awaitHeld()
         runBillingRenewalTickService(end)
         val renewal = requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(root.id)))
@@ -391,7 +392,7 @@ class SubmitBillingCardServiceIT(
         )
         val created = scenario.create(team, purpose = SetupPurpose.REPLACE)
         pg.nextIssue(Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, created.setupId) }
+        val submitted = onNewThread { scenario.submit(team, created.setupId) }
         pg.awaitHeld()
         runBillingRenewalTickService(end)
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)
@@ -409,7 +410,7 @@ class SubmitBillingCardServiceIT(
         val team = scenario.team()
         val created = scenario.create(team)
         pg.nextIssue(Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, created.setupId) }
+        val submitted = onNewThread { scenario.submit(team, created.setupId) }
         pg.awaitHeld()
         deleteWorkspaceService(team.adminId, team.workspaceId, team.name)
         pg.release()
