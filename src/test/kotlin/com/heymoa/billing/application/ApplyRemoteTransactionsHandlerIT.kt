@@ -31,6 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -163,6 +164,53 @@ class ApplyRemoteTransactionsHandlerIT(
         assertThat(requireNotNull(refunds.findEffectSlotByAttemptId(requireNotNull(attempt.id))).origin)
             .isEqualTo(RefundOrigin.COMPENSATION)
         assertThat(row("t1")).isEqualTo(Row(RemoteTransactionStatus.APPLIED, RemoteApplyCode.EFFECT_APPLIED, 1))
+    }
+
+    @Test
+    fun `PG 에서 직접 전액 취소한 결과 불명 갱신을 대사가 승인 행과 취소 행으로 확정하면 구독을 연장하지 않고 보상 환불로 닫고 새 주문번호로 다시 청구한다`() {
+        val team = scenario.team()
+        val first = purchase(team)
+        val before = rootOf(team)
+        val end = requireNotNull(before.currentPeriod).end
+        pg.clock = Clock.fixed(end + Duration.ofSeconds(1), ZoneOffset.UTC)
+        pg.nextCharge(Charge.LOSE_RESPONSE)
+        runBillingRenewalTickService(end)
+        runBillingTickService(end + Duration.ofSeconds(1))
+        val renewal = attempts.findAllByCycleId(
+            requireNotNull(cycles.findOpenBySubscriptionId(requireNotNull(before.id))?.id),
+        )
+            .single()
+        assertThat(renewal.status).isEqualTo(AttemptStatus.UNKNOWN)
+        val approved = pg.approvals.entries.single { it.key.orderId == renewal.orderId }.value
+        val cancel = externalCancel(renewal, "tx-ext-renewal")
+        source.add("t1", recent(), "DONE", renewal.amountKrw, approved.paymentKey, renewal.orderId)
+        source.add(
+            cancel,
+            recent() + Duration.ofMinutes(1),
+            "CANCELED",
+            renewal.amountKrw,
+            approved.paymentKey,
+            renewal.orderId,
+        )
+
+        collect()
+        collectionTick(Instant.now() + Duration.ofHours(1))
+
+        val closed = attemptOf(renewal)
+        assertThat(closed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(closed.errorCode).isEqualTo(ApplyChargeResultHandler.NET_CANCELED)
+        assertThat(requireNotNull(refunds.findLatestByAttemptId(requireNotNull(renewal.id))).reasonCode)
+            .isEqualTo("CANCELED_AT_PG")
+        assertThat(requireNotNull(cycles.findById(renewal.cycleId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(rootOf(team).currentPeriod).isEqualTo(before.currentPeriod)
+        assertThat(rootOf(team).currentPaidCycleId).isEqualTo(first.cycleId)
+        assertThat(grants.findBySourcePaymentAttemptId(requireNotNull(renewal.id))).isNull()
+        assertThat(attempts.findAllByCycleId(renewal.cycleId).single { it.id != renewal.id }.status)
+            .isEqualTo(AttemptStatus.PENDING)
+        assertThat(closed.requiresManualReview).isFalse()
+        assertThat(count("billing_refunds WHERE payment_attempt_id = '${renewal.id}'")).isEqualTo(1)
+        assertThat(row("t1").status).isEqualTo(RemoteTransactionStatus.APPLIED)
+        assertThat(row(cancel).status).isEqualTo(RemoteTransactionStatus.APPLIED)
     }
 
     @Test

@@ -26,6 +26,7 @@ import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
+import com.heymoa.support.billing.ScriptedBillingProvider.CancelEffect
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
 import com.heymoa.support.fixture.BillingFixtures
@@ -920,6 +921,30 @@ class RunBillingRenewalTickServiceIT(
         assertThat(requireNotNull(cycles.findById(closed.cycleId)).status).isEqualTo(CycleStatus.OPEN)
         assertThat(rechargeOf(lost).status).isEqualTo(AttemptStatus.PENDING)
         assertThat(rootOf(lost).currentPeriod).isEqualTo(lost.waiting.root.currentPeriod)
+    }
+
+    @Test
+    fun `결과 불명 갱신을 PG 에서 직접 전액 취소하면 망취소 의도가 없어도 그 시도를 닫아 환불하고 구독을 연장하지 않고 새 주문번호로 다시 청구한다`() {
+        val team = scenario.team()
+        val lost = lostRenewal(team, ScriptedBillingProvider.Charge.LOSE_RESPONSE)
+        pg.cancels[CancelEffect(lost.orderId, lostAttempt(lost).amountKrw)] =
+            CancelCompleted("tx-pg-direct", Instant.now())
+
+        recoverBillingChargeTickService(lost.sent + Duration.ofSeconds(10))
+
+        val closed = lostAttempt(lost)
+        assertThat(closed.netCancelRequestedAt).isNull()
+        assertThat(closed.status).isEqualTo(AttemptStatus.FAILED)
+        assertThat(closed.errorCode).isEqualTo(ApplyChargeResultHandler.NET_CANCELED)
+        assertThat(closed.paymentKey).isNotNull()
+        val refund = requireNotNull(refunds.findLatestByAttemptId(lost.attemptId))
+        assertThat(refund.origin).isEqualTo(RefundOrigin.COMPENSATION)
+        assertThat(refund.reasonCode).isEqualTo("CANCELED_AT_PG")
+        assertThat(requireNotNull(cycles.findById(closed.cycleId)).status).isEqualTo(CycleStatus.OPEN)
+        assertThat(rootOf(lost).currentPeriod).isEqualTo(lost.waiting.root.currentPeriod)
+        assertThat(grants.findBySourcePaymentAttemptId(lost.attemptId)).isNull()
+        assertThat(rechargeOf(lost).status).isEqualTo(AttemptStatus.PENDING)
+        assertNothingDeclined(lost)
     }
 
     @Test

@@ -114,7 +114,7 @@ class ApplyChargeResultHandler(
 
             else -> settle(attempt, now)
         }
-        if (cycle.kind == CycleKind.RENEWAL && attempt.netCancelRequestedAt != null &&
+        if (cycle.kind == CycleKind.RENEWAL && (attempt.netCancelRequestedAt != null || result.canceled) &&
             result.amountKrw == attempt.amountKrw && !result.partiallyCanceled
         ) {
             attempt.fail(NET_CANCELED, now)
@@ -240,7 +240,7 @@ class ApplyChargeResultHandler(
 
             attempt.netCancelRequestedAt != null && result.partiallyCanceled -> "partially_canceled"
 
-            !renewal && result.canceled -> CANCELED_AT_PG
+            result.canceled -> CANCELED_AT_PG
 
             attempt.netCancelRequestedAt != null -> NET_CANCEL_REQUESTED
 
