@@ -17,6 +17,7 @@ import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
 import com.heymoa.support.concurrent.awaitLockWaiters
 import com.heymoa.support.concurrent.backendPid
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -131,7 +132,7 @@ class CancelRefundHandlerIT(
         val start = Instant.now()
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now().coerceAtLeast(start)) }
+        val tick = onNewThread { runBillingTickService(Instant.now().coerceAtLeast(start)) }
         pg.awaitHeld()
         val (effect, approved) = pg.approvals.entries.single().toPair()
         pg.approvals[effect] = approved.copy(paymentKey = "pay-other")
@@ -164,7 +165,7 @@ class CancelRefundHandlerIT(
                 "SELECT id FROM billing_subscriptions WHERE id = ? FOR UPDATE",
                 refund.subscriptionId,
             )
-            val second = CompletableFuture.supplyAsync { recoverBillingTickService(start + Duration.ofMinutes(3)) }
+            val second = onNewThread { recoverBillingTickService(start + Duration.ofMinutes(3)) }
             awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate))
             pg.releaseCancel()
             awaitLockWaiters(jdbcTemplate, backendPid(jdbcTemplate), count = 2)
@@ -224,7 +225,7 @@ class CancelRefundHandlerIT(
         enforced.enforce(OTHER_WORKSPACE_ID)
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now()) }
+        val tick = onNewThread { runBillingTickService(Instant.now()) }
         pg.awaitHeld()
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
         enforced.release(team.workspaceId)
@@ -254,7 +255,7 @@ class CancelRefundHandlerIT(
         pg.nextCharge(Charge.HOLD)
         pg.nextCancel(*cancel)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now().coerceAtLeast(start)) }
+        val tick = onNewThread { runBillingTickService(Instant.now().coerceAtLeast(start)) }
         pg.awaitHeld()
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
         pg.release()

@@ -11,6 +11,7 @@ import com.heymoa.shared.application.event.RelationChangedEvent
 import com.heymoa.shared.domain.ProposalKind
 import com.heymoa.shared.domain.RelationKey
 import com.heymoa.support.AbstractIntegrationTest
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.Fixtures
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
@@ -54,7 +55,7 @@ class AppendRelationEventsServiceIT(
             transaction.executeWithoutResult {
                 projects.findByIdForUpdate(f.projectId)
                 val owner = jdbc.queryForObject("SELECT pg_backend_pid()", Int::class.java)!!
-                writing = CompletableFuture.supplyAsync { append(command) }
+                writing = onNewThread { append(command) }
                 await().atMost(java.time.Duration.ofSeconds(5)).until {
                     jdbc.queryForObject(
                         "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
@@ -143,7 +144,7 @@ class AppendRelationEventsServiceIT(
         val (noteId, a, b) = note()
         val start = CountDownLatch(1)
         val futures = (1..2).map {
-            CompletableFuture.supplyAsync {
+            onNewThread {
                 start.await()
                 append(command(noteId, draft(RelationEventType.ASSERTED, a, b), draft(RelationEventType.FLAGGED, a, b)))
             }

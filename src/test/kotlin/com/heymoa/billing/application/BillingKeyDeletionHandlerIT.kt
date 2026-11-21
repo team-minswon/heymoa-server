@@ -14,6 +14,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.workspace.application.DeleteWorkspaceService
 import com.heymoa.workspace.application.LeaveWorkspaceService
 import org.assertj.core.api.Assertions.assertThat
@@ -75,7 +76,7 @@ class BillingKeyDeletionHandlerIT(
         val team = scenario.team(admins = 2)
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService() }
+        val tick = onNewThread { runBillingTickService() }
         pg.awaitHeld()
         leaveWorkspaceService(team.workspaceId, team.adminId, team.name)
         val root = requireNotNull(subscriptions.findByWorkspaceId(team.workspaceId))

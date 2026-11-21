@@ -22,6 +22,7 @@ import com.heymoa.support.Operators
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Cancel
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.user.application.exception.NotOperatorException
 import org.assertj.core.api.Assertions.assertThat
@@ -264,7 +265,7 @@ class RequestOperatorRefundServiceIT(
         val (root, paid) = purchased(team)
         pg.nextCancel(Cancel.HOLD)
         requestOperatorRefundService(command(paid, "refund-1"))
-        val first = CompletableFuture.supplyAsync { runBillingTickService() }
+        val first = onNewThread { runBillingTickService() }
         pg.awaitCancelHeld()
         recoverBillingTickService(Instant.now() + Duration.ofMinutes(3))
         assertThat(requireNotNull(subscriptions.findById(requireNotNull(root.id))).status)

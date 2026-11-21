@@ -16,6 +16,7 @@ import com.heymoa.support.AbstractIntegrationTest
 import com.heymoa.support.billing.BillingScenario
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.user.domain.AccountDeletionReasonCode
 import com.heymoa.workspace.application.ChangeWorkspaceMemberRoleService
 import com.heymoa.workspace.application.DeleteWorkspaceService
@@ -186,7 +187,7 @@ class HaltBillingOnResponsibleLeftIT(
         val payerMethod = requireNotNull(methods.findActiveBySubscriptionId(requireNotNull(before.id)))
         val replace = scenario.create(team, userId = team.adminIds[1], purpose = SetupPurpose.REPLACE)
         pg.nextIssue(ScriptedBillingProvider.Issue.HOLD)
-        val submitted = CompletableFuture.supplyAsync { scenario.submit(team, replace.setupId, team.adminIds[1]) }
+        val submitted = onNewThread { scenario.submit(team, replace.setupId, team.adminIds[1]) }
         pg.awaitHeld()
 
         leaveWorkspaceService(team.workspaceId, team.adminIds[1], team.name)
@@ -327,7 +328,7 @@ class HaltBillingOnResponsibleLeftIT(
     private fun haltDuringCharge(team: BillingScenario.Team, halt: () -> Unit) {
         pg.nextCharge(Charge.HOLD)
         scenario.completed(team)
-        val tick = CompletableFuture.supplyAsync { runBillingTickService(Instant.now()) }
+        val tick = onNewThread { runBillingTickService(Instant.now()) }
         pg.awaitHeld()
         halt()
         pg.release()

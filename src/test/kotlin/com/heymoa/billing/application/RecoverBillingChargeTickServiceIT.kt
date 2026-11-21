@@ -17,6 +17,7 @@ import com.heymoa.support.billing.EnforcedBillingWorkspaces
 import com.heymoa.support.billing.EnforcedBillingWorkspaces.Companion.OTHER_WORKSPACE_ID
 import com.heymoa.support.billing.ScriptedBillingProvider
 import com.heymoa.support.billing.ScriptedBillingProvider.Charge
+import com.heymoa.support.concurrent.onNewThread
 import com.heymoa.support.fixture.Fixtures
 import com.heymoa.support.log.LogCapture
 import com.heymoa.support.metrics.MeterCapture
@@ -138,7 +139,7 @@ class RecoverBillingChargeTickServiceIT(
         scenario.completed(team)
         val start = Instant.now()
 
-        val first = CompletableFuture.supplyAsync { runBillingTickService(start) }
+        val first = onNewThread { runBillingTickService(start) }
         pg.awaitHeld()
         recoverBillingChargeTickService(start + Duration.ofMinutes(3))
 
