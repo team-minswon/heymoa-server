@@ -57,6 +57,7 @@ class SqsSendTimeoutTest :
         )
 
         it("SendMessage 가 시한을 넘기면 시한 무렵 OutboxSendTimeoutException 으로 끊긴다") {
+            client.getQueueUrl { it.queueName("outbound") }.join()
             val startedAt = System.nanoTime()
 
             shouldThrow<OutboxSendTimeoutException> {
