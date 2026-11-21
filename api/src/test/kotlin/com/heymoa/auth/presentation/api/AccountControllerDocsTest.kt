@@ -208,13 +208,13 @@ class AccountControllerDocsTest : AbstractDocsTest() {
     private fun planResource() = resourceDetails()
         .tag("Account")
         .summary("탈퇴 처리 목록 조회")
-        .description("내가 속한 워크스페이스마다 탈퇴하면 무엇을 하는지 지금 상태로 계산해 돌려준다(PRO-69).")
+        .description("내가 속한 워크스페이스마다 탈퇴하면 무엇을 하는지 지금 상태로 계산해 돌려준다.")
 
     private fun withdrawResource() = resourceDetails()
         .tag("Account")
         .summary("회원 탈퇴")
         .description(
-            "유예 없이 즉시 탈퇴한다(PRO-69). 재로그인은 받지 않는다. 서버가 처리 목록을 다시 계산해 보낸 선택과 다르면 409 " +
+            "유예 없이 즉시 탈퇴한다. 재로그인은 받지 않는다. 서버가 처리 목록을 다시 계산해 보낸 선택과 다르면 409 " +
                 "DELETION_PLAN_CHANGED, 녹음 중이면 409. 성공하면 모든 기기의 접근이 끊기고 로그인 쿠키를 지운다.",
         )
         .requestSchema(Schema("DeleteAccountRequest"))

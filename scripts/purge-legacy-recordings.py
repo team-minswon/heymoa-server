@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""화자 분리 직후 삭제(APP-1374) 전에 쌓인 회의 녹음을 한 번 지운다.
+"""화자 분리 직후 삭제 전에 쌓인 회의 녹음을 한 번 지운다.
 
     scripts/purge-legacy-recordings.py plan   --out DIR   # 지울 키를 정해 DIR/targets.txt 에 쓴다. 아무것도 안 지운다
     scripts/purge-legacy-recordings.py apply  --out DIR   # DIR/targets.txt 의 키만 지운다
