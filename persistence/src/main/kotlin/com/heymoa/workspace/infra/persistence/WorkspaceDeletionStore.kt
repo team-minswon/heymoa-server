@@ -73,7 +73,6 @@ class WorkspaceDeletionStore(private val entityManager: EntityManager) : Workspa
             """,
             workspaceId,
         )
-        // projects CASCADE 는 meeting_approvals 를 project_tasks 보다 먼저 지워 approval_id FK(NO ACTION)에 걸린다
         update(
             """
             DELETE FROM project_task_revisions r USING project_tasks t, projects p
