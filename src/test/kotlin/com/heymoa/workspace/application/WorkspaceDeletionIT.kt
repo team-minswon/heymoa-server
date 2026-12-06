@@ -91,6 +91,20 @@ class WorkspaceDeletionIT(
     }
 
     @Test
+    fun `승인으로 생긴 할 일 이력이 있어도 워크스페이스가 끝까지 지워진다`() {
+        val f = admin()
+        val approval = fixtures.meetingApproval(f)
+        val task = fixtures.task(f.projectId, "승인한 할 일", approvalId = approval.id)
+
+        deleteWorkspace(f.userId, f.workspaceId, f.workspace.name)
+        drain()
+
+        assertThat(count("SELECT count(*) FROM workspaces WHERE id = ?", f.workspaceId)).isZero()
+        assertThat(count("SELECT count(*) FROM project_task_revisions WHERE task_id = ?", task.id!!)).isZero()
+        assertThat(count("SELECT count(*) FROM meeting_approvals WHERE project_id = ?", f.projectId)).isZero()
+    }
+
+    @Test
     fun `관리자가 아니거나 이름이 틀리거나 녹음 중이면 거절하고 아무것도 바뀌지 않는다`() {
         val f = admin()
         val member = fixtures.addMember(f.workspace)
