@@ -14,5 +14,6 @@ fun main(args: Array<String>) {
     Thread.setDefaultUncaughtExceptionHandler { thread, exception ->
         log.error("스레드 예외 미처리: thread={}", thread.name, exception)
     }
+    if (MIGRATE_ONLY in args) return migrateOnly(args)
     runApplication<Application>(*args)
 }

@@ -18,6 +18,47 @@ Flyway가 `persistence/src/main/resources/db/migration/`에서 기동 전에 돕
 - 덮지 않고 새 값을 병행시킨 뒤 코드가 다 옮겨간 다음 지운다
 - 정말 버려도 되면, 버린다고 PR 본문에 적는다
 
+## 직전 버전 서버와 같이 돌 수 있게 나눕니다
+
+배포 중에는 옛 서버와 새 서버가 잠깐 같이 돕니다. 새 스키마에서 옛 코드가 깨지지 않도록 없애거나 바꾸는 변경은 배포 두 번으로 나눕니다.
+
+| 변경 | 1차 배포 (늘리기) | 2차 배포 (줄이기, 옛 버전이 사라진 뒤) |
+|---|---|---|
+| 컬럼 추가 | null 허용 또는 기본값으로 추가 | 필요하면 `NOT NULL` |
+| 컬럼 삭제 | 코드와 엔티티에서만 뺀다. 엔티티에 남은 컬럼을 지우면 옛 버전의 그 테이블 조회가 전부 실패한다 | `DROP COLUMN` |
+| 컬럼 이름·타입 변경 | 새 컬럼 추가 → 양쪽에 쓰기 → 복사 → 새 컬럼에서 읽기 | 옛 컬럼 삭제 |
+| `NOT NULL` 추가 | 빈 값을 채우고 `CHECK (컬럼 IS NOT NULL) NOT VALID` | `VALIDATE CONSTRAINT` 뒤 `SET NOT NULL` |
+| 상태 값(enum) 추가 | 새 값을 읽을 줄 아는 코드와 넓힌 검사 제약 | 새 값을 쓰기 시작 |
+
+CI(`scripts/check_migrations.py`)가 PR에서 **새로 추가된** 파일만 봅니다.
+
+| 막는 것 | 통과시키는 법 |
+|---|---|
+| `DROP COLUMN` · `DROP TABLE` · `RENAME` · `ALTER … TYPE` · `SET NOT NULL` | 2차 배포면 PR 본문에 `마이그레이션 2차 배포: <직전 배포 버전이 더 쓰지 않는다는 근거>` 한 줄 |
+| 기존 테이블에 거는 `CONCURRENTLY` 없는 `CREATE INDEX` | `CONCURRENTLY` 로 바꾼다 |
+| 기존 테이블을 잠그는데 첫 문장이 `SET LOCAL lock_timeout = '5s';` 가 아닌 것 | 첫 줄에 적는다. `LOCAL` 을 빼면 설정이 커넥션 풀에 남는다 |
+
+CI가 못 보는 것은 사람이 봅니다.
+
+- 옛 버전이 모르는 enum 값을 새 버전이 쓰기 시작하는가
+- 기본값 없는 `NOT NULL` 컬럼이나 좁힌 검사 제약이 옛 버전의 쓰기를 막는가
+- ai 와 주고받는 내부 API 도 필드를 먼저 더하고 나중에 지우는가
+
+되돌릴 때는 서버만 직전 버전으로 배포합니다. 되돌리는 마이그레이션은 만들지 않습니다.
+
+### `CREATE INDEX CONCURRENTLY` 는 한 파일에 그 문장만 둡니다
+
+트랜잭션 안에서 못 돌아서 Flyway 가 파일째 트랜잭션 밖에서 실행합니다. 다른 문장(`SET LOCAL` 포함)과 섞으면 Flyway 가 거부합니다.
+도중에 실패하면 `INVALID` 인덱스가 남으니 `DROP INDEX CONCURRENTLY` 로 지우고 다시 돌립니다.
+
+### 마이그레이션만 돌리기
+
+같은 이미지로 앱을 띄우지 않고 마이그레이션만 합니다. 성공하면 종료 코드 0, 실패하면 0이 아닙니다. 이미지의 기본 명령은 인자를 받지 않으므로 entrypoint 를 바꿉니다.
+
+```bash
+java -jar /app/app.jar --migrate-only
+```
+
 ## 되돌릴 계획을 PR 본문에 적습니다
 
 `DROP COLUMN`과 값 덮어쓰기는 PR 본문의 Impact 에 남깁니다. 마이그레이션 SQL 에는 주석을 쓰지 않습니다(`AGENTS.md` 「주석」).

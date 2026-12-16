@@ -54,8 +54,11 @@ jobs:
       pull-requests: write # 커버리지 코멘트
 
     steps:
+      # PR 체크아웃은 병합 커밋이라 부모까지 받아야 새로 추가된 파일을 가릴 수 있습니다.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
       - name: Set up JDK
         uses: actions/setup-java@v5
@@ -77,6 +80,20 @@ jobs:
             echo "::error::같은 버전의 마이그레이션이 둘입니다: ${dup}"
             exit 1
           fi
+
+      # PR 본문은 실행 때 읽습니다. 이벤트에 실린 본문은 고치고 다시 돌려도 옛것입니다.
+      - name: Check migration compatibility
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          (cd scripts && python3 -m unittest test_check_migrations)
+          git diff --name-only --diff-filter=A HEAD^1 HEAD -- 'persistence/src/main/resources/db/migration/V*.sql' > added.txt
+          [ -s added.txt ] || exit 0
+          reason="$(gh pr view "${PR_NUMBER}" --json body --jq .body | tr -d '\r' \
+            | sed -nE 's/^[-* ]*마이그레이션 2차 배포:[[:space:]]*(.*[^[:space:]]).*/\1/p' | head -1)"
+          xargs python3 scripts/check_migrations.py --contract-reason="${reason}" < added.txt
 
       # 테스트는 저장소 변수 `CI_TESTS=true` 일 때만 돕니다. 느려서 꺼 둡니다 — 빨간 테스트인
       # 커밋도 이미지가 되므로 머지 전 로컬 `build` 가 그물입니다.
