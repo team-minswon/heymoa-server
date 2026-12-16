@@ -25,7 +25,7 @@ class TranscriptionMetrics(
     /**
      * 주입받은 `MeterRegistry` 빈이 아니라 `Metrics.globalRegistry` 에 씁니다. OTel Java agent 의 Micrometer 브릿지는 globalRegistry 에
      * 붙고, Spring 의 레지스트리 빈은 그 자식이라 거기 기록한 계측은 위로 올라가지 않습니다. 짝 설정은
-     * `deploy/ecs/taskdef.json` 의 `OTEL_INSTRUMENTATION_MICROMETER_ENABLED` 이고, 둘 중 하나만 있으면 0 입니다.
+     * 운영 환경변수 `OTEL_INSTRUMENTATION_MICROMETER_ENABLED` 이고, 둘 중 하나만 있으면 0 입니다.
      */
     private val registry = Metrics.globalRegistry
 

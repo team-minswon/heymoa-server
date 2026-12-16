@@ -10,9 +10,8 @@ name: CI
 # PR마다 올리지도 못할 이미지를 만듭니다」라고 적혀 있었습니다. **문제는 맞고 답이
 # 틀렸습니다.** 파일을 나눌 이유가 아니라 `if`를 걸 이유였습니다. 나눠 뒀더니 GitHub에서
 # `needs:`가 한 워크플로 안에서만 걸려 둘이 서로를 모른 채 동시에 출발했고, **테스트가
-# 빨간불인 커밋의 이미지도 ECR에 올라갔습니다.** 그러면 태그 목록이 「되돌릴 수 있는
-# 지점의 목록」이 아니게 됩니다. 지금은 배포가 손이라 사람이 한 번 거르지만, Fargate에
-# 붙으면 그 사람이 사라집니다. 그래서 cd.yml을 이 파일의 두 번째 잡으로 접었습니다.
+# 빨간불인 커밋의 이미지도 올라갔습니다.** 그러면 태그 목록이 「되돌릴 수 있는
+# 지점의 목록」이 아니게 됩니다. 그래서 cd.yml을 이 파일의 두 번째 잡으로 접었습니다.
 on:
   # 문서만 바뀐 커밋은 PR·push 모두 돌지 않습니다. 그 커밋에는 이미지가 없으므로 배포·되돌리기는
   # 내용이 같은 직전 코드 커밋의 SHA 로 합니다.
@@ -29,7 +28,7 @@ on:
       - "docs/**"
   workflow_dispatch:
 
-# 잡마다 따로 줍니다. `build`는 OIDC가 필요 없고 `image`는 커버리지 코멘트가 필요 없는데,
+# 잡마다 따로 줍니다. `build`는 패키지 쓰기가 필요 없고 `image`는 커버리지 코멘트가 필요 없는데,
 # 합집합을 워크플로에 걸면 둘 다 안 쓰는 권한을 듭니다.
 permissions: {}
 
@@ -44,7 +43,6 @@ concurrency:
 jobs:
   build:
     name: Build and format
-    # ARM 이어야 하는 이유는 아래 `image` 잡의 가드에 적혀 있습니다.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 
@@ -147,7 +145,7 @@ jobs:
           min-coverage-overall: 0
           min-coverage-changed-files: 0
 
-  # dev·main에 들어온 것을 이미지로 굽고 ECR에 올립니다. **배포는 아직 손입니다** —
+  # dev·main에 들어온 것을 이미지로 굽고 GitHub 이미지 저장소(ghcr.io)에 올립니다. **배포는 아직 손입니다** —
   # 이 잡이 하는 일은 「되돌릴 수 있는 이미지를 남기는 것」까지입니다.
   image:
     name: Build and push image
@@ -156,54 +154,33 @@ jobs:
     # `if` — PR에서는 안 굽습니다. 올릴 데가 없는 이미지입니다.
     needs: build
     if: github.event_name != 'pull_request'
-    runs-on: ubuntu-24.04-arm
+    # 홈서버가 x86_64 라 러너도 같아야 합니다. ARM 이미지는 exec format error 로 죽습니다.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     permissions:
-      id-token: write # OIDC. 저장된 AWS 키가 없습니다
       contents: read
+      packages: write
 
     env:
-      AWS_REGION: ap-northeast-2
-      ECR_REPOSITORY: heymoa-server
-      DEPLOY_ROLE: arn:aws:iam::110080810555:role/heymoa-server-deploy-role
+      IMAGE: ghcr.io/team-minswon/heymoa-server
 
     steps:
-      # 🔴 **러너가 ARM이 아니면 여기서 죽습니다.** 프로덕션이 t4g(ARM)이고 Fargate도
-      # ARM으로 가는데, x86 러너에서 구우면 x86 이미지가 나와 태스크가
-      # `exec format error`로 죽습니다. 그 실패는 **컨테이너 로그에 안 남으므로**
-      # (`logConfiguration`을 안 켰습니다) 여기서 크게 죽는 편이 낫습니다.
-      - name: Fail unless the runner is ARM64
-        run: |
-          arch="$(uname -m)"
-          echo "runner arch: ${arch}"
-          if [ "${arch}" != "aarch64" ] && [ "${arch}" != "arm64" ]; then
-            echo "::error::ARM64 러너가 아닙니다 (${arch}). x86 이미지는 Fargate에서 exec format error로 죽습니다."
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Assume AWS role
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
         with:
-          role-to-assume: ${{ env.DEPLOY_ROLE }}
-          aws-region: ${{ env.AWS_REGION }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to ECR
-        id: ecr
-        uses: aws-actions/amazon-ecr-login@v2
-
-      # 저장소가 `IMMUTABLE`이라 같은 태그를 두 번 올리면 실패합니다. 재실행이 정확히
-      # 그 모양이라 미리 봅니다. **덮어쓰기를 켜는 것이 아니라 건너뜁니다** — 커밋 하나에
-      # 이미지 하나라는 것이 되돌리기의 근거입니다.
+      # 커밋 하나에 이미지 하나라는 것이 되돌리기의 근거라 재실행 때 덮어쓰지 않고 건너뜁니다.
       - name: Skip if this commit already has an image
         id: exists
         run: |
-          if aws ecr describe-images \
-              --repository-name "${ECR_REPOSITORY}" \
-              --image-ids imageTag="${GITHUB_SHA}" >/dev/null 2>&1; then
+          if docker manifest inspect "${IMAGE}:${GITHUB_SHA}" >/dev/null 2>&1; then
             echo "이미 있습니다: ${GITHUB_SHA}"
             echo "found=true" >> "${GITHUB_OUTPUT}"
           else
@@ -231,10 +208,6 @@ jobs:
         if: steps.exists.outputs.found == 'false'
         uses: docker/setup-buildx-action@v3
 
-      # `provenance: false` 입니다. 기본값으로 두면 buildx가 이미지 인덱스와 **태그 없는**
-      # attestation manifest를 같이 올리는데, 저장소 수명주기 규칙 1번이 「태그 없는 것은
-      # 1일 뒤 삭제」라 그 자식을 지워 **태그는 남고 내용이 깨질** 수 있습니다.
-      # 증명이 필요 없으므로 아예 안 만듭니다.
       - name: Build and push
         if: steps.exists.outputs.found == 'false'
         uses: docker/build-push-action@v6
@@ -250,16 +223,17 @@ jobs:
           # 🔴 setup-buildx 가 판마다 새 빌더를 만들어 로컬 캐시는 매번 비어 있습니다(apt 56초가 매번).
           # 캐시는 러너 밖(GitHub Actions 캐시)에 둬야 판끼리 이어집니다.
           # 베이스 태그가 새 digest 를 가리키면 그 아래 레이어는 캐시에서 안 맞으므로 apt 도 다시 돕니다.
-          # 캐시 올리기가 실패해도 잡은 초록이어야 합니다. 이미지는 이미 ECR 에 있어서, 빨간 잡을 재실행하면
-          # IMMUTABLE 검사가 건너뛰기만 합니다.
+          # 캐시 올리기가 실패해도 잡은 초록이어야 합니다. 이미지는 이미 올라가 있어서, 빨간 잡을 재실행해도
+          # 건너뛰기만 합니다.
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
           build-args: APT_REFRESH=${{ steps.apt.outputs.week }}
-          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
 
       - name: Summary
         run: |
           echo "### 이미지" >> "${GITHUB_STEP_SUMMARY}"
           echo '```' >> "${GITHUB_STEP_SUMMARY}"
-          echo "${{ steps.ecr.outputs.registry }}/${ECR_REPOSITORY}:${GITHUB_SHA}" >> "${GITHUB_STEP_SUMMARY}"
+          echo "${IMAGE}:${GITHUB_SHA}" >> "${GITHUB_STEP_SUMMARY}"
           echo '```' >> "${GITHUB_STEP_SUMMARY}"

@@ -1,53 +1,24 @@
 # HeyMoa API 배포
 
-> 🔴 **2026-09-02 — EC2 배포는 없어졌다.** 서버는 ECS Fargate 에서 돈다(APP-534).
-> `deploy/app/compose.yml` 과 `deploy.sh` 는 지웠고 EC2 인스턴스도 종료했다.
-> 그 절차가 필요하면 git 이력에 있다 — `git log -- deploy/app/compose.yml`.
->
-> **이 문서에 남은 것은 배포 수단이 바뀌어도 그대로인 것들이다** — 시크릿을 다루는 법,
-> 오디오 S3, 관측. 배포 절차 자체는 아래로 갔다.
+> 🔴 **운영은 AWS 가 아니라 홈서버에서 돈다.** 배포 절차와 앱이 도는 곳은 아래 두 절이 맞고, 나머지 절에 남은
+> AWS 설명(Secrets Manager, SES, S3, IAM)은 이관 전 기록이다. 지금 값은 홈서버의 `~/Workspace/HeyMoa/env/` 에 있다.
 
 ## 지금 배포하는 법
 
-**손으로 누른다.** GitHub Actions 의 `Deploy` 워크플로에 배포할 커밋 SHA 40자를 넣는다.
+홈서버의 `~/Workspace/HeyMoa` 에서 사람이 한다. 절차의 정본은 그 폴더의 `README.md` 다.
 
 ```
-Actions → Deploy → Run workflow → sha: <커밋 SHA>
+./deploy-server.sh ghcr.io/team-minswon/heymoa-server:<커밋 SHA 40자>
 ```
 
-하는 일은 셋이다. ECR 에 그 SHA 이미지가 있는지 보고 → 지금 리비전을 복사해 `image` 만
-바꿔 등록하고 → 서비스를 갱신한다. **되돌리기는 같은 칸에 직전 SHA 를 넣는 것**이라
-절차가 하나뿐이다.
+DB 마이그레이션을 먼저 돌리고, 임시 서버로 요청을 옮긴 뒤 본 서버를 바꾼다. **되돌리기는 같은 명령에 직전 이미지를
+넣는 것**이라 절차가 하나뿐이다. 부착·전사 경로를 건드린 배포는 진행 중인 녹음이 없을 때 한다.
 
-이미지는 `dev`·`main` push 때 `ci.yml` 의 `image` 잡이 굽는다. **테스트가 초록인 커밋만**
-이미지가 되므로, 태그 목록이 곧 되돌릴 수 있는 지점의 목록이다.
+이미지는 `dev`·`main` push 때 `ci.yml` 의 `image` 잡이 굽는다. **CI 가 초록인 커밋만** 이미지가 되므로, 태그 목록이
+곧 되돌릴 수 있는 지점의 목록이다. 이미지 저장소는 비공개라 홈서버에서 `docker login ghcr.io` 를 한 번 해 두어야 한다.
 
-배포는 롤링이다(`minimumHealthyPercent: 100` / `maximumPercent: 200`). 새 태스크가 뜬 뒤 옛 태스크가 내려가고, 진행 중인 녹음은
-옛 태스크가 새 태스크로 넘긴다(`TranscriptionDrainScheduler`). 넘기기가 정상 길로 열렸는지는 로그 `전사 드레인 시작: trigger=` 로
-본다 — `control_plane` 이 정상이고 `alb_unknown`·`alb_timeout`·`shutdown` 은 폴백이다. 부착·전사 경로를 건드린 배포는 진행 중인
-녹음이 없을 때 누른다: 새 리비전의 부착이 깨져 있으면 넘긴 녹음이 30초 뒤 멈춘다.
-
-`Dockerfile` 은 이 디렉터리에 그대로 있다 — `ci.yml` 이 그것으로 이미지를 굽는다. 타깃이 둘이다.
-`--target` 없이 부르면 소스에서 굽고(`runtime`), CI 는 `build` 잡의 jar 를 COPY 만 하는
-`prebuilt` 를 부른다(APP-745).
-
-### 러너가 없을 때
-
-잡은 저장소 변수 `RUNNER` 가 가리키는 러너에서 돈다(`gorae` = self-hosted, 비우면 호스티드 ARM).
-gorae 가 죽었으면 변수를 지워 호스티드로 넘긴다(무료 분이 남아 있어야 한다).
-
-```
-gh variable delete RUNNER -R team-minswon/heymoa-server
-```
-
-둘 다 안 되면 Actions 를 거치지 않고 **이미 등록된 옛 리비전**으로 되돌린다. 새 이미지는 못 올리지만
-되돌리기는 된다.
-
-```
-aws ecs update-service --cluster heymoa --service heymoa-server --task-definition heymoa-server:<리비전>
-```
-
-gorae 에는 `heymoa-runner-prune.timer` 가 매일 18:30 UTC 에 72시간 넘은 도커 캐시를 지운다.
+`Dockerfile` 은 이 디렉터리에 있고 타깃이 둘이다. `--target` 없이 부르면 소스에서 굽고(`runtime`), CI 는 `build` 잡의
+jar 를 COPY 만 하는 `prebuilt` 를 부른다(APP-745).
 
 ## 앱 설정 Secret (APP-260)
 
@@ -378,16 +349,13 @@ ai 가 콜백 주소의 신뢰 origin 을 그것으로 판정한다(APP-160). �
 
 ## 앱이 도는 곳
 
-ECS Fargate. 클러스터 `heymoa`, 서비스 `heymoa-server`, 태스크 정의 `heymoa-server:N`.
-로그와 지표는 OTel 에이전트로 Grafana Cloud 에 간다. 컨테이너 표준 출력도 `awslogs` 드라이버로 CloudWatch 로그 그룹
-`/ecs/heymoa-server`(스트림 접두어 `ecs`)에 남는다(`deploy/ecs/taskdef.json`). 조회는 Grafana 가 기본이다.
+홈서버의 docker compose(`~/Workspace/HeyMoa/compose.yml`). 서비스 `server` 가 `127.0.0.1:18080` 에 붙고 Caddy 가
+`api.heymoa.app` 요청을 넘긴다. 로그와 지표는 OTel 에이전트로 Grafana Cloud 에 가고, 컨테이너 표준 출력은
+`docker logs heymoa-server-1` 로 본다.
 
 ```logql
-{service_name="heymoa-server", cloud_region="ap-northeast-2"}
+{service_name="heymoa-server"}
 ```
-
-`cloud_region` 은 Fargate 에만 붙는다. 상태는 `aws ecs describe-services` 와 대상 그룹
-`heymoa-app-fargate-tg` 의 헬스로 본다.
 
 ## 오디오 S3 — `heymoa-audio` (APP-416)
 
@@ -716,7 +684,7 @@ histogram_count(sum(rate(http_server_request_duration_seconds[5m])))
 
 | 어디 | 무엇 |
 |---|---|
-| `deploy/ecs/taskdef.json` | `OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true` (기본값 false) |
+| 홈서버 `env/server.env` | `OTEL_INSTRUMENTATION_MICROMETER_ENABLED=true` (기본값 false) |
 | 코드 | `Metrics.globalRegistry`에 기록 (주입받은 `MeterRegistry` 빈은 그 **자식**이라 위로 안 간다) |
 
 배포 뒤 Grafana Explore에서 확인한다. 값이 없으면 위 둘 중 하나가 빠진 것이다.
@@ -730,9 +698,8 @@ count by (__name__) ({__name__=~"transcription_.*|agentchat_.*", job="heymoa/hey
 사용자 SLI 를 먹이는 계측에 `traffic` 태그(`test`·`user`)가 붙는다. 운영검증 스크립트가 쓰는 워크스페이스를
 `app.metrics.test-workspace-ids`(env `METRICS_TEST_WORKSPACE_IDS`, 쉼표 구분)에 두면 거기서 난 것이 `test` 다.
 
-**운영 목록은 `application.yml` prod 문서의 기본값이 정본이다.** `deploy/ecs/taskdef.json` 에 이 환경변수가 없고, 배포가
-그 파일로 라이브 리비전을 덮으므로 콘솔에서 넣은 값도 다음 배포에 사라진다. 시험 워크스페이스를 더하거나 뺄 때는 그 기본값을
-고친다(검증 판과 시험 보조 둘, APP-875). 태스크 정의에 환경변수를 두면 그것이 기본값을 이긴다. 목록이 비면 전부 `user` 이고
+**운영 목록은 `application.yml` prod 문서의 기본값이 정본이다.** 홈서버 `env/` 에는 이 환경변수를 두지 않는다. 시험 워크스페이스를 더하거나 뺄 때는 그 기본값을
+고친다(검증 판과 시험 보조 둘, APP-875). 홈서버에 환경변수를 두면 그것이 기본값을 이긴다. 목록이 비면 전부 `user` 이고
 워크스페이스를 찾는 조회도 안 한다. 목록에 없는 시험·개발 워크스페이스는 `user` 로 잡힌다 — 분류는 목록뿐이다.
 사용자 패널은 `traffic="user"` 로 거른다 — 태그를 안 거는 `sum` 은 전처럼 둘을 합친다.
 

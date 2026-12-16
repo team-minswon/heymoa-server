@@ -499,7 +499,7 @@ spring:
     activate:
       on-profile: prod
   lifecycle:
-    # ECS stopTimeout(deploy/ecs/taskdef.json, 60초)보다 짧아야 한다
+    # 홈서버 compose 의 stop_grace_period(60초)보다 짧아야 한다
     timeout-per-shutdown-phase: 40s
   datasource:
     driver-class-name: org.postgresql.Driver

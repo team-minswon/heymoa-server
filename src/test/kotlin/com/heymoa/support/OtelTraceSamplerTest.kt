@@ -2,21 +2,12 @@ package com.heymoa.support
 
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
-import tools.jackson.databind.ObjectMapper
 
 /** 결제 PG 호출은 샘플링되지 않은 부모 아래에서 돌아 스팬이 버려집니다. 부모 기준이 아닌 샘플러가 들어오면 경로의 빌링키가 추적(`url.full`)에 실립니다. */
 class OtelTraceSamplerTest {
-    private val env: Map<String, String> = run {
-        val docker = Regex("^ENV\\s+(OTEL_\\w+)=(\\S*)", RegexOption.MULTILINE)
-            .findAll(RepoLayout.current.file("deploy/app/Dockerfile").readText())
-            .map { it.groupValues[1] to it.groupValues[2] }
-        val container = ObjectMapper().readTree(
-            RepoLayout.current.file("deploy/ecs/taskdef.json"),
-        ).path("containerDefinitions")[0]
-        val task = listOf("environment", "secrets").flatMap { container.path(it).toList() }
-            .map { it.path("name").asString() to it.path("value").asString() }
-        (docker + task).toMap()
-    }
+    private val env: Map<String, String> = Regex("^ENV\\s+(OTEL_\\w+)=(\\S*)", RegexOption.MULTILINE)
+        .findAll(RepoLayout.current.file("deploy/app/Dockerfile").readText())
+        .associate { it.groupValues[1] to it.groupValues[2] }
 
     @Test
     fun `추적 샘플러는 부모 기준이고 설정 파일로 대체하지 않는다`() {
