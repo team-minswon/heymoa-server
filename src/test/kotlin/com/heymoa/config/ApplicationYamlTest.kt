@@ -18,12 +18,10 @@ import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.convert.support.DefaultConversionService
 import org.springframework.core.env.EnumerablePropertySource
 import org.springframework.core.io.ClassPathResource
-import tools.jackson.databind.ObjectMapper
 
 private const val ON_PROFILE = "spring.config.activate.on-profile"
 
 private val SCHEDULED_PLACEHOLDER = "[Ss]tring = \"" + Regex.escape("\\\u0024{") + "([^}]+)}\""
-private val ENV_PLACEHOLDER = Regex(Regex.escape("\u0024{") + "([A-Z][A-Z0-9_]*)}")
 
 internal fun documents(): List<Map<String, Any?>> = YamlPropertySourceLoader()
     .load("application.yml", ClassPathResource("application.yml"))
@@ -96,22 +94,6 @@ class ApplicationYamlTest :
                     .toSet()
 
                 (declared - common.keys) shouldBe emptySet()
-            }
-
-            it("기본값 없는 환경변수를 taskdef 가 전부 준다") {
-                val required = ENV_PLACEHOLDER
-                    .findAll(RepoLayout.current.file("src/main/resources/application.yml").readText())
-                    .map { it.groupValues[1] }
-                    .toSet()
-                val container = ObjectMapper()
-                    .readTree(RepoLayout.current.file("deploy/ecs/taskdef.json"))
-                    .path("containerDefinitions")[0]
-                val supplied = listOf("environment", "secrets")
-                    .flatMap { field -> container.path(field).toList() }
-                    .map { entry -> entry.path("name").asString() }
-                    .toSet()
-
-                (required - supplied) shouldBe emptySet()
             }
         }
 

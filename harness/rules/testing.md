@@ -205,14 +205,14 @@ CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌지만 테스트는 �
 돌고 평소엔 `bootJar`만 만듭니다(동작은 `.github/workflows/ci.yml`이 정본). **그것이 아래를 덮어주지는 않습니다.**
 
 spotless target은 `src/**/*.kt`와 `*.gradle.kts`, 그리고 `build-logic/`(규약 플러그인)뿐입니다.
-`deploy/`는 포맷 검사 대상이 아닙니다. `ApplicationYamlTest`는 `taskdef.json`의 필수 환경변수·시크릿 이름을,
-`OtelTraceSamplerTest`는 Dockerfile·태스크 정의의 샘플러 설정을 검사하지만, 배포 파일 전체의 유효성과 실제 기동은 보장하지 않습니다.
+`deploy/`는 포맷 검사 대상이 아닙니다. `OtelTraceSamplerTest`는 Dockerfile의
+샘플러 설정을 검사하지만, 배포 파일 전체의 유효성과 실제 기동은 보장하지 않습니다.
 
 **`./gradlew spotlessCheck build` 초록불이 "검증 끝"이 아닙니다.**
 
 prod 설정은 `application.yml` 안의 한 문서이고 `ApplicationYamlTest`가 네 문서를 전부 읽습니다.
-중복 키와 프로필 활성화 규칙, **dev 문서의** `management`, 기본값 없는 환경변수를 `taskdef.json`이
-주는지는 검사가 봅니다 — prod 문서의 값은 `app.metrics.test-workspace-ids` 기본값 말고는 아무도 안 봅니다. 테스트는 전부 `@ActiveProfiles("test")`라 prod 문서가 **활성화되지는**
+중복 키와 프로필 활성화 규칙, **dev 문서의** `management`는 검사가 봅니다. 운영 환경변수는 홈서버에 있어
+기본값 없는 환경변수가 채워졌는지는 검사가 못 봅니다 — prod 문서의 값은 `app.metrics.test-workspace-ids` 기본값 말고는 아무도 안 봅니다. 테스트는 전부 `@ActiveProfiles("test")`라 prod 문서가 **활성화되지는**
 않습니다.
 
 이 파일들에 "일반적으로 좋은 값"을 추정으로 넣지 않습니다. 넣었으면 배포 후 무엇을 보고

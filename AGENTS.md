@@ -36,7 +36,7 @@ npx --yes @asyncapi/cli validate asyncapi.yml   # WebSocket 계약 검증
 CI는 PR과 `dev`·`main` push에서 `spotlessCheck`를 돌고, **테스트는 저장소 변수 `CI_TESTS=true`일 때만 돕니다**(평소엔 `bootJar`, 정본은 `.github/workflows/ci.yml`). 그래서 **로컬에서 먼저 돌리는 것이 유일한 테스트입니다** — CI는 그물이지
 게이트가 아닙니다. asyncapi 검증은 수동입니다.
 
-`ci.yml`의 `image` 잡이 `dev`·`main` push에서 이미지를 구워 ECR에 올립니다. 배포는 `deploy.yml`을 사람이 누릅니다.
+`ci.yml`의 `image` 잡이 `dev`·`main` push에서 x86_64 이미지를 구워 `ghcr.io/team-minswon/heymoa-server`에 올립니다. 배포는 홈서버에서 사람이 `deploy-server.sh`로 합니다.
 
 `clean`을 빼면 삭제된 경로가 계약에 되살아납니다. 이유와 미러 절차는 skill
 [`pr-flow`](.claude/skills/pr-flow/SKILL.md)에 있습니다.
