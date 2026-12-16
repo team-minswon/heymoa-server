@@ -93,7 +93,12 @@ class SonioxConfigMessageSnapshotTest :
                 message shouldNotContain "null"
             }
 
-            it("v5 전용 값을 비우면 다른 모델로 내릴 수 있다") {
+            it("발화 끝 감지 값을 둔 채 v6 로 바꿀 수 있다") {
+                codec.configure(sonioxOf("SONIOX_MODEL=stt-rt-v6"), 16_000, 1) shouldContain
+                    """"model":"stt-rt-v6""""
+            }
+
+            it("v5·v6 전용 값을 비우면 다른 모델로 내릴 수 있다") {
                 sonioxOf(
                     "SONIOX_MODEL=stt-rt-v4",
                     "SONIOX_ENDPOINT_LATENCY_ADJUSTMENT_LEVEL=",
@@ -103,7 +108,7 @@ class SonioxConfigMessageSnapshotTest :
         }
 
         describe("업체가 거절하는 조합은 기동에서 실패한다") {
-            it("v5 전용 값을 다른 모델에 준다") {
+            it("v5·v6 전용 값을 다른 모델에 준다") {
                 startupFailureOf("SONIOX_MODEL=stt-rt-v4").shouldNotBeNull()
             }
 
