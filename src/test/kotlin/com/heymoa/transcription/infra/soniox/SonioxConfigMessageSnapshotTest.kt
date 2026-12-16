@@ -42,7 +42,7 @@ class SonioxConfigMessageSnapshotTest :
         describe("기본값으로 만든 시작 메시지는") {
             it("운영 메시지와 같다") {
                 codec.configure(sonioxOf(), 16_000, 1) shouldBe
-                    """{"api_key":"key","model":"stt-rt-v5","audio_format":"pcm_s16le","sample_rate":16000,""" +
+                    """{"api_key":"key","model":"stt-rt-v6","audio_format":"pcm_s16le","sample_rate":16000,""" +
                     """"num_channels":1,"enable_endpoint_detection":true,"endpoint_latency_adjustment_level":2,""" +
                     """"endpoint_sensitivity":0.3,"max_endpoint_delay_ms":1000,""" +
                     """"enable_language_identification":true,""" +
@@ -93,9 +93,9 @@ class SonioxConfigMessageSnapshotTest :
                 message shouldNotContain "null"
             }
 
-            it("발화 끝 감지 값을 둔 채 v6 로 바꿀 수 있다") {
-                codec.configure(sonioxOf("SONIOX_MODEL=stt-rt-v6"), 16_000, 1) shouldContain
-                    """"model":"stt-rt-v6""""
+            it("발화 끝 감지 값을 둔 채 v5 로 되돌릴 수 있다") {
+                codec.configure(sonioxOf("SONIOX_MODEL=stt-rt-v5"), 16_000, 1) shouldContain
+                    """"model":"stt-rt-v5""""
             }
 
             it("v5·v6 전용 값을 비우면 다른 모델로 내릴 수 있다") {

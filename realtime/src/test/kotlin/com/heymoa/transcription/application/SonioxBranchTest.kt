@@ -44,7 +44,7 @@ class SonioxBranchTest :
         val properties = TranscriptionProperties.SonioxProperties(
             apiKey = "key",
             endpoint = URI.create("wss://example.test"),
-            model = "stt-rt-v5",
+            model = "stt-rt-v6",
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = Duration.ofSeconds(10),
             endpointDetection = TranscriptionProperties.EndpointDetectionProperties(2, 0.3, Duration.ofMillis(1500)),

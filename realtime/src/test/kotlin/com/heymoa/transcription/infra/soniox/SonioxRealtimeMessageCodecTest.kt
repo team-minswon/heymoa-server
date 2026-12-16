@@ -26,7 +26,7 @@ class SonioxRealtimeMessageCodecTest :
         val soniox = TranscriptionProperties.SonioxProperties(
             apiKey = "key",
             endpoint = URI("wss://example.test"),
-            model = "stt-rt-v5",
+            model = "stt-rt-v6",
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = Duration.ofSeconds(10),
             endpointDetection = endpointDetection,

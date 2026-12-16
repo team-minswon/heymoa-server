@@ -228,7 +228,7 @@ transcription:
     endpoint: wss://stt-rt.soniox.com/transcribe-websocket
     # https://soniox.com/docs/api-reference/stt/websocket-api
     # v5·v6 밖 모델은 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
-    model: ${SONIOX_MODEL:stt-rt-v5}
+    model: ${SONIOX_MODEL:stt-rt-v6}
     language-hints: ${SONIOX_LANGUAGE_HINTS:ko}
     language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
     enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}

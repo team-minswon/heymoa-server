@@ -36,7 +36,7 @@ class SonioxRealtimeTranscriptionClientIT {
 
         val config = server.takeConfig()
         config.path("api_key").asString() shouldBe "test-key"
-        config.path("model").asString() shouldBe "stt-rt-v5"
+        config.path("model").asString() shouldBe "stt-rt-v6"
         config.path("audio_format").asString() shouldBe "pcm_s16le"
         config.path("sample_rate").asInt() shouldBe 16_000
         config.path("num_channels").asInt() shouldBe 1
@@ -150,7 +150,7 @@ class SonioxRealtimeTranscriptionClientIT {
         soniox = TranscriptionProperties.SonioxProperties(
             apiKey = "test-key",
             endpoint = server.endpoint(),
-            model = "stt-rt-v5",
+            model = "stt-rt-v6",
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = Duration.ofSeconds(10),
             keepalive = TranscriptionProperties.KeepaliveProperties(
