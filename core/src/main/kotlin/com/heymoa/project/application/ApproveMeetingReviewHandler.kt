@@ -21,6 +21,7 @@ import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
 import com.heymoa.project.domain.Project
 import com.heymoa.project.domain.ProjectAnalysisOutboxEvent
+import com.heymoa.project.domain.ProjectDecision
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.proposal.application.ReadNoteRelationsHandler
@@ -32,6 +33,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Isolation
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
 
 @Component
 class ApproveMeetingReviewHandler(
@@ -60,10 +62,7 @@ class ApproveMeetingReviewHandler(
             val now = clock.instant()
             val endpoints = included.associate { item -> item.itemId to promote(basis.project, review, item, it) }
             taskChanges(basis.project, command.noteId, included, basis.relations, it)
-            ends.forEach { node ->
-                node.end(now, it)
-                knowledge.saveNode(node)
-            }
+            ends.forEach { target -> end(target, now, it, basis.project.approvalVersion) }
             saveRelations(command.noteId, projectId, it, basis.relations, included, endpoints)
         }
         approved(basis.project, command, result.approvalVersion)
@@ -74,7 +73,7 @@ class ApproveMeetingReviewHandler(
             projectId,
             result.approvalVersion,
             result.items.size,
-            ends.count { it.endedByApprovalId == command.requestId },
+            ends.count { it.endedBy(command.requestId) },
             result.relationIds.size,
         )
         return result
@@ -104,7 +103,7 @@ class ApproveMeetingReviewHandler(
         projectId: String,
         included: List<MeetingReviewItem>,
         relations: MeetingRelationsResult,
-    ): List<MeetingReviewItemRecord> {
+    ): List<EndTarget> {
         val suggested = suggestions.suggestionsOf(relations, included)
         return included.flatMap { item ->
             val replaced = suggested[item.itemId]?.replacements.orEmpty().map { it.target.itemId }.toSet()
@@ -113,9 +112,29 @@ class ApproveMeetingReviewHandler(
                 decision.targetId
             }
         }.distinct().map { nodeId ->
-            checkNotNull(knowledge.findNode(projectId, nodeId)) { "끝낼 노드가 이 프로젝트에 없습니다: nodeId=$nodeId" }
+            EndTarget(knowledge.findNode(projectId, nodeId), knowledge.findDecision(projectId, nodeId)).also {
+                check(it.node != null || it.decision != null) { "끝낼 노드가 이 프로젝트에 없습니다: nodeId=$nodeId" }
+            }
         }
     }
+
+    private fun end(target: EndTarget, now: Instant, approvalId: String, approvalVersion: Long) {
+        target.node?.let {
+            it.end(now, approvalId)
+            knowledge.saveNode(it)
+        }
+        target.decision?.let {
+            it.endByApproval(now, approvalId)
+            knowledge.saveDecision(it, approvalVersion)
+        }
+    }
+
+    private data class EndTarget(val node: MeetingReviewItemRecord?, val decision: ProjectDecision?) {
+        fun endedBy(approvalId: String) = (node?.endedByApprovalId ?: decision?.end?.approvalId) == approvalId
+    }
+
+    private fun hasNode(projectId: String, itemId: String) =
+        knowledge.findNode(projectId, itemId) != null || knowledge.findDecision(projectId, itemId) != null
 
     private fun promote(
         project: Project,
@@ -191,7 +210,7 @@ class ApproveMeetingReviewHandler(
             val source = endpoint(relation.source) ?: return@forEach
             val targetId = relation.target.itemId
             val target =
-                knowledge.findNode(projectId, targetId)?.let { KnowledgeEndpoint(KnowledgeEndpointKind.NODE, targetId) }
+                KnowledgeEndpoint(KnowledgeEndpointKind.NODE, targetId).takeIf { hasNode(projectId, targetId) }
                     ?: knowledge.findTask(projectId, targetId)?.let {
                         KnowledgeEndpoint(KnowledgeEndpointKind.TASK, targetId)
                     }

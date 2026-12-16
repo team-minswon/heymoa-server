@@ -148,13 +148,17 @@ import com.heymoa.notification.application.MarkNotificationReadService
 import com.heymoa.notification.application.ResetNotificationSettingsService
 import com.heymoa.notification.application.UnsubscribeMailService
 import com.heymoa.project.application.ApproveMeetingReviewService
+import com.heymoa.project.application.CreateProjectDecisionService
 import com.heymoa.project.application.CreateProjectService
 import com.heymoa.project.application.CreateProjectTaskService
 import com.heymoa.project.application.DeleteProjectService
+import com.heymoa.project.application.EndProjectDecisionService
 import com.heymoa.project.application.ExpandProjectKnowledgeRelationsService
 import com.heymoa.project.application.GetAgentTasksService
 import com.heymoa.project.application.GetMeetingRecordChangesService
 import com.heymoa.project.application.GetNoteDeletionReconnectionService
+import com.heymoa.project.application.GetProjectDecisionRevisionsService
+import com.heymoa.project.application.GetProjectDecisionService
 import com.heymoa.project.application.GetProjectKnowledgeChangesService
 import com.heymoa.project.application.GetProjectKnowledgeService
 import com.heymoa.project.application.GetProjectMeetingLinksService
@@ -163,9 +167,12 @@ import com.heymoa.project.application.GetProjectTaskRevisionsService
 import com.heymoa.project.application.GetProjectTasksService
 import com.heymoa.project.application.GetProjectsService
 import com.heymoa.project.application.GetWorkspaceTasksService
+import com.heymoa.project.application.ListProjectDecisionsService
 import com.heymoa.project.application.ListProjectKnowledgeService
 import com.heymoa.project.application.PatchProjectTaskHandler
 import com.heymoa.project.application.ReceiveNoteDeletionReconnectionService
+import com.heymoa.project.application.SupersedeProjectDecisionService
+import com.heymoa.project.application.UpdateProjectDecisionService
 import com.heymoa.project.application.UpdateProjectService
 import com.heymoa.project.application.UpdateProjectTaskService
 import com.heymoa.project.infra.ai.NoteDeletionReconnectionJsonCodec
@@ -294,6 +301,13 @@ import tools.jackson.databind.ObjectMapper
         CreateNoteGuestParticipantService::class,
         CreateNoteService::class,
         CreateProjectService::class,
+        CreateProjectDecisionService::class,
+        EndProjectDecisionService::class,
+        GetProjectDecisionRevisionsService::class,
+        GetProjectDecisionService::class,
+        ListProjectDecisionsService::class,
+        SupersedeProjectDecisionService::class,
+        UpdateProjectDecisionService::class,
         CreateProjectTaskService::class,
         CreateWorkspaceGuestService::class,
         CreateWorkspaceInvitationService::class,

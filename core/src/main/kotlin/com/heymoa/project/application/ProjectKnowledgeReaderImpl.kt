@@ -10,7 +10,8 @@ class ProjectKnowledgeReaderImpl(
     private val knowledge: ProjectKnowledgeRepository,
     private val dao: ProjectKnowledgeQueryDao,
 ) : ProjectKnowledgeReader {
-    override fun hasNode(projectId: String, itemId: String): Boolean = knowledge.findNode(projectId, itemId) != null
+    override fun hasNode(projectId: String, itemId: String): Boolean =
+        knowledge.findNode(projectId, itemId) != null || knowledge.findDecision(projectId, itemId) != null
 
     override fun hasTask(projectId: String, taskId: String): Boolean = knowledge.findTask(projectId, taskId) != null
 
