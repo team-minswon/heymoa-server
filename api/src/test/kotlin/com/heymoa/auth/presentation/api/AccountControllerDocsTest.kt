@@ -178,7 +178,8 @@ class AccountControllerDocsTest : AbstractDocsTest() {
     )
 
     private fun withdrawFields() = arrayOf(
-        fieldWithPath("confirmation").description("확인 문구. 「회원 탈퇴」와 앞뒤 공백만 걷고 정확히 같아야 한다")
+        fieldWithPath("confirmation")
+            .description("확인 값. 언어와 무관하게 DELETE_ACCOUNT 를 보낸다. 이전 클라이언트의 「회원 탈퇴」도 받는다. 앞뒤 공백은 걷고 비교한다")
             .docsField(JsonFieldType.STRING, maxLength = 50),
         fieldWithPath("workspaces").description("처리 목록에서 TRANSFER_OR_DELETE 인 워크스페이스마다 하나. 나머지는 서버가 정한 대로 한다")
             .docsField(JsonFieldType.ARRAY, optional = true),
@@ -221,7 +222,7 @@ class AccountControllerDocsTest : AbstractDocsTest() {
 
     private companion object {
         val BODY = """
-            {"confirmation":"회원 탈퇴",
+            {"confirmation":"DELETE_ACCOUNT",
              "workspaces":[{"workspaceId":"${DocsFixtures.WORKSPACE_ID}","decision":"TRANSFER","successorUserId":"${DocsFixtures.OTHER_MEMBER_ID}"}],
              "reason":{"code":"OTHER","detail":"직접 적은 사유"}}
         """.trimIndent()
