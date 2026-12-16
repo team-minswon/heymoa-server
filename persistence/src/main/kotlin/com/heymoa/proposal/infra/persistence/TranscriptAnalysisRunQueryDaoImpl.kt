@@ -52,7 +52,14 @@ class TranscriptAnalysisRunQueryDaoImpl(private val queryFactory: JPAQueryFactor
         val summaries = summarize(runs)
         val boundaries = runs.flatMap { listOf(it.startSequence, it.endSequence) }.toSet()
         val segments = queryFactory
-            .selectFrom(transcriptSegment)
+            .select(
+                QSegmentTimeRow(
+                    transcriptSegment.sequence,
+                    transcriptSegment.startedAtMs,
+                    transcriptSegment.endedAtMs,
+                ),
+            )
+            .from(transcriptSegment)
             .where(transcriptSegment.noteId.eq(noteId), transcriptSegment.sequence.`in`(boundaries))
             .fetch()
             .associateBy { it.sequence }
