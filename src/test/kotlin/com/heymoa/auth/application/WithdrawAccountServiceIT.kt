@@ -11,6 +11,7 @@ import com.heymoa.support.fixture.OutboxEventStore
 import com.heymoa.support.log.LogCapture
 import com.heymoa.transcription.application.StartTranscriptionSessionService
 import com.heymoa.transcription.application.dto.StartTranscriptionSessionCommand
+import com.heymoa.user.application.UserRepository
 import com.heymoa.user.domain.AccountDeletionReasonCode
 import com.heymoa.user.domain.User
 import com.heymoa.user.domain.UserOutboxEvent
@@ -32,6 +33,7 @@ class WithdrawAccountServiceIT(
     private val withdraw: WithdrawAccountService,
     private val leave: LeaveWorkspaceService,
     private val accounts: AccountRepository,
+    private val users: UserRepository,
     private val startSession: StartTranscriptionSessionService,
     private val fixtures: Fixtures,
     private val outbox: OutboxEventStore,
@@ -205,6 +207,17 @@ class WithdrawAccountServiceIT(
 
         unchanged(user, workspace)
         assertThat(stay.id).isNotNull()
+    }
+
+    @Test
+    fun `언어와 무관한 확인 값과 이전 한국어 문구로 모두 탈퇴한다`() {
+        listOf("DELETE_ACCOUNT", "회원 탈퇴").forEach { confirmation ->
+            val user = fixtures.user()
+
+            withdraw(command(user, confirmation = confirmation))
+
+            assertThat(users.findById(user.id!!)!!.isDeleted).isTrue()
+        }
     }
 
     @Test

@@ -1,5 +1,9 @@
 package com.heymoa.proposal.application
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.heymoa.proposal.application.dto.ApplyTranscriptAnalysisRunCommand
 import com.heymoa.proposal.application.dto.TranscriptAnalysisSnapshotQuery
 import com.heymoa.proposal.domain.operation.AmendOperation
@@ -23,6 +27,7 @@ import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.transcription.domain.TranscriptionSession
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import tools.jackson.databind.ObjectMapper
 import java.time.Instant
 
@@ -146,6 +151,45 @@ class ProposalReadModelIT(
         )
         assertThat(ledger[0].evidenceLinks.map { it.sequence }).containsExactly(3, 5)
         assertThat(ledger[1].evidenceLinks).isEmpty()
+    }
+
+    @Test
+    fun `제안 목록은 전사 tokens 를 읽지 않는다`() {
+        val (noteId, segments) = note()
+        applyService(
+            command(
+                noteId,
+                "r1",
+                1,
+                2,
+                delta(
+                    CreateOperation,
+                    kind = ProposalKind.DECISION,
+                    content = "결정",
+                    citations = supports(segments[0]),
+                ),
+            ),
+        )
+
+        val segmentQueries = sqlOf { viewerQueryDao.findAllByNoteId(noteId) }
+            .filter { it.contains("from transcript_segments") }
+
+        assertThat(segmentQueries).isNotEmpty().noneMatch { it.contains("tokens") }
+    }
+
+    private fun sqlOf(block: () -> Unit): List<String> {
+        val logger = LoggerFactory.getLogger("org.hibernate.SQL") as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val level = logger.level
+        logger.level = Level.DEBUG
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+            logger.level = level
+        }
+        return appender.list.map { it.formattedMessage }
     }
 
     private fun note(): Pair<String, List<String>> {

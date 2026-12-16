@@ -45,6 +45,10 @@ spring:
     baseline-on-migrate: true
     # 번호가 시각이라 늦게 머지된 낮은 번호를 받아야 한다 (harness/rules/data-migration.md)
     out-of-order: true
+    # 트랜잭션 잠금이면 CREATE INDEX CONCURRENTLY 가 그 트랜잭션이 끝나기를 기다리며 멈춘다
+    # https://documentation.red-gate.com/fd/flyway-postgresql-transactional-lock-setting-277579114.html
+    postgresql:
+      transactional-lock: false
   jpa:
     open-in-view: false
     properties:

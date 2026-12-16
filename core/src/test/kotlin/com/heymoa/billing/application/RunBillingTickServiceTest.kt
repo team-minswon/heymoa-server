@@ -77,7 +77,7 @@ class RunBillingTickServiceTest :
                 val repository = mockk<BillingWatchRepository>()
                 val metrics = BillingMetrics(Clock.systemUTC())
                 val tick = RunBillingWatchTickService(
-                    WatchBillingHandler(repository, BillingProperties(), metrics),
+                    WatchBillingHandler(repository, BillingProperties(), metrics, mockk()),
                     gate(),
                     Clock.systemUTC(),
                 )

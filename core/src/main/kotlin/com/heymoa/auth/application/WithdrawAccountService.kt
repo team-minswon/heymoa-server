@@ -52,7 +52,7 @@ class WithdrawAccountService(
     @Transactional
     operator fun invoke(command: Command) {
         val userId = command.userId
-        if (command.confirmation.trim() != CONFIRMATION) throw WithdrawalConfirmationMismatchException()
+        if (command.confirmation.trim() !in CONFIRMATIONS) throw WithdrawalConfirmationMismatchException()
         val user = users.findById(userId) ?: throw UserNotFoundException()
         if (user.isDeleted) return
 
@@ -151,7 +151,7 @@ class WithdrawAccountService(
         override fun toString() = "Command(userId=$userId, decisions=$decisions, reasonCode=$reasonCode)"
     }
 
-    companion object {
-        const val CONFIRMATION = "회원 탈퇴"
+    private companion object {
+        val CONFIRMATIONS = setOf("DELETE_ACCOUNT", "회원 탈퇴")
     }
 }
