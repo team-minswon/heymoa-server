@@ -227,8 +227,8 @@ transcription:
     api-key: ${SONIOX_API_KEY:}
     endpoint: wss://stt-rt.soniox.com/transcribe-websocket
     # https://soniox.com/docs/api-reference/stt/websocket-api
-    # v5 밖 모델은 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
-    model: ${SONIOX_MODEL:stt-rt-v5}
+    # v5·v6 밖 모델은 endpoint 의 latency-adjustment-level·sensitivity 를 비워야 기동한다
+    model: ${SONIOX_MODEL:stt-rt-v6}
     language-hints: ${SONIOX_LANGUAGE_HINTS:ko}
     language-hints-strict: ${SONIOX_LANGUAGE_HINTS_STRICT:}
     enable-language-identification: ${SONIOX_ENABLE_LANGUAGE_IDENTIFICATION:true}
@@ -251,9 +251,9 @@ transcription:
     # https://soniox.com/docs/stt/rt/endpoint-detection
     endpoint-detection:
       enabled: ${SONIOX_ENABLE_ENDPOINT_DETECTION:true}
-      # 0~3, v5 전용
+      # 0~3, v5·v6 전용
       latency-adjustment-level: ${SONIOX_ENDPOINT_LATENCY_ADJUSTMENT_LEVEL:2}
-      # -1.0~1.0, v5 전용
+      # -1.0~1.0, v5·v6 전용
       sensitivity: ${SONIOX_ENDPOINT_SENSITIVITY:0.3}
       # 500ms~3s. 말이 멈춘 뒤 기다리는 상한이지 발화 길이 상한이 아니다
       max-delay: ${SONIOX_MAX_ENDPOINT_DELAY:1000ms}

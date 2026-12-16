@@ -122,7 +122,7 @@ internal abstract class TranscriptionStreamHandlerSpec(body: TranscriptionStream
         soniox = TranscriptionProperties.SonioxProperties(
             apiKey = "key",
             endpoint = URI.create("wss://example.test"),
-            model = "stt-rt-v5",
+            model = "stt-rt-v6",
             connectTimeout = Duration.ofSeconds(5),
             finalDrainTimeout = finalDrainTimeout,
             endpointDetection = TranscriptionProperties.EndpointDetectionProperties(

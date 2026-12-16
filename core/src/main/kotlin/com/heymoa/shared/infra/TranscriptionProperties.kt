@@ -67,8 +67,9 @@ data class TranscriptionProperties(
         init {
             require(
                 "-v5" in model ||
+                    "-v6" in model ||
                     (endpointDetection.latencyAdjustmentLevel == null && endpointDetection.sensitivity == null),
-            ) { "endpoint latency-adjustment-level·sensitivity 는 v5 모델 전용입니다: model=$model" }
+            ) { "endpoint latency-adjustment-level·sensitivity 는 v5·v6 모델 전용입니다: model=$model" }
         }
     }
 
@@ -95,9 +96,9 @@ data class TranscriptionProperties(
      * 상한입니다(https://soniox.com/docs/stt/rt/endpoint-detection).
      */
     data class EndpointDetectionProperties(
-        /** `0`~`3`, v5 전용. null 이면 업체 기본(0)입니다. */
+        /** `0`~`3`, v5·v6 전용. null 이면 업체 기본(0)입니다. */
         val latencyAdjustmentLevel: Int?,
-        /** `-1.0`~`1.0`, v5 전용. */
+        /** `-1.0`~`1.0`, v5·v6 전용. */
         val sensitivity: Double?,
         /** `500ms`~`3s`. null 이면 업체 기본(2s)입니다. */
         val maxDelay: Duration?,
