@@ -22,9 +22,11 @@ import com.heymoa.analysis.domain.ReviewTaskChange
 import com.heymoa.diarization.application.DiarizationJobRepository
 import com.heymoa.diarization.domain.DiarizationJob
 import com.heymoa.diarization.domain.DiarizationOutcome
+import com.heymoa.note.application.DeleteNoteService
 import com.heymoa.note.application.NoteRepository
 import com.heymoa.outbox.infra.persistence.OutboxEventJpaRepository
 import com.heymoa.project.application.dto.ApproveMeetingReviewCommand
+import com.heymoa.project.application.dto.CreateProjectDecisionCommand
 import com.heymoa.project.application.exception.ProjectKnowledgeConflictException
 import com.heymoa.project.application.exception.ProjectKnowledgeItemInvalidException
 import com.heymoa.project.domain.KnowledgeEndpoint
@@ -60,6 +62,7 @@ import com.heymoa.support.fixture.MemberWithNote
 import com.heymoa.transcription.application.TranscriptSegmentRepository
 import com.heymoa.transcription.domain.TranscriptSegment
 import com.heymoa.workspace.application.WorkspaceMemberRepository
+import com.heymoa.workspace.domain.WorkspaceMemberRole
 import io.hypersistence.tsid.TSID
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
@@ -96,6 +99,9 @@ class ApproveMeetingReviewServiceIT(
     private val diarizations: DiarizationJobRepository,
     private val suggestions: MeetingReviewSuggestionHandler,
     private val outbox: OutboxEventJpaRepository,
+    private val createDecision: CreateProjectDecisionService,
+    private val getDecision: GetProjectDecisionService,
+    private val deleteNote: DeleteNoteService,
 ) : AbstractIntegrationTest() {
     private lateinit var f: MemberWithNote
     private lateinit var segmentIds: List<String>
@@ -531,6 +537,34 @@ class ApproveMeetingReviewServiceIT(
             .containsEntry("approvedBy", f.userId)
             .containsKey("approvedAt")
         assertThat((event.payload["approvalVersion"] as Number).toLong()).isEqualTo(result.approvalVersion)
+    }
+
+    @Test
+    fun `사람이 직접 만든 결정도 END 로 고르면 승인이 끝내고 관계의 끝점이 된다`() {
+        val made = createDecision(
+            CreateProjectDecisionCommand(f.userId, f.workspaceId, f.projectId, "직접 만든 결정"),
+        )
+        val target = KnowledgeReference(made.decisionId, made.revision)
+        analyzeWithReplacements(decision to target)
+        val command = command(revision = choose(decision, target, MeetingSuggestionDecision.END).revision)
+
+        val result = approve(command)
+
+        val end = getDecision(f.userId, f.workspaceId, f.projectId, made.decisionId)
+        assertThat(end.decision.current).isFalse()
+        assertThat(end.decision.end?.note?.noteId).isEqualTo(f.noteId)
+        assertThat(end.relations).singleElement().satisfies({
+            assertThat(it.itemId).isEqualTo(decision.itemId)
+            assertThat(it.outgoing).isFalse()
+            assertThat(it.current).isFalse()
+        })
+        assertThat(knowledgeView.relations(f.projectId).map { it.id }).containsAll(result.relationIds)
+
+        val admin = fixtures.user("관리자").also { fixtures.member(f.workspace, it, WorkspaceMemberRole.ADMIN) }
+        deleteNote(requireNotNull(admin.id), f.noteId)
+        val afterDeletion = getDecision(f.userId, f.workspaceId, f.projectId, made.decisionId).decision
+        assertThat(afterDeletion.current).isFalse()
+        assertThat(afterDeletion.end?.note).isNull()
     }
 
     private fun approvedEvents() =

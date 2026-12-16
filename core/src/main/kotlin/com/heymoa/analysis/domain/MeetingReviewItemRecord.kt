@@ -72,7 +72,7 @@ class MeetingReviewItemRecord private constructor(
         this.taskRevision = taskRevision
     }
 
-    fun end(at: Instant, approvalId: String) {
+    fun end(at: Instant, approvalId: String?) {
         if (endedAt != null) return
         endedAt = at
         endedByApprovalId = approvalId

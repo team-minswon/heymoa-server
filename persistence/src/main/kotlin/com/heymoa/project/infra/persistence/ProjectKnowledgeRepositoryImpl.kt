@@ -8,6 +8,7 @@ import com.heymoa.project.application.ProjectKnowledgeRepository
 import com.heymoa.project.domain.KnowledgeEndpoint
 import com.heymoa.project.domain.KnowledgeEndpointKind
 import com.heymoa.project.domain.KnowledgeRelation
+import com.heymoa.project.domain.ProjectDecision
 import com.heymoa.project.domain.ProjectTask
 import com.heymoa.project.domain.ProjectTaskRevision
 import com.heymoa.project.infra.persistence.QKnowledgeRelationEntity.Companion.knowledgeRelationEntity
@@ -25,6 +26,12 @@ interface ProjectTaskJpaRepository : JpaRepository<ProjectTaskEntity, String> {
 
 interface ProjectTaskRevisionJpaRepository : JpaRepository<ProjectTaskRevisionEntity, String>
 
+interface ProjectDecisionJpaRepository : JpaRepository<ProjectDecisionEntity, String> {
+    fun findByProjectIdAndId(projectId: String, id: String): ProjectDecisionEntity?
+}
+
+interface ProjectDecisionRevisionJpaRepository : JpaRepository<ProjectDecisionRevisionEntity, String>
+
 interface KnowledgeRelationJpaRepository : JpaRepository<KnowledgeRelationEntity, String>
 
 @Repository
@@ -33,6 +40,8 @@ class ProjectKnowledgeRepositoryImpl(
     private val revisions: ProjectTaskRevisionJpaRepository,
     private val relations: KnowledgeRelationJpaRepository,
     private val nodes: MeetingReviewItemJpaRepository,
+    private val decisions: ProjectDecisionJpaRepository,
+    private val decisionRevisions: ProjectDecisionRevisionJpaRepository,
     private val query: JPAQueryFactory,
 ) : ProjectKnowledgeRepository {
     override fun findNode(projectId: String, itemId: String): MeetingReviewItemRecord? {
@@ -52,6 +61,21 @@ class ProjectKnowledgeRepositoryImpl(
     override fun saveNode(node: MeetingReviewItemRecord) {
         requireNotNull(nodes.findById(node.itemId).orElse(null)) { "노드가 없습니다: itemId=${node.itemId}" }
             .reflectEnd(node)
+    }
+
+    override fun findDecision(projectId: String, decisionId: String): ProjectDecision? =
+        decisions.findByProjectIdAndId(projectId, decisionId)?.toDomain()
+
+    override fun saveDecision(decision: ProjectDecision, approvalVersion: Long) {
+        val entity = decisions.findByIdOrNull(decision.id) ?: ProjectDecisionEntity.from(decision)
+        entity.reflect(decision, approvalVersion)
+        decisions.save(entity)
+    }
+
+    override fun saveDecisionRevision(decision: ProjectDecision, changedBy: String?) {
+        decisionRevisions.save(
+            ProjectDecisionRevisionEntity(decision.id, decision.revision, decision.content, changedBy),
+        )
     }
 
     override fun findTask(projectId: String, taskId: String): ProjectTask? =
