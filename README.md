@@ -9,7 +9,7 @@
 | 서버 | Kotlin, Java 25, Spring Boot 4, Spring Data JPA, Querydsl, Flyway |
 | 통신 | REST, SSE, STOMP(WebSocket), MCP |
 | 테스트 | Kotest, MockK, REST Assured, Spring REST Docs |
-| 인프라 | PostgreSQL, Valkey, AWS(S3, SQS, SES), Docker |
+| 인프라 | PostgreSQL, Valkey, AWS(ECS, S3, SQS, SES) |
 
 ## 모듈 구조
 
